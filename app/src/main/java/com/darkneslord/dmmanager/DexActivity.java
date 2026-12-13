@@ -94,9 +94,8 @@ public class DexActivity extends BaseActivity {
             bar.addView(col, new LinearLayout.LayoutParams(0, -1, 1));
         }
         root.addView(bar, -1, Ui.dp(this, 46));
-        list = new ListView(this);
+        list = new ThumbList(this);
         list.setDivider(null);
-        list.setFastScrollEnabled(true);
         adapter = new BaseAdapter() {
             @Override public int getCount() { return rows.size(); }
             @Override public Object getItem(int i) { return rows.get(i); }

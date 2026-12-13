@@ -26,8 +26,7 @@ public class ArscActivity extends BaseActivity {
         action(h, R.drawable.i_search, "Ara", () -> Ui.ask(this, "Ara", query, v -> { query = v; filter(); }));
         action(h, R.drawable.i_save, "Kaydet", this::save);
         root.addView(h);
-        ListView list = new ListView(this);
-        list.setFastScrollEnabled(true);
+        ListView list = new ThumbList(this);
         adapter = new BaseAdapter() {
             @Override public int getCount() { return shown.size(); }
             @Override public Object getItem(int i) { return shown.get(i); }

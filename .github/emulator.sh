@@ -116,6 +116,15 @@ adb shell am start -W -n $P.clone1/$P.MainActivity | grep Status >> shots/klon.t
 echo "pid: $(adb shell pidof $P.clone1)" >> shots/klon.txt; shot 56-klon-acik
 adb uninstall $P.clone1
 adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5
+# tutamaçla sona in, APK aç, geri dön: aynı yerde kalmalı
+adb shell 'cp /sdcard/Download/deneme.apk /sdcard/Projeler/zz.apk'
+adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5
+tap "Projeler"; sleep 3
+adb shell input swipe 200 1200 200 1100 100; adb shell input swipe $((W / 2 - 8)) 350 $((W / 2 - 8)) 2040 800
+adb exec-out screencap -p > shots/61-tutamac.png
+tap "zz.apk"; tap "Göster"; sleep 3; shot 62-apk-ici; tap "Üst klasör"; shot 63-geri-donus
+adb shell rm /sdcard/Projeler/zz.apk
+adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5
 adb shell dumpsys gfxinfo $P reset >/dev/null
 for i in 1 2 3 4 5 6; do adb shell input swipe 200 1200 200 300 120; done
 adb shell dumpsys gfxinfo $P | grep -E "Total frames|Janky|percentile" > shots/akicilik.txt

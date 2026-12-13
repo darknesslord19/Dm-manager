@@ -46,6 +46,7 @@ class CodeView extends EditText {
     private int[] starts = new int[64];
     private int lines = 1, gutter, paintedFrom = -1, paintedTo = -1;
     private final Runnable paint = this::highlight;
+    private Thumb thumb;
 
     CodeView(Context c) {
         super(c);
@@ -60,6 +61,15 @@ class CodeView extends EditText {
         numbers.setColor(dark ? 0xff777777 : 0xff9e9e9e);
         numbers.setTextAlign(Paint.Align.RIGHT);
         mark.setColor(dark ? 0xff5a5a5a : 0xffc4c4c4);
+        setVerticalScrollBarEnabled(false);
+        thumb = new Thumb(this);
+    }
+
+    private int range() { return getLayout() == null ? 0 : getLayout().getHeight() + getPaddingTop() + getPaddingBottom(); }
+
+    @Override public boolean onTouchEvent(android.view.MotionEvent e) {
+        if (thumb.touch(e, f -> scrollTo(getScrollX(), Math.round(f * Math.max(0, range() - getHeight()))))) return true;
+        return super.onTouchEvent(e);
     }
 
     /** Satır no (1'den) -> metindeki konumu. */
@@ -176,6 +186,7 @@ class CodeView extends EditText {
             if (start == 0 || t.charAt(start - 1) == '\n') c.drawText(String.valueOf(lineOf(start)), x + gutter - Ui.dp(getContext(), 6), y, numbers);
             else c.drawText("↳", x + gutter + Ui.dp(getContext(), 2), y, mark);
         }
+        thumb.draw(c, getScrollY(), range(), getHeight(), getScrollX(), getScrollY());
     }
 
     void wrap(boolean on) {

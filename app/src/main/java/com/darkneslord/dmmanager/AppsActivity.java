@@ -56,10 +56,9 @@ public class AppsActivity extends BaseActivity {
             t.addView(tab, new LinearLayout.LayoutParams(0, -2, 1));
         }
         root.addView(t);
-        ListView list = new ListView(this);
+        ListView list = new ThumbList(this);
         list.setDivider(null);
         list.setSelector(new ColorDrawable(0));
-        list.setFastScrollEnabled(true);
         list.setClipToPadding(false);
         list.setPadding(0, Ui.dp(this, 3), 0, Ui.dp(this, 3));
         adapter = new BaseAdapter() {

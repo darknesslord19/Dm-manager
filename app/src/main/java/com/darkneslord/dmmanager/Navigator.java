@@ -99,9 +99,8 @@ final class Navigator {
                 return v;
             }
         };
-        ListView list = new ListView(a);
+        ListView list = new ThumbList(a);
         list.setDivider(null);
-        list.setFastScrollEnabled(true);
         list.setAdapter(adapter);
 
         EditText query = Ui.field(a, "", "Ara");

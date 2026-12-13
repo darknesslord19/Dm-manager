@@ -28,16 +28,16 @@ final class Pane extends BaseAdapter {
     private SimpleDateFormat date;
     private int downX, downY, downPos;
     private boolean swiping;
+    /** Klasör -> {ilk satır, üstten boşluk}: geri dönünce aynı yerde durulur. */
+    private final Map<String, int[]> positions = new HashMap<>();
 
     Pane(MainActivity app, String path) {
         this.app = app;
         this.path = path;
         date = Ui.dateFormat(app);
         frame = new FrameLayout(app);
-        view = new ListView(app);
+        view = new ThumbList(app);
         view.setDivider(null);
-        view.setFastScrollEnabled(true);
-        view.setVerticalScrollBarEnabled(true);
         view.setAdapter(this);
         frame.addView(view);
         view.setOnItemClickListener((p, v, pos, id) -> {
@@ -106,7 +106,8 @@ final class Pane extends BaseAdapter {
         v.remove(to);
         v.add(0, to);
         saveVisited(app, v.size() > 50 ? v.subList(0, 50) : v);
-        move(to);
+        // Üst klasöre çıkılıyorsa bırakılan yere dönülür.
+        move(to, path.startsWith(to.endsWith("/") ? to : to + "/"));
     }
 
     /** Gezilen klasörler, en yenisi başta. */
@@ -124,17 +125,23 @@ final class Pane extends BaseAdapter {
         ArrayDeque<String> from = backwards ? back : forward, to = backwards ? forward : back;
         if (from.isEmpty()) return;
         to.push(path);
-        move(from.pop());
+        move(from.pop(), true);
     }
 
-    private void move(String to) {
+    private void move(String to, boolean restore) {
+        View top = view.getChildAt(0);
+        if (top != null && !items.isEmpty()) positions.put(path, new int[]{view.getFirstVisiblePosition(), top.getTop()});
+        int[] at = restore ? positions.get(to) : null;
         path = to;
         query = "";
         sel.clear();
         all = new ArrayList<>();
         items = new ArrayList<>();
         notifyDataSetChanged();
-        reload(() -> view.setSelection(0));
+        reload(() -> {
+            if (at == null) view.setSelection(0);
+            else view.setSelectionFromTop(at[0], at[1]);
+        });
     }
 
     /** Klasörü arka planda yeniden okur. */
