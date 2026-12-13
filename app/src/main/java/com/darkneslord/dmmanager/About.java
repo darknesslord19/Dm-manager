@@ -4,6 +4,9 @@ import android.app.*;
 import android.content.*;
 import android.graphics.*;
 import android.graphics.drawable.*;
+import android.net.Uri;
+import android.text.SpannableString;
+import android.text.style.ForegroundColorSpan;
 import android.os.*;
 import android.view.*;
 import android.widget.*;
@@ -28,7 +31,7 @@ final class About {
         LinearLayout name = Ui.column(a);
         Ui.pad(name, 12, 0, 0, 0);
         name.addView(Ui.text(a, "DM Manager", 24, Color.WHITE));
-        name.addView(Ui.text(a, "2.3 (7)", 13, 0xffe0e0e0));
+        name.addView(Ui.text(a, "2.4 (8)", 13, 0xffe0e0e0));
         hero.addView(name);
         root.addView(hero, new LinearLayout.LayoutParams(-1, Ui.dp(a, 115)));
 
@@ -56,8 +59,18 @@ final class About {
             pairs.addView(buttons);
             user.addView(pairs);
         };
-        TextView about = Ui.text(a, "Üretici: DM\nÇift panelli dosya yöneticisi.", 13, Ui.tx(a));
-        Ui.pad(about, 56, 6, 20, 14);
+        LinearLayout about = Ui.column(a);
+        View top = new View(a);
+        top.setBackgroundColor(Ui.line(a));
+        about.addView(top, new LinearLayout.LayoutParams(-1, 1));
+        LinearLayout info = Ui.column(a);
+        Ui.pad(info, 24, 12, 24, 18);
+        line(a, info, "Üretici: Darknes lord", null, 0);
+        line(a, info, "Çift panelli dosya yöneticisi", null, 0);
+        line(a, info, "Paket: " + a.getPackageName(), null, 10);
+        line(a, info, "Kaynak kodu: ", "github.com/darknesslord19/Dm-manager", 10);
+        line(a, info, "Sorun bildir: ", "github.com/darknesslord19/Dm-manager/issues", 0);
+        about.addView(info);
         user.setVisibility(View.GONE);
         about.setVisibility(View.GONE);
 
@@ -66,7 +79,7 @@ final class About {
                 Ui.message(a, "Kılavuz", "Dokun: aç\nSatırı yana kaydır: seç\nBasılı tut: menü\nMenüde • işaretli öğeye basılı tut: onaysız yap"));
         entry(a, root, R.drawable.f_thumb, "Önerilen eğitimler", null, open -> Ui.message(a, "Eğitimler", "Sonraki aşamada eklenecek."));
         entry(a, root, R.drawable.f_trend, "Sürüm notları", null, open ->
-                Ui.message(a, "Sürüm 2.3", "Yazılar normal kalınlıkta. Kullanıcı bilgisi ekranı düzeltildi. Pencereler tema rengine uyuyor."));
+                Ui.message(a, "Sürüm 2.4", "Hakkında bölümü yenilendi."));
         entry(a, root, R.drawable.f_rocket, "Güncellemeleri kontrol edin", null, open -> Ui.message(a, "Güncelleme", "Güncelleme denetimi henüz yok."));
         entry(a, root, R.drawable.f_info, "Hakkında", about, open -> logo.tap(open, open));
 
@@ -80,6 +93,19 @@ final class About {
         Ui.pad(t, 0, 8, 0, 8);
         t.setOnClickListener(v -> run.run());
         return t;
+    }
+
+    /** Hakkında satırı; bağlantı verilirse tema renginde ve dokunulabilir. */
+    private static void line(Activity a, LinearLayout box, String text, String link, int gapDp) {
+        SpannableString s = new SpannableString(link == null ? text : text + link);
+        if (link != null) s.setSpan(new ForegroundColorSpan(Ui.accent(a)), text.length(), s.length(), 0);
+        TextView t = Ui.text(a, s, 16, Ui.tx(a));
+        Ui.pad(t, 0, 2 + gapDp, 0, 2);
+        if (link != null) t.setOnClickListener(v -> {
+            try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://" + link))); }
+            catch (ActivityNotFoundException e) { Ui.toast(a, "Tarayıcı bulunamadı"); }
+        });
+        box.addView(t);
     }
 
     /** İkon, ad ve ok; panel verilirse satır onu açıp kapatır. */
@@ -111,10 +137,10 @@ final class About {
             if (panel == null) return;
             panel.setVisibility(open ? View.VISIBLE : View.GONE);
             arrow.animate().rotation(open ? 90 : 0).setDuration(150).start();
-            if (icon != R.drawable.f_user) return;
-            // Kullanıcı bilgisi açıkken orijinaldeki gibi yalnız bu bölüm görünür.
-            for (int i = root.indexOfChild(panel) + 1; i < root.getChildCount(); i++) {
+            // Bir bölüm açıkken orijinaldeki gibi yalnız o bölüm görünür (üstteki resim kalır).
+            for (int i = 1; i < root.getChildCount(); i++) {
                 View other = root.getChildAt(i);
+                if (other == r || other == panel) continue;
                 if (open) {
                     other.setTag(other.getVisibility());
                     other.setVisibility(View.GONE);
