@@ -2,16 +2,15 @@ package com.darkneslord.dmmanager;
 
 import android.app.*;
 import android.content.*;
-import android.graphics.*;
 import android.graphics.drawable.*;
 import android.os.*;
 import android.text.*;
 import android.view.*;
 import android.widget.*;
 import java.io.File;
-import java.util.*;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.*;
 
 public class EditorActivity extends BaseActivity {
     static final int LIMIT = 512 * 1024;
@@ -24,14 +23,21 @@ public class EditorActivity extends BaseActivity {
 
     private CodeView code;
     private TextView name, position;
+    private ImageView undoButton, redoButton, saveButton;
+    private LinearLayout root;
+    private PopupWindow popup;
+    private boolean markup;
     private File file;
     /** Doluysa dosya bir APK'nın manifest metnidir; kaydetme yeni APK üretir. */
     private String apk;
     /** Doluysa dosya açık DEX oturumundaki bir sınıfın smali metnidir. */
     private String dexType;
     private String saved = "";
-    private boolean loaded, replaying, readOnly;
+    /** forced: dosya yazılamaz; readOnly: kullanıcı menüden de açabilir. */
+    private boolean loaded, replaying, forced, readOnly;
     private final ArrayDeque<Change> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
+    /** Atlamalardan önceki ve sonraki imleç konumları. */
+    private final ArrayDeque<Integer> back = new ArrayDeque<>(), forward = new ArrayDeque<>();
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -39,23 +45,32 @@ public class EditorActivity extends BaseActivity {
         file = new File(getIntent().getStringExtra("path"));
         apk = getIntent().getStringExtra("apk");
         dexType = getIntent().getStringExtra("dexType");
-        LinearLayout root = Ui.column(this);
-        LinearLayout h = header(file.getName());
-        action(h, R.drawable.i_undo, "Geri al", () -> replay(undo, redo, true));
-        action(h, R.drawable.i_redo, "Yinele", () -> replay(redo, undo, false));
-        action(h, R.drawable.i_save, "Kaydet", this::save);
-        action(h, R.drawable.i_more, "Seçenekler", this::more);
-        root.addView(h);
+        root = Ui.column(this);
+        int on = Ui.onBar(this);
+        LinearLayout h = Ui.row(this);
+        h.setBackgroundColor(Ui.bar(this));
+        button(h, R.drawable.i_menu, "Menü", 54, this::drawer);
+        h.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        button(h, dexType != null || file.getName().endsWith(".smali") ? R.drawable.e_compass : R.drawable.e_pin, "Gezgin", 46, this::navigate);
+        undoButton = button(h, R.drawable.i_undo, "Geri al", 46, () -> replay(undo, redo, true));
+        redoButton = button(h, R.drawable.i_redo, "Yinele", 46, () -> replay(redo, undo, false));
+        saveButton = button(h, R.drawable.e_save, "Kaydet", 46, () -> save(null));
+        button(h, R.drawable.e_pencil, "Düzenle", 46, this::lineTools);
+        button(h, R.drawable.i_more, "Seçenekler", 46, this::more);
+        root.addView(h, -1, Ui.dp(this, 52));
+        View divider = new View(this);
+        divider.setBackgroundColor(0x33ffffff);
+        root.addView(divider, -1, 1);
         LinearLayout info = Ui.row(this);
         info.setBackgroundColor(Ui.bar(this));
-        Ui.pad(info, 8, 0, 8, 2);
-        int on = Ui.onBar(this);
-        name = Ui.text(this, file.getName(), 12, on);
+        Ui.pad(info, 14, 0, 14, 0);
+        name = Ui.text(this, "", 12, on);
         name.setSingleLine(true);
-        position = Ui.text(this, "1:1   UTF-8", 12, on);
+        position = Ui.text(this, "1:1", 12, on);
+        position.setOnClickListener(v -> Ui.message(this, "Dosya", title() + "\n" + code.lineOf(code.length()) + " satır, " + code.length() + " karakter\nUTF-8"));
         info.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
         info.addView(position);
-        root.addView(info, -1, Ui.dp(this, 22));
+        root.addView(info, -1, Ui.dp(this, 20));
         code = new CodeView(this) {
             @Override protected void onSelectionChanged(int a, int b) {
                 super.onSelectionChanged(a, b);
@@ -63,9 +78,13 @@ public class EditorActivity extends BaseActivity {
             }
         };
         root.addView(code, new LinearLayout.LayoutParams(-1, 0, 1));
+        root.addView(symbols(), -1, Ui.dp(this, 38));
         setContentView(root);
-        code.setTextSize(Ui.prefs(this).getInt("font", 12));
-        code.wrap(Ui.prefs(this).getBoolean("wrap", false));
+        code.smali = dexType != null || file.getName().endsWith(".smali");
+        markup = !code.smali && (apk != null || file.getName().toLowerCase(Locale.ROOT).matches(".*\\.(xml|html?|svg)"));
+        code.markup = markup;
+        code.setTextSize(Ui.prefs(this).getInt("edfont", 15));
+        code.wrap(Ui.prefs(this).getBoolean("edwrap", true));
         code.addTextChangedListener(new TextWatcher() {
             private String before;
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { before = s.subSequence(start, start + count).toString(); }
@@ -81,9 +100,58 @@ public class EditorActivity extends BaseActivity {
                 if (undo.size() > 300) undo.removeLast();
                 redo.clear();
             }
-            @Override public void afterTextChanged(Editable e) { if (loaded) { code.changed(); dirtyMark(); } }
+            @Override public void afterTextChanged(Editable e) { if (loaded) { code.changed(); refreshState(); } }
         });
+        refreshState();
         load();
+    }
+
+    private ImageView button(LinearLayout h, int icon, String label, int width, Runnable run) {
+        ImageView v = Ui.button(this, icon, Ui.onBar(this), label, run);
+        Ui.pad(v, (width - 22) / 2, 15, (width - 22) / 2, 15);
+        h.addView(v, Ui.dp(this, width), Ui.dp(this, 52));
+        return v;
+    }
+
+    private View symbols() {
+        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        scroll.setHorizontalScrollBarEnabled(false);
+        scroll.setBackgroundColor(Ui.dark(this) ? 0xff252525 : 0xffffffff);
+        LinearLayout row = Ui.row(this);
+        int width = getResources().getDisplayMetrics().widthPixels / 8;
+        for (String s : new String[]{"→", "/", "+", "-", "*", "=", "<", ">", "{", "}", "(", ")", ";", "\"", "'", ".", ",", ":", "_", "#", "$", "[", "]"}) {
+            TextView t = Ui.text(this, s, 17, Ui.tx(this));
+            t.setGravity(Gravity.CENTER);
+            Ui.ripple(t);
+            t.setOnClickListener(v -> insert(s.equals("→") ? "    " : s));
+            row.addView(t, width, -1);
+        }
+        scroll.addView(row, -2, -1);
+        return scroll;
+    }
+
+    private void insert(String s) {
+        if (!editable()) return;
+        int a = Math.max(0, code.getSelectionStart()), b = Math.max(0, code.getSelectionEnd());
+        code.getText().replace(Math.min(a, b), Math.max(a, b), s);
+    }
+
+    private boolean editable() {
+        if (!loaded) return false;
+        if (forced || readOnly) { Ui.toast(this, "Salt okunur"); return false; }
+        return true;
+    }
+
+    private void lock() {
+        boolean on = forced || readOnly;
+        code.setFilters(on ? new InputFilter[]{(s, start, end, dest, from, to) -> dest.subSequence(from, to)} : new InputFilter[0]);
+        code.setShowSoftInputOnFocus(!on);
+    }
+
+    private String title() {
+        if (dexType == null) return file.getName();
+        String full = dexType.substring(1, dexType.length() - 1);
+        return full.substring(full.lastIndexOf('/') + 1);
     }
 
     private void load() {
@@ -93,34 +161,47 @@ public class EditorActivity extends BaseActivity {
                 if (d.length > (apk == null && dexType == null ? LIMIT : 4 * LIMIT)) throw new java.io.IOException("Dosya düzenlemek için çok büyük");
                 String s = new String(d, StandardCharsets.UTF_8);
                 // UTF-8 olmayan dosya kaydedilirse bozulur; salt okunur açılır.
-                readOnly = !file.isFile() || !Arrays.equals(s.getBytes(StandardCharsets.UTF_8), d);
-                return s;
+                forced = !file.isFile() || !Arrays.equals(s.getBytes(StandardCharsets.UTF_8), d);
+                return apk != null ? describe(Format.xml(s)) : s;
             }
         }, s -> {
             if (s == null) { finish(); return; }
+            loaded = false;
+            code.setFilters(new InputFilter[0]);
+            undo.clear();
+            redo.clear();
+            back.clear();
+            forward.clear();
             saved = s;
             code.setText(s);
-            code.setSelection(0);
-            loaded = true;
             code.changed();
-            if (readOnly) Ui.toast(this, "Salt okunur");
+            code.setSelection(0);
+            code.scrollTo(0, 0);
+            loaded = true;
+            lock();
+            refreshState();
+            if (forced) Ui.toast(this, "Salt okunur");
         });
     }
 
     private boolean dirty() { return loaded && !saved.contentEquals(code.getText()); }
 
-    private void dirtyMark() { name.setText((dirty() ? "*" : "") + file.getName()); }
+    private void refreshState() {
+        boolean d = dirty();
+        name.setText((d ? "*" : "") + title());
+        undoButton.setAlpha(undo.isEmpty() ? 0.4f : 1f);
+        redoButton.setAlpha(redo.isEmpty() ? 0.4f : 1f);
+        saveButton.setAlpha(d ? 1f : 0.4f);
+    }
 
     private void cursor() {
         if (position == null || code == null) return;
-        int at = Math.max(0, code.getSelectionStart()), line = 1, start = 0;
-        CharSequence t = code.getText();
-        for (int i = 0; i < at && i < t.length(); i++) if (t.charAt(i) == '\n') { line++; start = i + 1; }
-        position.setText(line + ":" + (at - start + 1) + "   UTF-8");
+        int at = Math.max(0, code.getSelectionStart()), line = code.lineOf(at);
+        position.setText(line + ":" + (at - code.lineStart(line) + 1) + (apk != null ? "   AXML" : dexType != null ? "  |  …" : "   UTF-8"));
     }
 
     private void replay(ArrayDeque<Change> from, ArrayDeque<Change> to, boolean backwards) {
-        if (from.isEmpty()) return;
+        if (from.isEmpty() || !editable()) return;
         Change c = from.pop();
         to.push(c);
         replaying = true;
@@ -128,27 +209,26 @@ public class EditorActivity extends BaseActivity {
         code.getText().replace(c.at, c.at + old.length(), now);
         code.setSelection(c.at + now.length());
         replaying = false;
+        refreshState();
     }
 
-    private boolean save() {
-        if (!loaded) return false;
-        if (readOnly) { Ui.toast(this, "Salt okunur"); return false; }
-        if (apk != null) { build(); return false; }
-        if (dexType != null) { compile(); return false; }
+    private void save(Runnable after) {
+        if (!editable()) return;
+        if (apk != null) { build(); return; }
+        if (dexType != null) { compile(after); return; }
         try {
             String text = code.getText().toString();
             Engine.write(file, text, Ui.prefs(this).getBoolean("backup", true) && !file.getName().endsWith(".bak"));
             saved = text;
-            dirtyMark();
+            refreshState();
             Ui.toast(this, "Kaydedildi");
-            return true;
+            if (after != null) after.run();
         } catch (Exception e) {
             Ui.toast(this, Ui.error(e));
-            return false;
         }
     }
 
-    private void compile() {
+    private void compile(Runnable after) {
         DexEdit dex = DexEdit.current;
         if (dex == null) { Ui.toast(this, "DEX oturumu kapandı, sınıfı yeniden aç"); return; }
         String text = code.getText().toString();
@@ -163,8 +243,9 @@ public class EditorActivity extends BaseActivity {
             if (error == null) return;
             if (!error.isEmpty()) { Ui.message(this, "Derlenemedi", error); return; }
             saved = text;
-            dirtyMark();
+            refreshState();
             Ui.toast(this, "Derlendi. APK için sınıf listesinde Kaydet'e bas.");
+            if (after != null) after.run();
         });
     }
 
@@ -173,42 +254,330 @@ public class EditorActivity extends BaseActivity {
         File source = new File(apk);
         Ui.task(this, () -> {
             File out = ApkEdit.target(source);
-            ApkEdit.saveManifest(source, text, out);
+            // İkili XML yorum tutmaz; izin açıklamaları yalnız ekranda görünür.
+            ApkEdit.saveManifest(source, text.replaceAll("(?s)<!--.*?-->", ""), out);
             return out;
         }, out -> {
             if (out == null) return;
             saved = text;
             apk = out.getPath();
-            dirtyMark();
+            refreshState();
             SignDialog.offer(this, out);
         });
     }
 
-    private void more() {
-        boolean wrap = Ui.prefs(this).getBoolean("wrap", false);
-        int font = Ui.prefs(this).getInt("font", 12);
-        Ui.list(this, null, Arrays.asList((wrap ? "☑ " : "☐ ") + "Satır kaydırma", "Bul ve değiştir", "Satıra git", "Yazıyı büyüt", "Yazıyı küçült"), i -> {
-            if (i == 0) { Ui.prefs(this).edit().putBoolean("wrap", !wrap).apply(); code.wrap(!wrap); }
-            else if (i == 1) find();
-            else if (i == 2) Ui.ask(this, "Satır no", "1", this::line);
-            else {
-                int f = Math.max(9, Math.min(22, font + (i == 3 ? 1 : -1)));
-                Ui.prefs(this).edit().putInt("font", f).apply();
-                code.setTextSize(f);
-                code.changed();
+    /** Orijinaldeki gibi izinlerin üstüne telefonun dilinde açıklama yorumu ekler. */
+    private String describe(String xml) {
+        StringBuilder out = new StringBuilder();
+        java.util.regex.Pattern name = java.util.regex.Pattern.compile("android:name=\"([^\"]+)\"");
+        String[] lines = xml.split("\n", -1);
+        for (int i = 0; i < lines.length; i++) {
+            String s = lines[i].trim();
+            if (s.startsWith("<uses-permission")) {
+                try {
+                    // Ad, etiketle aynı satırda ya da hemen altında olur.
+                    java.util.regex.Matcher m = name.matcher(lines[i]);
+                    for (int j = i + 1; !m.find(); j++) m = name.matcher(lines[j]);
+                    String found = m.group(1);
+                    CharSequence label = getPackageManager().getPermissionInfo(found, 0).loadLabel(getPackageManager());
+                    if (!label.toString().equals(found))
+                        out.append(lines[i], 0, lines[i].indexOf('<')).append("<!-- ").append(label.toString().replace("--", "- ")).append(" -->\n");
+                } catch (Exception ignored) { }
             }
+            out.append(lines[i]);
+            if (i + 1 < lines.length) out.append('\n');
+        }
+        return out.toString();
+    }
+
+    // ---- atlama ----
+
+    private void jump(int from, int to) {
+        back.push(Math.max(0, code.getSelectionStart()));
+        forward.clear();
+        show(from, to);
+    }
+
+    private void show(int from, int to) {
+        code.requestFocus();
+        code.setSelection(Math.min(from, code.length()), Math.min(to, code.length()));
+        code.post(() -> code.bringPointIntoView(Math.min(from, code.length())));
+    }
+
+    private void history(ArrayDeque<Integer> from, ArrayDeque<Integer> to) {
+        if (from.isEmpty()) return;
+        to.push(Math.max(0, code.getSelectionStart()));
+        int at = from.pop();
+        show(at, at);
+    }
+
+    private void toLine(String v) {
+        int n;
+        try { n = Integer.parseInt(v); } catch (NumberFormatException e) { return; }
+        int at = code.lineStart(n);
+        jump(at, at);
+    }
+
+    /** Pusula: sınıftaki alan ve metotlara atlar; diğer dosyalarda satır sorar. */
+    private void navigate() {
+        if (!loaded) return;
+        if (!code.smali) {
+            if (!markup) { Ui.ask(this, "Satıra atla", "1", this::toLine); return; }
+            String[] rows = code.getText().toString().split("\n");
+            List<String> names = new ArrayList<>();
+            List<Integer> where = new ArrayList<>();
+            java.util.regex.Pattern tag = java.util.regex.Pattern.compile("^\\s*<(application|activity|activity-alias|service|receiver|provider|permission)(\\s|>|$)");
+            java.util.regex.Pattern named = java.util.regex.Pattern.compile("android:name=\"([^\"]+)\"");
+            for (int i = 0; i < rows.length; i++) {
+                java.util.regex.Matcher t = tag.matcher(rows[i]);
+                if (!t.find()) continue;
+                String label = t.group(1);
+                for (int j = i; j < rows.length && (j == i || !rows[j].trim().startsWith("<")); j++) {
+                    java.util.regex.Matcher n = named.matcher(rows[j]);
+                    if (n.find()) { label += "  " + n.group(1).substring(n.group(1).lastIndexOf('.') + 1); break; }
+                }
+                names.add(label);
+                where.add(i + 1);
+            }
+            if (names.isEmpty()) Ui.ask(this, "Satıra atla", "1", this::toLine);
+            else Ui.list(this, "Gezgin", names, i -> toLine(String.valueOf(where.get(i))));
+            return;
+        }
+        String[] all = code.getText().toString().split("\n");
+        List<String> labels = new ArrayList<>();
+        List<Integer> lines = new ArrayList<>();
+        for (int i = 0; i < all.length; i++)
+            if (all[i].startsWith(".method ") || all[i].startsWith(".field ")) {
+                String s = all[i].substring(all[i].indexOf(' ') + 1);
+                int eq = s.indexOf(" = ");
+                if (eq > 0) s = s.substring(0, eq);
+                labels.add((all[i].startsWith(".method") ? "ⓜ " : "ⓕ ") + s.substring(s.lastIndexOf(' ') + 1));
+                lines.add(i + 1);
+            }
+        if (labels.isEmpty()) { Ui.toast(this, "Alan ya da metot yok"); return; }
+        Ui.list(this, "Gezgin", labels, i -> toLine(String.valueOf(lines.get(i))));
+    }
+
+    /** Menü düğmesi: bu DEX oturumunda açılan sınıflar. */
+    private void drawer() {
+        DexEdit dex = DexEdit.current;
+        if (dexType == null || dex == null) { Ui.list(this, title(), Collections.singletonList("Dosyayı kapat"), i -> onBackPressed()); return; }
+        List<String> types = new ArrayList<>(dex.opened);
+        List<String> labels = new ArrayList<>();
+        for (String t : types) labels.add((t.equals(dexType) ? "● " : "○ ") + t.substring(1, t.length() - 1).replace('/', '.'));
+        labels.add("Sınıf listesine dön");
+        Ui.list(this, "Açık sınıflar", labels, i -> {
+            if (i == types.size()) { onBackPressed(); return; }
+            String type = types.get(i);
+            if (type.equals(dexType)) return;
+            if (dirty()) { Ui.toast(this, "Önce kaydet"); return; }
+            Ui.task(this, () -> {
+                File out = new File(file.getParentFile(), "acik.smali");
+                Engine.write(out, dex.smali(type), false);
+                return out;
+            }, out -> {
+                if (out == null) return;
+                file = out;
+                dexType = type;
+                load();
+            });
         });
     }
 
-    private void line(String v) {
-        int n;
-        try { n = Integer.parseInt(v); } catch (NumberFormatException e) { return; }
-        CharSequence t = code.getText();
-        int at = 0;
-        for (int i = 0, line = 1; i < t.length() && line < n; i++) if (t.charAt(i) == '\n') { line++; at = i + 1; }
-        code.requestFocus();
-        code.setSelection(at);
-        code.bringPointIntoView(at);
+    private static final String[] TOOLS = {"Satırı kopyala", "Satırı kes", "Satırı sil", "Boş satır", "Satırı değiştir", "Satırı yinele",
+            "Büyük harfe dönüştür", "Küçük harfe dönüştür", "Girintiyi Artır", "Girintiyi Azalt", "Yorumu aç/kapat", "Kodu yeniden biçimlendir"};
+    private static final int[] TOOL_ICONS = {R.drawable.e_copy, R.drawable.e_cut, R.drawable.e_delete, R.drawable.e_empty, R.drawable.e_replace,
+            R.drawable.e_duplicate, R.drawable.e_upper, R.drawable.e_lower, R.drawable.e_fwd, R.drawable.e_back, R.drawable.e_hash, R.drawable.e_format};
+
+    private void lineTools() {
+        if (!loaded) return;
+        int hidden = Ui.prefs(this).getInt("hiddenTools", 0);
+        LinearLayout l = Ui.column(this);
+        for (int i = 0; i < TOOLS.length; i++) {
+            int k = i;
+            if ((hidden & 1 << i) == 0) item(l, TOOL_ICONS[i], TOOLS[i], null, true, () -> tool(k));
+        }
+        item(l, R.drawable.m_gear, "Özelleştir", null, true, this::customize);
+        show(l, 240);
+    }
+
+    private void customize() {
+        int hidden = Ui.prefs(this).getInt("hiddenTools", 0);
+        boolean[] on = new boolean[TOOLS.length];
+        for (int i = 0; i < on.length; i++) on[i] = (hidden & 1 << i) == 0;
+        new AlertDialog.Builder(this).setTitle("Özelleştir")
+                .setMultiChoiceItems(TOOLS, on, (d, i, c) -> on[i] = c)
+                .setNegativeButton("İptal", null)
+                .setPositiveButton("Tamam", (d, w) -> {
+                    int mask = 0;
+                    for (int i = 0; i < on.length; i++) if (!on[i]) mask |= 1 << i;
+                    Ui.prefs(this).edit().putInt("hiddenTools", mask).apply();
+                }).show();
+    }
+
+    /** Satır işlemleri; seçim birden çok satıra yayılıyorsa hepsine uygulanır. Her işlem tek adımda geri alınır. */
+    private void tool(int k) {
+        if (k != 0 && !editable()) return;
+        Editable t = code.getText();
+        int a = Math.max(0, Math.min(code.getSelectionStart(), code.getSelectionEnd()));
+        int b = Math.max(0, Math.max(code.getSelectionStart(), code.getSelectionEnd()));
+        int start = code.lineStart(code.lineOf(a)), end = code.lineStart(code.lineOf(b > a ? b - 1 : b));
+        while (end < t.length() && t.charAt(end) != '\n') end++;
+        String s = t.subSequence(start, end).toString();
+        int next = Math.min(t.length(), end + 1);
+        android.content.ClipboardManager clip = getSystemService(android.content.ClipboardManager.class);
+        if (k == 0 || k == 1) clip.setPrimaryClip(ClipData.newPlainText("satır", s));
+        if (k == 0) Ui.toast(this, "Kopyalandı");
+        else if (k == 1 || k == 2) t.delete(start, next);
+        else if (k == 3) t.delete(start, end);
+        else if (k == 4) {
+            ClipData data = clip.getPrimaryClip();
+            if (data == null || data.getItemCount() == 0) { Ui.toast(this, "Pano boş"); return; }
+            t.replace(start, end, data.getItemAt(0).coerceToText(this));
+        } else if (k == 5) t.insert(end, "\n" + s);
+        else if (k == 6 || k == 7) {
+            int from = b > a ? a : start, to = b > a ? b : end;
+            String x = t.subSequence(from, to).toString();
+            t.replace(from, to, k == 6 ? x.toUpperCase(Locale.ROOT) : x.toLowerCase(Locale.ROOT));
+        } else if (k == 8) t.replace(start, end, s.replaceAll("(?m)^", "    "));
+        else if (k == 9) t.replace(start, end, s.replaceAll("(?m)^(\t| {1,4})", ""));
+        else if (k == 10) comment(t, start, end, s);
+        else if (k == 11) {
+            if (!code.smali && !markup) { Ui.toast(this, "Yalnız XML ve smali"); return; }
+            String all = t.toString(), done = code.smali ? Format.smali(all) : Format.xml(all);
+            if (!done.equals(all)) t.replace(0, t.length(), done);
+        }
+    }
+
+    private void comment(Editable t, int start, int end, String s) {
+        String trimmed = s.trim();
+        if (trimmed.isEmpty()) return;
+        if (markup) {
+            int indent = s.indexOf(trimmed.charAt(0));
+            if (trimmed.startsWith("<!--") && trimmed.endsWith("-->"))
+                t.replace(start, end, s.substring(0, indent) + trimmed.substring(4, trimmed.length() - 3).trim());
+            else t.replace(start, end, s.substring(0, indent) + "<!-- " + trimmed + " -->");
+            return;
+        }
+        String sign = code.smali ? "#" : "//";
+        boolean all = true;
+        for (String line : s.split("\n")) if (!line.trim().isEmpty() && !line.trim().startsWith(sign)) all = false;
+        t.replace(start, end, all ? s.replaceAll("(?m)^(\\s*)" + sign + " ?", "$1") : s.replaceAll("(?m)^(\\s*)(?=\\S)", "$1" + sign + " "));
+    }
+
+    // ---- üç nokta menüsü ----
+
+    private void show(LinearLayout l, int width) {
+        ScrollView sv = new ScrollView(this);
+        sv.addView(l);
+        popup = new PopupWindow(sv, Ui.dp(this, width), -2, true);
+        popup.setBackgroundDrawable(new ColorDrawable(Ui.card(this)));
+        popup.setElevation(Ui.dp(this, 16));
+        popup.showAtLocation(root, Gravity.TOP | Gravity.END, 0, Ui.dp(this, 39));
+    }
+
+    private void fileMenu() {
+        LinearLayout l = Ui.column(this);
+        item(l, R.drawable.e_save, "Kaydet", null, true, () -> save(null));
+        item(l, R.drawable.m_refresh, "Yeniden yükle", null, true, () -> {
+            if (dirty()) Ui.confirm(this, "Yeniden yükle", "Kaydedilmemiş değişiklikler silinecek.", "Yükle", this::load);
+            else load();
+        });
+        item(l, R.drawable.e_export, "Dışa ver", null, true, this::export);
+        show(l, 222);
+    }
+
+    private void more() {
+        android.content.SharedPreferences p = Ui.prefs(this);
+        boolean wrap = p.getBoolean("edwrap", true);
+        LinearLayout l = Ui.column(this);
+        if (!code.smali) item(l, R.drawable.e_file, "Dosya  ▸", null, true, this::fileMenu);
+        item(l, R.drawable.i_search, "Ara", null, true, this::find);
+        if (code.smali) {
+            item(l, R.drawable.e_java, "SMALI'den JAVA'ya", null, true, this::missing);
+            item(l, R.drawable.e_query, "Talimat sorgusu", null, true, this::instructions);
+        }
+        item(l, R.drawable.e_back, "Önceki pozisyon", null, !back.isEmpty(), () -> history(back, forward));
+        item(l, R.drawable.e_fwd, "Sonraki pozisyon", null, !forward.isEmpty(), () -> history(forward, back));
+        item(l, R.drawable.e_goto, "Satıra atla", null, true, () -> Ui.ask(this, "Satıra atla", "1", this::toLine));
+        item(l, R.drawable.e_wrap, "Sözdizimi", wrap, true, () -> {
+            p.edit().putBoolean("edwrap", !wrap).apply();
+            code.wrap(!wrap);
+        });
+        item(l, R.drawable.m_eye, "Salt-okunur mod", forced || readOnly, true, () -> {
+            if (forced) { Ui.toast(this, "Bu dosya yalnız okunabilir"); return; }
+            readOnly = !readOnly;
+            lock();
+        });
+        item(l, R.drawable.e_trend, "Sade mod", false, true, this::missing);
+        item(l, R.drawable.e_learn, "Kod tamamlama", false, true, this::missing);
+        if (apk != null) item(l, R.drawable.e_id, "ID2Name", true, true, () -> Ui.toast(this, "Kaynak adları hep gösteriliyor; kapatma henüz yok"));
+        if (code.smali) item(l, R.drawable.e_export, "Dışa ver", null, true, this::export);
+        item(l, R.drawable.m_gear, "Tercihler", null, true, () -> startActivity(new Intent(this, PrefsActivity.class)));
+        item(l, R.drawable.e_close, code.smali ? "Kapat" : "Dosyayı kapat", null, true, this::onBackPressed);
+        show(l, 222);
+    }
+
+    private void item(LinearLayout l, int icon, String label, Boolean checked, boolean enabled, Runnable run) {
+        LinearLayout r = Ui.row(this);
+        Ui.pad(r, 10, 0, 6, 0);
+        Ui.ripple(r);
+        ImageView v = new ImageView(this);
+        v.setImageDrawable(Ui.icon(this, icon, Ui.tx(this)));
+        r.addView(v, Ui.dp(this, 21), Ui.dp(this, 21));
+        TextView t = Ui.text(this, label, 16, Ui.tx(this));
+        t.setSingleLine(true);
+        Ui.pad(t, 10, 0, 0, 0);
+        r.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        if (checked != null) {
+            CheckBox box = new CheckBox(this);
+            box.setChecked(checked);
+            box.setClickable(false);
+            box.setFocusable(false);
+            r.addView(box, -2, -2);
+        }
+        r.setAlpha(enabled ? 1f : 0.4f);
+        if (enabled) r.setOnClickListener(x -> { popup.dismiss(); run.run(); });
+        l.addView(r, -1, Ui.dp(this, 46));
+    }
+
+    private void missing() { Ui.toast(this, "Bu henüz yok"); }
+
+    private void export() {
+        if (!loaded) return;
+        DexEdit dex = DexEdit.current;
+        File near = dexType != null && dex != null ? dex.source : apk != null ? new File(apk) : file;
+        try {
+            File out = Engine.unique(near.getParentFile(), dexType != null ? title() + ".smali" : file.getName());
+            Engine.write(out, code.getText().toString(), false);
+            Ui.message(this, "Dışa verildi", out.getPath());
+        } catch (Exception e) {
+            Ui.toast(this, Ui.error(e));
+        }
+    }
+
+    private void instructions() {
+        EditText q = Ui.field(this, "", "Komut ara (ör. invoke)");
+        TextView result = Ui.text(this, "", 14, Ui.tx(this));
+        result.setTextIsSelectable(true);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(result);
+        LinearLayout box = Ui.boxed(this, q);
+        box.addView(scroll, -1, Ui.dp(this, 320));
+        Runnable fill = () -> {
+            String s = q.getText().toString().trim().toLowerCase(new Locale("en"));
+            StringBuilder b = new StringBuilder();
+            for (String[] i : Opcode.INSTRUCTIONS)
+                if (i[0].contains(s) || i[1].toLowerCase(new Locale("tr")).contains(s)) b.append(i[0]).append('\n').append(i[1]).append("\n\n");
+            result.setText(b.length() == 0 ? "Bulunamadı" : b.toString());
+        };
+        q.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void afterTextChanged(Editable e) { fill.run(); }
+        });
+        fill.run();
+        new AlertDialog.Builder(this).setTitle("Talimat sorgusu").setView(box).setPositiveButton("Kapat", null).show();
     }
 
     private void find() {
@@ -216,7 +585,7 @@ public class EditorActivity extends BaseActivity {
         new AlertDialog.Builder(this).setTitle("Bul ve değiştir").setView(Ui.boxed(this, a, b))
                 .setNeutralButton("Tümünü değiştir", (d, w) -> {
                     String q = a.getText().toString(), r = b.getText().toString();
-                    if (q.isEmpty() || readOnly) return;
+                    if (q.isEmpty() || !editable()) return;
                     String t = code.getText().toString(), out = t.replace(q, r);
                     if (!out.equals(t)) code.getText().replace(0, code.length(), out);
                 })
@@ -227,9 +596,7 @@ public class EditorActivity extends BaseActivity {
                     int at = t.indexOf(q, Math.max(0, code.getSelectionEnd()));
                     if (at < 0) at = t.indexOf(q);
                     if (at < 0) { Ui.toast(this, "Bulunamadı"); return; }
-                    code.requestFocus();
-                    code.setSelection(at, at + q.length());
-                    code.bringPointIntoView(at);
+                    jump(at, at + q.length());
                 }).show();
     }
 
@@ -238,6 +605,6 @@ public class EditorActivity extends BaseActivity {
         new AlertDialog.Builder(this).setTitle("Değişiklikler kaydedilsin mi?")
                 .setNeutralButton("Vazgeç", null)
                 .setNegativeButton("Kaydetme", (d, w) -> finish())
-                .setPositiveButton("Kaydet", (d, w) -> { if (save()) finish(); }).show();
+                .setPositiveButton("Kaydet", (d, w) -> save(this::finish)).show();
     }
 }

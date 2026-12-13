@@ -305,7 +305,7 @@ public class MainActivity extends BaseActivity {
         if (i.dir) p.go(i.path);
         else if (!p.archive && e.equals("apk")) apkDialog(p, i);
         else if (insideApk(p, i)) { }
-        else if (!p.archive && e.equals("dex")) dex(new File(i.path));
+        else if (!p.archive && e.equals("dex")) openWith(new File(i.path), null);
         else if (e.matches("zip|jar|apks") && !p.archive) p.go(i.path);
         else if (!p.archive && Tile.isImage(i.name)) view(p, i);
         else if (!p.archive && Tile.isAudio(i.name)) music(p, i);
@@ -428,7 +428,7 @@ public class MainActivity extends BaseActivity {
 
     private void apkActions(Pane p, Engine.Item item) {
         Ui.list(this, "İşlev", Arrays.asList("APK imzala", "İmzayı doğrula", "Arşiv olarak aç", "Manifest düzenle", "Metinleri düzenle (ARSC)", "DEX düzenle (smali)"), k -> {
-            if (k == 5) { dex(new File(item.path)); return; }
+            if (k == 5) { openWith(new File(item.path), "classes.dex"); return; }
             if (k == 0) sign(item.path);
             else if (k == 3) editManifest(new File(item.path));
             else if (k == 4) strings(new File(item.path));
@@ -443,7 +443,7 @@ public class MainActivity extends BaseActivity {
         if (archive == null || !Pane.ext(archive.getName()).equals("apk")) return false;
         String entry = i.path.substring(archive.getPath().length() + 1);
         if (entry.equals("resources.arsc")) strings(archive);
-        else if (entry.matches("classes\\d*\\.dex")) dex(archive);
+        else if (entry.matches("classes\\d*\\.dex")) openWith(archive, entry);
         else if (entry.equals("AndroidManifest.xml")) editManifest(archive);
         else if (Pane.ext(entry).equals("xml") && entry.startsWith("res/"))
             Ui.task(this, () -> ApkEdit.xml(archive, entry), s -> { if (s != null) mono(i.name, s); });
@@ -464,7 +464,58 @@ public class MainActivity extends BaseActivity {
         });
     }
 
-    private void dex(File source) { startActivity(new Intent(this, DexActivity.class).putExtra("source", source.getPath())); }
+    /** "İle aç…" penceresi: dex dosyasıyla yapılabilecek işler. */
+    private void openWith(File source, String entry) {
+        String[] tools = {"Dex Editör plus", "Dex Editör", "Dex dosyasını onarın", "Dex mülkiyeti", "Dex2Jar", "Dex2Smali",
+                "Dex dizelerinin şifresini çöz", "Çeviri modu"};
+        new AlertDialog.Builder(this).setTitle("İle aç…").setSingleChoiceItems(tools, -1, (d, k) -> {
+            d.dismiss();
+            if (k <= 1) multiDex(source, entry);
+            else if (k == 2) Ui.task(this, () -> DexTools.repair(source, entry), out -> {
+                if (out == null) return;
+                refresh();
+                Ui.message(this, "Dex onarıldı", out.getPath());
+            });
+            else if (k == 3) Ui.task(this, () -> DexTools.info(source, entry), s -> { if (s != null) Ui.message(this, "Dex mülkiyeti", s); });
+            else if (k == 5) Ui.task(this, () -> DexTools.toSmali(source, entry), s -> {
+                if (s == null) return;
+                refresh();
+                Ui.message(this, "Dex2Smali", s);
+            });
+            else Ui.toast(this, "Bu henüz yok");
+        }).show();
+    }
+
+    private void multiDex(File source, String entry) {
+        if (entry == null) { dex(source, null); return; }
+        Ui.task(this, () -> DexEdit.names(source), names -> {
+            if (names == null) return;
+            if (names.size() < 2) { dex(source, null); return; }
+            String[] labels = names.toArray(new String[0]);
+            boolean[] on = new boolean[labels.length];
+            on[Math.max(0, names.indexOf(entry))] = true;
+            AlertDialog d = new AlertDialog.Builder(this).setTitle("MultiDex")
+                    .setMultiChoiceItems(labels, on, (x, i, c) -> on[i] = c)
+                    .setNeutralButton("Hepsini seç", null)
+                    .setNegativeButton("İptal", null)
+                    .setPositiveButton("Tamam", (x, w) -> {
+                        ArrayList<String> pick = new ArrayList<>();
+                        for (int i = 0; i < labels.length; i++) if (on[i]) pick.add(labels[i]);
+                        if (!pick.isEmpty()) dex(source, pick);
+                    }).show();
+            // Bu düğme pencereyi kapatmaz.
+            d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+                for (int i = 0; i < on.length; i++) {
+                    on[i] = true;
+                    d.getListView().setItemChecked(i, true);
+                }
+            });
+        });
+    }
+
+    private void dex(File source, ArrayList<String> pick) {
+        startActivity(new Intent(this, DexActivity.class).putExtra("source", source.getPath()).putStringArrayListExtra("dexes", pick));
+    }
 
     private void strings(File apk) { startActivity(new Intent(this, ArscActivity.class).putExtra("apk", apk.getPath())); }
 

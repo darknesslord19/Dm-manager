@@ -28,6 +28,10 @@ final class DexEdit {
     static DexEdit current;
 
     File source;
+    /** Kullanıcının seçtiği dex adları; boşsa hepsi. */
+    Set<String> selected = new TreeSet<>();
+    /** Düzenleyicide açılan sınıflar (çekmece listesi). */
+    final LinkedHashSet<String> opened = new LinkedHashSet<>();
     private final boolean apk;
     private final Map<String, DexBackedDexFile> files = new LinkedHashMap<>();
     /** Tür ("La/b/C;") -> içinde bulunduğu DEX. */
@@ -40,15 +44,29 @@ final class DexEdit {
         this.apk = apk;
     }
 
-    static DexEdit open(File source) throws IOException {
+    /** APK'daki dex girdilerinin adları, sırayla. */
+    static List<String> names(File apk) throws IOException {
+        List<String> r = new ArrayList<>();
+        try (ZipFile z = new ZipFile(apk)) {
+            for (int n = 1; ; n++) {
+                String name = "classes" + (n == 1 ? "" : n) + ".dex";
+                if (z.getEntry(name) == null) return r;
+                r.add(name);
+            }
+        }
+    }
+
+    static DexEdit open(File source, Collection<String> pick) throws IOException {
         boolean apk = !source.getName().toLowerCase(Locale.ROOT).endsWith(".dex");
         DexEdit s = new DexEdit(source, apk);
+        if (pick != null) s.selected.addAll(pick);
         if (!apk) s.add(source.getName(), Files.readAllBytes(source.toPath()));
         else try (ZipFile z = new ZipFile(source)) {
             for (int n = 1; ; n++) {
                 String name = "classes" + (n == 1 ? "" : n) + ".dex";
                 ZipEntry e = z.getEntry(name);
                 if (e == null) break;
+                if (!s.selected.isEmpty() && !s.selected.contains(name)) continue;
                 try (InputStream in = z.getInputStream(e)) { s.add(name, Engine.readUpTo(in, Integer.MAX_VALUE - 8)); }
             }
         }

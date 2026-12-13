@@ -58,6 +58,9 @@ adb shell am force-stop $P; adb shell rm -f "/sdcard/Download/deneme_mod*"; adb 
 shot 32-ok-sol
 tap "Download/"; tap "Download"; shot 33-ok
 tap "deneme.apk"; tap "İşlev"; tap "Manifest düzenle"; sleep 6; shot 34-manifest
+tap "Seçenekler"; shot 34a-menu; adb shell input keyevent 4
+tap "Düzenle"; shot 34b-kalem; adb shell input keyevent 4
+tap "Gezgin"; shot 34c-gezgin; adb shell input keyevent 4
 tap "Kaydet"; sleep 6; shot 36-manifest-kaydedildi; tap "İmzala"; tap "Tamam"; sleep 8; shot 37-manifest-imzali; tap "Kapat"
 adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5
 tap "Download/"; tap "Download"
@@ -65,13 +68,21 @@ tap "deneme.apk"; tap "İşlev"; tap "Metinleri düzenle (ARSC)"; sleep 6; shot 
 tap "app_name"; sleep 2; adb shell input text "_X"; shot 39-metin-duzenle; tap "Tamam"; shot 40-metin-degisti; tap "Kaydet"; sleep 6; tap "İmzala"; tap "Tamam"; sleep 8; shot 38-metin-imzali; tap "Kapat"
 adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5
 tap "Download/"; tap "Download"
-tap "deneme.apk"; tap "İşlev"; tap "DEX düzenle (smali)"; sleep 8; shot 41-dex
+tap "deneme.apk"; tap "İşlev"; tap "DEX düzenle (smali)"; sleep 2; shot 41a-ile-ac
+tap "Dex mülkiyeti"; sleep 3; shot 41b-mulkiyet; tap "Kapat"
+tap "deneme.apk"; tap "İşlev"; tap "DEX düzenle (smali)"; tap "Dex Editör"; sleep 3; shot 41c-multidex
+tap "Hepsini seç"; tap "Tamam"; sleep 8; shot 41-dex
 tap "com"; tap "darkneslord"; tap "dmmanager"; shot 42-siniflar
 tap "Ara"; tap "Koddaki metin"; sleep 1; adb shell input text "Jiagu"; tap "Tamam"; sleep 6; shot 43-arama
 tap "ApkInfo"; sleep 4; shot 44-smali
-tap "Seçenekler"; tap "Bul ve değiştir"; tap "Bul"; adb shell input text "Jiagu"; tap "Değiştir"; adb shell input text "Zzzz"; shot 45-degistir; tap "Tümünü değiştir"; sleep 2
+tap "Seçenekler"; shot 44a-menu; tap "Talimat sorgusu"; shot 44b-talimat; tap "Kapat"
+tap "Gezgin"; shot 44c-gezgin; adb shell input keyevent 4
+tap "Seçenekler"; tap "Ara"; tap "Bul"; adb shell input text "Jiagu"; tap "Değiştir"; adb shell input text "Zzzz"; shot 45-degistir; tap "Tümünü değiştir"; sleep 2; shot 45a-degisti
 tap "Kaydet"; sleep 5; shot 46-derlendi; adb shell input keyevent 4; sleep 2; shot 47-isaretli
 tap "Kaydet"; sleep 15; shot 48-dex-kaydedildi; tap "İmzala"; tap "Tamam"; sleep 12; shot 49-dex-imzali; tap "Kapat"
+adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5
+tap "Download/"; tap "Download"
+tap "deneme.apk"; tap "İşlev"; tap "DEX düzenle (smali)"; tap "Dex2Smali"; sleep 25; shot 50-dex2smali; tap "Kapat"
 adb shell dumpsys gfxinfo $P reset >/dev/null
 for i in 1 2 3 4 5 6; do adb shell input swipe 200 1200 200 300 120; done
 adb shell dumpsys gfxinfo $P | grep -E "Total frames|Janky|percentile" > shots/akicilik.txt

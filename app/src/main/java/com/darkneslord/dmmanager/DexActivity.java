@@ -25,6 +25,8 @@ public class DexActivity extends BaseActivity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         File source = new File(getIntent().getStringExtra("source"));
+        List<String> pick = getIntent().getStringArrayListExtra("dexes");
+        Set<String> wanted = pick == null ? new TreeSet<>() : new TreeSet<>(pick);
         LinearLayout root = Ui.column(this);
         LinearLayout h = header(source.getName());
         title = h.findViewById(android.R.id.title);
@@ -47,8 +49,8 @@ public class DexActivity extends BaseActivity {
         });
         root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root);
-        if (DexEdit.current != null && DexEdit.current.source.equals(source)) { dex = DexEdit.current; fill(); }
-        else Ui.task(this, () -> DexEdit.open(source), s -> {
+        if (DexEdit.current != null && DexEdit.current.source.equals(source) && DexEdit.current.selected.equals(wanted)) { dex = DexEdit.current; fill(); }
+        else Ui.task(this, () -> DexEdit.open(source, wanted), s -> {
             if (s == null) { finish(); return; }
             dex = DexEdit.current = s;
             fill();
@@ -140,6 +142,7 @@ public class DexActivity extends BaseActivity {
     }
 
     private void open(String type) {
+        dex.opened.add(type);
         Ui.task(this, () -> {
             File dir = new File(getCacheDir(), "smali");
             dir.mkdirs();
@@ -162,7 +165,7 @@ public class DexActivity extends BaseActivity {
             else Ui.message(this, "Kaydedildi", out.getPath());
             // Sonraki değişiklikler yeni dosyanın üstüne yapılır.
             getIntent().putExtra("source", out.getPath());
-            Ui.task(this, () -> DexEdit.open(out), s -> {
+            Ui.task(this, () -> DexEdit.open(out, out.getName().endsWith(".apk") ? dex.selected : null), s -> {
                 if (s == null) return;
                 dex = DexEdit.current = s;
                 fill();
