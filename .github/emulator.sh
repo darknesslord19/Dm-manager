@@ -15,7 +15,7 @@ tap "Seçenekler"; shot 02-menu; adb shell input keyevent 4
 tap "Menü"; shot 03-cekmece
 tap "DM Manager"; shot 04-hakkinda; adb shell input keyevent 4
 tap "Menü"; tap "Yüklü Uygulamalar"; shot 05-uygulamalar; adb shell input keyevent 4
-tap "K.java"; shot 06-kod; adb shell input keyevent 4; adb shell input keyevent 4
+tap "K.java"; shot 06-kod; adb shell input keyevent 4
 tap "deneme.apk"; shot 07-apk; adb shell input keyevent 4
 python3 .github/tap.py "K.java" long; shot 08-uzun-basma; adb shell input keyevent 4
 tap "Seçenekler"; tap "Tercihler"; tap "Tema rengi"; shot 09-tema-rengi; adb shell input keyevent 4; adb shell input keyevent 4
