@@ -52,6 +52,8 @@ final class Tile extends FrameLayout {
         label.setText("");
     }
 
+    void code() { glyph(R.drawable.i_code, 0xff673ab7); }
+
     void folder() { glyph(R.drawable.i_folder, Ui.tileColor(getContext())); }
 
     static boolean isImage(String n) { return Pane.ext(n).matches("jpe?g|png|webp|gif|bmp"); }

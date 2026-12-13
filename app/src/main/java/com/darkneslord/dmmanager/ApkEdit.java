@@ -102,6 +102,14 @@ final class ApkEdit {
         }
     }
 
+    /** Verilen girdileri (classes.dex gibi) değiştirip yeni APK yazar. */
+    static void saveEntries(File apk, Map<String, byte[]> entries, File out) throws Exception {
+        try (ApkModule m = ApkModule.loadApkFile(apk)) {
+            for (Map.Entry<String, byte[]> e : entries.entrySet()) replace(m, e.getKey(), e.getValue());
+            write(m, out);
+        }
+    }
+
     /** Girdiyi, sıkıştırma yöntemini ve sırasını koruyarak değiştirir. */
     private static void replace(ApkModule m, String name, byte[] data) {
         InputSource old = m.getInputSource(name);

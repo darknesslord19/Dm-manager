@@ -63,6 +63,15 @@ adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5
 tap "Download/"; tap "Download"
 tap "deneme.apk"; tap "İşlev"; tap "Metinleri düzenle (ARSC)"; sleep 6; shot 35-metinler
 tap "app_name"; sleep 2; adb shell input text "_X"; shot 39-metin-duzenle; tap "Tamam"; shot 40-metin-degisti; tap "Kaydet"; sleep 6; tap "İmzala"; tap "Tamam"; sleep 8; shot 38-metin-imzali; tap "Kapat"
+adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5
+tap "Download/"; tap "Download"
+tap "deneme.apk"; tap "İşlev"; tap "DEX düzenle (smali)"; sleep 8; shot 41-dex
+tap "com"; tap "darkneslord"; tap "dmmanager"; shot 42-siniflar
+tap "Ara"; tap "Koddaki metin"; sleep 1; adb shell input text "Jiagu"; tap "Tamam"; sleep 6; shot 43-arama
+tap "ApkInfo"; sleep 4; shot 44-smali
+tap "Seçenekler"; tap "Bul ve değiştir"; tap "Bul"; adb shell input text "Jiagu"; tap "Değiştir"; adb shell input text "Zzzz"; shot 45-degistir; tap "Tümünü değiştir"; sleep 2
+tap "Kaydet"; sleep 5; shot 46-derlendi; adb shell input keyevent 4; sleep 2; shot 47-isaretli
+tap "Kaydet"; sleep 15; shot 48-dex-kaydedildi; tap "İmzala"; tap "Tamam"; sleep 12; shot 49-dex-imzali; tap "Kapat"
 adb shell dumpsys gfxinfo $P reset >/dev/null
 for i in 1 2 3 4 5 6; do adb shell input swipe 200 1200 200 300 120; done
 adb shell dumpsys gfxinfo $P | grep -E "Total frames|Janky|percentile" > shots/akicilik.txt
@@ -71,6 +80,7 @@ adb logcat -d | grep -E "AndroidRuntime|$P" | tail -100 >> shots/cokme.txt
 # Düzenlenip imzalanan APK'lar gerçekten okunuyor ve kuruluyor mu?
 AAPT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/aapt2
 adb shell ls /sdcard/Download > shots/duzenleme.txt
+adb pull "/sdcard/Download/deneme_mod (2)_sign.apk" x.apk && mkdir -p x && unzip -oq x.apk "classes*.dex" -d x && echo "dex değişikliği: $(cat x/*.dex | grep -ac "360 Zzzz")" >> shots/duzenleme.txt
 adb pull /sdcard/Download/deneme.apk o.apk
 adb pull "/sdcard/Download/deneme_mod_sign.apk" m.apk
 adb pull "/sdcard/Download/deneme_mod (1)_sign.apk" t.apk
@@ -78,6 +88,6 @@ for f in o m; do $AAPT dump xmltree --file AndroidManifest.xml $f.apk | sed 's/(
 echo "manifest farkı:" >> shots/duzenleme.txt; diff o.xml m.xml >> shots/duzenleme.txt
 $AAPT dump badging t.apk | grep -E "application-label:|^package" >> shots/duzenleme.txt
 adb uninstall $P
-for f in m t; do echo "kurulum $f: $(adb install $f.apk 2>&1 | tail -1)" >> shots/duzenleme.txt; adb shell am start -W -n $P/.MainActivity | grep Status >> shots/duzenleme.txt; sleep 4; adb shell pidof $P >> shots/duzenleme.txt; adb uninstall $P; done
+for f in m t x; do echo "kurulum $f: $(adb install $f.apk 2>&1 | tail -1)" >> shots/duzenleme.txt; adb shell am start -W -n $P/.MainActivity | grep Status >> shots/duzenleme.txt; sleep 4; adb shell pidof $P >> shots/duzenleme.txt; adb uninstall $P; done
 adb logcat -d -b crash >> shots/cokme.txt
 true

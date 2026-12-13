@@ -6,8 +6,8 @@ android {
         applicationId 'com.darkneslord.dmmanager'
         minSdk 26
         targetSdk 34
-        versionCode 12
-        versionName '2.8'
+        versionCode 13
+        versionName '2.9'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     lint { checkReleaseBuilds false }
@@ -15,4 +15,6 @@ android {
 dependencies {
     implementation 'com.android.tools.build:apksig:8.5.2'
     implementation 'io.github.reandroid:ARSCLib:1.4.0'
+    implementation 'com.android.tools.smali:smali:3.0.9'
+    implementation 'com.android.tools.smali:smali-baksmali:3.0.9'
 }

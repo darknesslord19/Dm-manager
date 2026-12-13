@@ -305,6 +305,7 @@ public class MainActivity extends BaseActivity {
         if (i.dir) p.go(i.path);
         else if (!p.archive && e.equals("apk")) apkDialog(p, i);
         else if (insideApk(p, i)) { }
+        else if (!p.archive && e.equals("dex")) dex(new File(i.path));
         else if (e.matches("zip|jar|apks") && !p.archive) p.go(i.path);
         else if (!p.archive && Tile.isImage(i.name)) view(p, i);
         else if (!p.archive && Tile.isAudio(i.name)) music(p, i);
@@ -426,7 +427,8 @@ public class MainActivity extends BaseActivity {
     }
 
     private void apkActions(Pane p, Engine.Item item) {
-        Ui.list(this, "İşlev", Arrays.asList("APK imzala", "İmzayı doğrula", "Arşiv olarak aç", "Manifest düzenle", "Metinleri düzenle (ARSC)"), k -> {
+        Ui.list(this, "İşlev", Arrays.asList("APK imzala", "İmzayı doğrula", "Arşiv olarak aç", "Manifest düzenle", "Metinleri düzenle (ARSC)", "DEX düzenle (smali)"), k -> {
+            if (k == 5) { dex(new File(item.path)); return; }
             if (k == 0) sign(item.path);
             else if (k == 3) editManifest(new File(item.path));
             else if (k == 4) strings(new File(item.path));
@@ -441,6 +443,7 @@ public class MainActivity extends BaseActivity {
         if (archive == null || !Pane.ext(archive.getName()).equals("apk")) return false;
         String entry = i.path.substring(archive.getPath().length() + 1);
         if (entry.equals("resources.arsc")) strings(archive);
+        else if (entry.matches("classes\\d*\\.dex")) dex(archive);
         else if (entry.equals("AndroidManifest.xml")) editManifest(archive);
         else if (Pane.ext(entry).equals("xml") && entry.startsWith("res/"))
             Ui.task(this, () -> ApkEdit.xml(archive, entry), s -> { if (s != null) mono(i.name, s); });
@@ -460,6 +463,8 @@ public class MainActivity extends BaseActivity {
                     .putExtra("path", out.getPath()).putExtra("apk", apk.getPath()));
         });
     }
+
+    private void dex(File source) { startActivity(new Intent(this, DexActivity.class).putExtra("source", source.getPath())); }
 
     private void strings(File apk) { startActivity(new Intent(this, ArscActivity.class).putExtra("apk", apk.getPath())); }
 

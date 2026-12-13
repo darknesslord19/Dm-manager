@@ -31,7 +31,7 @@ final class About {
         LinearLayout name = Ui.column(a);
         Ui.pad(name, 12, 0, 0, 0);
         name.addView(Ui.text(a, "DM Manager", 24, Color.WHITE));
-        name.addView(Ui.text(a, "2.8 (12)", 13, 0xffe0e0e0));
+        name.addView(Ui.text(a, "2.9 (13)", 13, 0xffe0e0e0));
         hero.addView(name);
         root.addView(hero, new LinearLayout.LayoutParams(-1, Ui.dp(a, 115)));
 
@@ -79,7 +79,7 @@ final class About {
                 Ui.message(a, "Kılavuz", "Dokun: aç\nSatırı yana kaydır: seç\nEşitle düğmesine basılı tut: filtre\nÜst klasör düğmesine basılı tut: yola git\nAlt çubuktan yukarı kaydır: yer imleri\nBasılı tut: menü\nMenüde • işaretli öğeye basılı tut: onaysız yap"));
         entry(a, root, R.drawable.f_thumb, "Önerilen eğitimler", null, open -> Ui.message(a, "Eğitimler", "Sonraki aşamada eklenecek."));
         entry(a, root, R.drawable.f_trend, "Sürüm notları", null, open ->
-                Ui.message(a, "Sürüm 2.8", "Manifest ve ARSC metin düzenleme. Eşitle oku yön gösteriyor."));
+                Ui.message(a, "Sürüm 2.9", "DEX düzenleme: sınıf ağacı, arama, smali derleme."));
         entry(a, root, R.drawable.f_rocket, "Güncellemeleri kontrol edin", null, open -> Ui.message(a, "Güncelleme", "Güncelleme denetimi henüz yok."));
         entry(a, root, R.drawable.f_info, "Hakkında", about, open -> logo.tap(open, open));
 
