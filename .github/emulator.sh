@@ -62,7 +62,7 @@ tap "Kaydet"; sleep 6; shot 36-manifest-kaydedildi; tap "İmzala"; tap "Tamam"; 
 adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5
 tap "Download/"; tap "Download"
 tap "deneme.apk"; tap "İşlev"; tap "Metinleri düzenle (ARSC)"; sleep 6; shot 35-metinler
-tap "app_name"; adb shell input text "_X"; tap "Tamam"; tap "Kaydet"; sleep 6; tap "İmzala"; tap "Tamam"; sleep 8; shot 38-metin-imzali; tap "Kapat"
+tap "app_name"; sleep 2; adb shell input text "_X"; shot 39-metin-duzenle; tap "Tamam"; shot 40-metin-degisti; tap "Kaydet"; sleep 6; tap "İmzala"; tap "Tamam"; sleep 8; shot 38-metin-imzali; tap "Kapat"
 adb shell dumpsys gfxinfo $P reset >/dev/null
 for i in 1 2 3 4 5 6; do adb shell input swipe 200 1200 200 300 120; done
 adb shell dumpsys gfxinfo $P | grep -E "Total frames|Janky|percentile" > shots/akicilik.txt

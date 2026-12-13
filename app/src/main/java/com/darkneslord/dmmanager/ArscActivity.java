@@ -76,12 +76,16 @@ public class ArscActivity extends BaseActivity {
         EditText e = Ui.field(this, t.changed == null ? t.value : t.changed, "Metin");
         e.setSingleLine(false);
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        new AlertDialog.Builder(this).setTitle(t.name).setView(Ui.boxed(this, e))
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(t.name).setView(Ui.boxed(this, e))
                 .setNegativeButton("İptal", null).setPositiveButton("Tamam", (d, w) -> {
                     String v = e.getText().toString();
                     t.changed = v.equals(t.value) ? null : v;
                     filter();
-                }).show();
+                }).create();
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        dialog.show();
+        e.requestFocus();
+        e.setSelection(e.length());
     }
 
     private Map<Integer, String> changes() {
