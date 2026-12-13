@@ -52,6 +52,8 @@ tap "DM Manager"; sleep 2; shot 26-bilgi
 tap "APK çıkart"; sleep 3; shot 27-cikarildi; tap "Kapat"
 tap "Seçenekler"; shot 28-liste-menu; tap "Hepsini seç"; shot 29-secili; adb shell input keyevent 4
 adb shell ls -l /sdcard/ > shots/cikan.txt
+adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5
+tap "Seçenekler"; shot 30-menu-yeni; tap "Gizli dosyalar  ▸"; shot 31-gizli; adb shell input keyevent 4
 adb shell dumpsys gfxinfo $P reset >/dev/null
 for i in 1 2 3 4 5 6; do adb shell input swipe 200 1200 200 300 120; done
 adb shell dumpsys gfxinfo $P | grep -E "Total frames|Janky|percentile" > shots/akicilik.txt

@@ -38,16 +38,17 @@ public class BaseActivity extends Activity {
         LinearLayout h = Ui.row(this);
         h.setBackgroundColor(Ui.bar(this));
         h.setElevation(Ui.dp(this, 3));
-        h.addView(Ui.button(this, R.drawable.i_left, Ui.onBar(this), "Geri", this::onBackPressed), Ui.dp(this, 48), Ui.dp(this, 54));
-        TextView t = Ui.bold(Ui.text(this, title, 18, Ui.onBar(this)));
+        h.addView(Ui.button(this, R.drawable.i_left, Ui.onBar(this), "Geri", this::onBackPressed), Ui.dp(this, 56), Ui.dp(this, 56));
+        TextView t = Ui.bold(Ui.text(this, title, 20, Ui.onBar(this)));
         t.setSingleLine(true);
         t.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         t.setId(android.R.id.title);
+        Ui.pad(t, 4, 0, 0, 0);
         h.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
         return h;
     }
 
     void action(LinearLayout header, int icon, String label, Runnable run) {
-        header.addView(Ui.button(this, icon, Ui.onBar(this), label, run), Ui.dp(this, 46), Ui.dp(this, 54));
+        header.addView(Ui.button(this, icon, Ui.onBar(this), label, run), Ui.dp(this, 52), Ui.dp(this, 56));
     }
 }

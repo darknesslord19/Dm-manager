@@ -95,9 +95,10 @@ public class MainActivity extends BaseActivity {
         LinearLayout header = Ui.row(this);
         header.setBackgroundColor(Ui.bar(this));
         header.setElevation(Ui.dp(this, 4));
-        header.addView(Ui.button(this, R.drawable.i_menu, on, "Menü", () -> drawer(true)), Ui.dp(this, 48), Ui.dp(this, 54));
+        header.addView(Ui.button(this, R.drawable.i_menu, on, "Menü", () -> drawer(true)), Ui.dp(this, 56), Ui.dp(this, 56));
         LinearLayout mid = Ui.column(this);
-        title = Ui.bold(Ui.text(this, "", 16, on));
+        Ui.pad(mid, 4, 0, 0, 0);
+        title = Ui.bold(Ui.text(this, "", 18, on));
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.START);
         stats = Ui.text(this, "", 11, (on & 0x00ffffff) | 0xbb000000);
@@ -776,11 +777,11 @@ public class MainActivity extends BaseActivity {
         Pane p = pane();
         SharedPreferences s = Ui.prefs(this);
         LinearLayout l = Ui.column(this);
-        popItem(l, R.drawable.i_refresh, "Yinele", this::refresh);
-        popItem(l, R.drawable.i_search, "Ara", this::search);
-        popItem(l, R.drawable.i_selall, "Hepsini seç", this::selectAll);
+        popItem(l, R.drawable.m_refresh, "Yinele", this::refresh);
+        popItem(l, R.drawable.m_search, "Ara", this::search);
+        popItem(l, R.drawable.m_selall, "Hepsini seç", this::selectAll);
         popItem(l, R.drawable.i_filter, "Filtre", this::filter);
-        popItem(l, R.drawable.i_sort, "Sırala", () -> {
+        popItem(l, R.drawable.m_sort, "Sırala", () -> {
             int cur = s.getInt("sort", 0);
             boolean desc = s.getBoolean("desc", false);
             String[] t = {"Ada göre", "Boyuta göre", "Tarihe göre", "Türe göre"};
@@ -794,44 +795,47 @@ public class MainActivity extends BaseActivity {
             });
         });
         popItem(l, R.drawable.i_term, "Terminal aç", this::terminal);
-        popItem(l, R.drawable.i_eye, s.getBoolean("hidden", true) ? "Gizli dosyaları gizle" : "Gizli dosyaları göster", () -> {
-            s.edit().putBoolean("hidden", !s.getBoolean("hidden", true)).apply();
-            for (Pane x : panes) { x.sel.clear(); x.arrange(); }
-            status();
+        popItem(l, R.drawable.m_eye, "Gizli dosyalar  ▸", () -> {
+            boolean shown = s.getBoolean("hidden", true);
+            Ui.list(this, "Gizli dosyalar", Arrays.asList((shown ? "● " : "○ ") + "Göster", (shown ? "○ " : "● ") + "Gizle"), i -> {
+                s.edit().putBoolean("hidden", i == 0).apply();
+                for (Pane x : panes) { x.sel.clear(); x.arrange(); }
+                status();
+            });
         });
-        popItem(l, R.drawable.i_bmark, "Yer imi ekle", () -> mark(p.path));
-        popItem(l, R.drawable.i_home, "Anasayfa yap", () -> { s.edit().putString("home", p.path).apply(); Ui.toast(this, "Anasayfa: " + p.path); });
+        popItem(l, R.drawable.m_bmark, "Yer imi ekle", () -> mark(p.path));
+        popItem(l, R.drawable.m_home, "Anasayfa yap", () -> { s.edit().putString("home", p.path).apply(); Ui.toast(this, "Anasayfa: " + p.path); });
         popItem(l, R.drawable.i_panes, "Pencereleri değiştir", () -> {
             String a = panes[0].path, b = panes[1].path;
             panes[0].go(b);
             panes[1].go(a);
         });
-        popItem(l, R.drawable.i_gear, "Tercihler", () -> startActivity(new Intent(this, PrefsActivity.class)));
-        popItem(l, R.drawable.i_exit, "Çıkış", this::finish);
+        popItem(l, R.drawable.m_gear, "Tercihler", () -> startActivity(new Intent(this, PrefsActivity.class)));
+        popItem(l, R.drawable.m_exit, "Çıkış", this::finish);
         showPopup(l);
     }
 
     private void popItem(LinearLayout l, int icon, String label, Runnable run) {
         LinearLayout r = Ui.row(this);
-        Ui.pad(r, 16, 11, 16, 11);
+        Ui.pad(r, 10, 0, 8, 0);
         Ui.ripple(r);
         ImageView v = new ImageView(this);
         v.setImageDrawable(Ui.icon(this, icon, Ui.tx(this)));
         r.addView(v, Ui.dp(this, 20), Ui.dp(this, 20));
-        TextView t = Ui.text(this, label, 14, Ui.tx(this));
-        Ui.pad(t, 14, 0, 0, 0);
+        TextView t = Ui.text(this, label, 17, Ui.tx(this));
+        Ui.pad(t, 10, 0, 0, 0);
         r.addView(t);
         r.setOnClickListener(x -> { popup.dismiss(); run.run(); });
-        l.addView(r, -1, -2);
+        l.addView(r, -1, Ui.dp(this, 48));
     }
 
     private void showPopup(LinearLayout l) {
         ScrollView sv = new ScrollView(this);
         sv.addView(l);
-        popup = new PopupWindow(sv, Ui.dp(this, 230), -2, true);
+        popup = new PopupWindow(sv, Ui.dp(this, 204), -2, true);
         popup.setBackgroundDrawable(new ColorDrawable(Ui.card(this)));
         popup.setElevation(Ui.dp(this, 16));
-        popup.showAtLocation(root, Gravity.TOP | Gravity.END, Ui.dp(this, 6), Ui.dp(this, 30));
+        popup.showAtLocation(root, Gravity.TOP | Gravity.END, 0, Ui.dp(this, 39));
     }
 
     private void search() {

@@ -231,7 +231,7 @@ public class AppsActivity extends BaseActivity {
     }
 
     private void copy(String label, String value) {
-        ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText(label, value));
+        ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText(label, value));
         Ui.toast(this, label + " kopyalandı");
     }
 
