@@ -11,11 +11,134 @@
         android:requestLegacyExternalStorage="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode">
+        </activity>
+        <!-- Başlatıcı simgesi: her renk ve arka plan için ayrı takma ad; yalnız biri açık. -->
+        <activity-alias android:name=".Icon_blue_light" android:targetActivity=".MainActivity" android:exported="true"
+            android:icon="@drawable/icon_blue_light" android:enabled="false">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-        </activity>
+        </activity-alias>
+        <activity-alias android:name=".Icon_blue_dark" android:targetActivity=".MainActivity" android:exported="true"
+            android:icon="@drawable/icon_blue_dark" android:enabled="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Icon_blue_none" android:targetActivity=".MainActivity" android:exported="true"
+            android:icon="@drawable/icon_blue_none" android:enabled="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Icon_ocean_light" android:targetActivity=".MainActivity" android:exported="true"
+            android:icon="@drawable/icon_ocean_light" android:enabled="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Icon_ocean_dark" android:targetActivity=".MainActivity" android:exported="true"
+            android:icon="@drawable/icon_ocean_dark" android:enabled="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Icon_ocean_none" android:targetActivity=".MainActivity" android:exported="true"
+            android:icon="@drawable/icon_ocean_none" android:enabled="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Icon_emerald_light" android:targetActivity=".MainActivity" android:exported="true"
+            android:icon="@drawable/icon_emerald_light" android:enabled="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Icon_emerald_dark" android:targetActivity=".MainActivity" android:exported="true"
+            android:icon="@drawable/icon_emerald_dark" android:enabled="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Icon_emerald_none" android:targetActivity=".MainActivity" android:exported="true"
+            android:icon="@drawable/icon_emerald_none" android:enabled="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Icon_crimson_light" android:targetActivity=".MainActivity" android:exported="true"
+            android:icon="@drawable/icon_crimson_light" android:enabled="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Icon_crimson_dark" android:targetActivity=".MainActivity" android:exported="true"
+            android:icon="@drawable/icon_crimson_dark" android:enabled="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Icon_crimson_none" android:targetActivity=".MainActivity" android:exported="true"
+            android:icon="@drawable/icon_crimson_none" android:enabled="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Icon_violet_light" android:targetActivity=".MainActivity" android:exported="true"
+            android:icon="@drawable/icon_violet_light" android:enabled="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Icon_violet_dark" android:targetActivity=".MainActivity" android:exported="true"
+            android:icon="@drawable/icon_violet_dark" android:enabled="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Icon_violet_none" android:targetActivity=".MainActivity" android:exported="true"
+            android:icon="@drawable/icon_violet_none" android:enabled="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Icon_amber_light" android:targetActivity=".MainActivity" android:exported="true"
+            android:icon="@drawable/icon_amber_light" android:enabled="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Icon_amber_dark" android:targetActivity=".MainActivity" android:exported="true"
+            android:icon="@drawable/icon_amber_dark" android:enabled="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Icon_amber_none" android:targetActivity=".MainActivity" android:exported="true"
+            android:icon="@drawable/icon_amber_none" android:enabled="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
         <activity android:name=".PrefsActivity" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"/>
         <activity android:name=".EditorActivity" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"/>
         <activity android:name=".AppsActivity" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"/>

@@ -36,6 +36,7 @@ public class PrefsActivity extends BaseActivity {
             recreate();
         }));
         option(l, "Tema rengi", String.format("#%06X", Ui.bar(this) & 0xffffff), this::colors);
+        option(l, "Başlatıcı simgesi", LauncherIcon.current(this), () -> LauncherIcon.show(this, this::build));
         option(l, "Gizli dosyalar", s.getBoolean("hidden", true) ? "Gösteriliyor" : "Gizli", () -> {
             s.edit().putBoolean("hidden", !s.getBoolean("hidden", true)).apply();
             build();

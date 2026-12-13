@@ -102,6 +102,12 @@ D=$(adb shell wm density | grep -o "[0-9]*$" | tail -1)
 Y=$((H - 76 * D / 160))
 adb shell input swipe $((W / 2)) $Y $((W / 2)) $((Y - H / 4)) 200; sleep 2; shot 59-yerimleri; tap "Geçmiş"; shot 60-gecmis
 adb shell input keyevent 4
+# başlatıcı simgesi
+adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5
+tap "Seçenekler"; tap "Tercihler"; tap "Başlatıcı simgesi"; shot 64-simge
+tap "Koyu arka plan (uyarlanabilir)"; tap "Zümrüt"; shot 65-simge-koyu; tap "Tamam"; sleep 3
+adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER $P | tail -1 > shots/simge.txt
+adb shell input keyevent 3; sleep 2; adb shell input swipe 500 1800 500 300 200; shot 66-uygulama-listesi
 # hızlı düzenleme ve klonlama
 adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5
 tap "Download/"; tap "Download"

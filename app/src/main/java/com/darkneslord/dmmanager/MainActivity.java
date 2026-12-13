@@ -59,6 +59,7 @@ public class MainActivity extends BaseActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        LauncherIcon.follow(this);
         if (panes[0] != null) refresh();
     }
 
