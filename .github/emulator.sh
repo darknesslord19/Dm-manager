@@ -73,7 +73,7 @@ tap "Dex mülkiyeti"; sleep 3; shot 41b-mulkiyet; tap "Kapat"
 tap "deneme.apk"; tap "İşlev"; tap "DEX düzenle (smali)"; tap "Dex Editör"; sleep 3; shot 41c-multidex
 tap "Hepsini seç"; tap "Tamam"; sleep 8; shot 41-dex
 tap "com"; shot 42-agac; tap "darkneslord.dmmanager"; shot 42-siniflar
-tap "ARA"; shot 43a-ara; tap "Yeni bir arama başlat"; shot 43b-pencere; tap "Smali"; tap "Metin"; sleep 1; adb shell input text "Jiagu"; tap "Tamam"; sleep 8; shot 43-arama
+tap "ARA"; shot 43a-ara; tap "Yeni bir arama başlat"; shot 43b-pencere; tap "Smali"; tap "Metin"; sleep 1; adb shell input text "Jiagu"; tap "Tamam"; sleep 45; shot 43-arama
 tap "com.darkneslord.dmmanager.ApkInfo"; sleep 4; shot 44-smali
 tap "Seçenekler"; shot 44a-menu; tap "Talimat sorgusu"; shot 44b-talimat; tap "Kapat"
 tap "Gezgin"; shot 44c-gezgin; adb shell input keyevent 4
