@@ -22,6 +22,7 @@ public class EditorActivity extends BaseActivity {
     }
 
     private CodeView code;
+    private FindBar finder;
     private TextView name, position;
     private ImageView undoButton, redoButton, saveButton;
     private LinearLayout root;
@@ -52,6 +53,7 @@ public class EditorActivity extends BaseActivity {
         button(h, R.drawable.i_menu, "Menü", 54, this::drawer);
         h.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         button(h, dexType != null || file.getName().endsWith(".smali") ? R.drawable.e_compass : R.drawable.e_pin, "Gezgin", 46, this::navigate);
+        if (file.getName().toLowerCase(Locale.ROOT).matches(".*\\.(html?|xhtml|svg)")) button(h, R.drawable.i_globe, "Çalıştır", 46, this::preview);
         undoButton = button(h, R.drawable.i_undo, "Geri al", 46, () -> replay(undo, redo, true));
         redoButton = button(h, R.drawable.i_redo, "Yinele", 46, () -> replay(redo, undo, false));
         saveButton = button(h, R.drawable.e_save, "Kaydet", 46, () -> save(null));
@@ -79,6 +81,15 @@ public class EditorActivity extends BaseActivity {
         };
         root.addView(code, new LinearLayout.LayoutParams(-1, 0, 1));
         root.addView(symbols(), -1, Ui.dp(this, 38));
+        finder = new FindBar(this, new FindBar.Host() {
+            @Override public CharSequence text() { return code.getText(); }
+            @Override public int selectionStart() { return Math.max(0, Math.min(code.getSelectionStart(), code.getSelectionEnd())); }
+            @Override public int selectionEnd() { return Math.max(0, Math.max(code.getSelectionStart(), code.getSelectionEnd())); }
+            @Override public void select(int from, int to) { jump(from, to); }
+            @Override public boolean editable() { return EditorActivity.this.editable(); }
+            @Override public void replace(int from, int to, String with) { code.getText().replace(from, to, with); }
+        });
+        root.addView(finder, -1, -2);
         setContentView(root);
         code.smali = dexType != null || file.getName().endsWith(".smali");
         markup = !code.smali && (apk != null || file.getName().toLowerCase(Locale.ROOT).matches(".*\\.(xml|html?|svg)"));
@@ -592,27 +603,22 @@ public class EditorActivity extends BaseActivity {
         new AlertDialog.Builder(this).setTitle("Talimat sorgusu").setView(box).setPositiveButton("Kapat", null).show();
     }
 
-    private void find() {
-        EditText a = Ui.field(this, "", "Bul"), b = Ui.field(this, "", "Değiştir");
-        new AlertDialog.Builder(this).setTitle("Bul ve değiştir").setView(Ui.boxed(this, a, b))
-                .setNeutralButton("Tümünü değiştir", (d, w) -> {
-                    String q = a.getText().toString(), r = b.getText().toString();
-                    if (q.isEmpty() || !editable()) return;
-                    String t = code.getText().toString(), out = t.replace(q, r);
-                    if (!out.equals(t)) code.getText().replace(0, code.length(), out);
-                })
-                .setNegativeButton("Kapat", null)
-                .setPositiveButton("Sonrakini bul", (d, w) -> {
-                    String q = a.getText().toString(), t = code.getText().toString();
-                    if (q.isEmpty()) return;
-                    int at = t.indexOf(q, Math.max(0, code.getSelectionEnd()));
-                    if (at < 0) at = t.indexOf(q);
-                    if (at < 0) { Ui.toast(this, "Bulunamadı"); return; }
-                    jump(at, at + q.length());
-                }).show();
+    private void find() { if (loaded) finder.open(); }
+
+    /** Kaydedilmemiş hâliyle çalıştırır. */
+    private void preview() {
+        if (!loaded) return;
+        try {
+            File page = new File(getCacheDir(), "onizleme.html");
+            Engine.write(page, code.getText().toString(), false);
+            startActivity(new Intent(this, PreviewActivity.class).putExtra("page", page.getPath()).putExtra("base", file.getPath()));
+        } catch (Exception e) {
+            Ui.toast(this, Ui.error(e));
+        }
     }
 
     @Override public void onBackPressed() {
+        if (finder != null && finder.shown()) { finder.close(); return; }
         if (!dirty()) { super.onBackPressed(); return; }
         new AlertDialog.Builder(this).setTitle("Değişiklikler kaydedilsin mi?")
                 .setNeutralButton("Vazgeç", null)

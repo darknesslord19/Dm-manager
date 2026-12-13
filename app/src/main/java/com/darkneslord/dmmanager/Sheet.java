@@ -131,7 +131,7 @@ final class Sheet {
         back.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
         w.setBackgroundDrawable(back);
         w.setGravity(Gravity.BOTTOM);
-        w.setWindowAnimations(android.R.style.Animation_InputMethod);
+        w.setWindowAnimations(R.style.Slide);
         d.show();
         w.setLayout(-1, Math.round(a.getResources().getDisplayMetrics().heightPixels * 0.56f));
     }

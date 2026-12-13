@@ -107,8 +107,8 @@ class CodeView extends EditText {
         }
         numbers.setTextSize(getTextSize());
         mark.setTextSize(getTextSize() * 0.7f);
-        gutter = Math.max(Ui.dp(getContext(), 56), (int) numbers.measureText(String.valueOf(lines)) + Ui.dp(getContext(), 14));
-        setPadding(gutter + Ui.dp(getContext(), 12), 0, Ui.dp(getContext(), 8), Ui.dp(getContext(), 24));
+        gutter = Math.max(Ui.dp(getContext(), 28), (int) numbers.measureText(String.valueOf(lines)) + Ui.dp(getContext(), 11));
+        setPadding(gutter + Ui.dp(getContext(), 6), 0, Ui.dp(getContext(), 8), Ui.dp(getContext(), 24));
         removeCallbacks(paint);
         postDelayed(paint, 120);
     }

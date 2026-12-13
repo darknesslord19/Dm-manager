@@ -41,10 +41,11 @@ public class MainActivity extends BaseActivity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        rikka.shizuku.Shizuku.addRequestPermissionResultListener(granted);
         SharedPreferences s = Ui.prefs(this);
         String home = s.getString("home", STORAGE);
         panes[0] = new Pane(this, state != null ? state.getString("p0", home) : start(s, 0, home));
-        panes[1] = new Pane(this, state != null ? state.getString("p1", STORAGE + "/Download") : start(s, 1, STORAGE + "/Download"));
+        panes[1] = new Pane(this, state != null ? state.getString("p1", home) : start(s, 1, home));
         build();
         if (state != null && state.getBoolean("drawer")) drawer(true);
         if (!allowed()) askPermission();
@@ -590,6 +591,13 @@ public class MainActivity extends BaseActivity {
 
     private void sign(String path) { SignDialog.open(this, new File(path), this::refresh); }
 
+    private final rikka.shizuku.Shizuku.OnRequestPermissionResultListener granted = (code, result) -> refresh();
+
+    @Override protected void onDestroy() {
+        rikka.shizuku.Shizuku.removeRequestPermissionResultListener(granted);
+        super.onDestroy();
+    }
+
     private void soon(String name) { Ui.message(this, name, "Bu özellik sonraki aşamada eklenecek."); }
 
     // ---- dosya işlemleri ----
@@ -703,7 +711,7 @@ public class MainActivity extends BaseActivity {
             if (!valid(n)) { Ui.toast(this, "Geçersiz ad"); return; }
             act(() -> {
                 File f = new File(p.child(n));
-                if (f.exists() || !(dir ? f.mkdir() : f.createNewFile())) throw new java.io.IOException("Oluşturulamadı");
+                Engine.create(f, dir);
                 return null;
             });
         };
@@ -721,8 +729,7 @@ public class MainActivity extends BaseActivity {
             if (!valid(v)) { Ui.toast(this, "Geçersiz ad"); return; }
             act(() -> {
                 File to = new File(p.child(v));
-                if (to.exists()) throw new java.io.IOException("Bu adda dosya zaten var");
-                if (!new File(p.child(name)).renameTo(to)) throw new java.io.IOException("Adlandırılamadı");
+                Engine.rename(new File(p.child(name)), to);
                 return null;
             });
         });
@@ -747,9 +754,9 @@ public class MainActivity extends BaseActivity {
             act(() -> {
                 String tmp = ".dm" + System.currentTimeMillis() + "_";
                 for (int i = 0; i < names.size(); i++)
-                    if (!new File(p.child(names.get(i))).renameTo(new File(p.child(tmp + i)))) throw new java.io.IOException("Adlandırılamadı: " + names.get(i));
+                    Engine.rename(new File(p.child(names.get(i))), new File(p.child(tmp + i)));
                 for (int i = 0; i < names.size(); i++)
-                    if (!new File(p.child(tmp + i)).renameTo(new File(p.child(news.get(i))))) throw new java.io.IOException("Adlandırılamadı: " + news.get(i));
+                    Engine.rename(new File(p.child(tmp + i)), new File(p.child(news.get(i))));
                 return "Adlandırıldı";
             });
         });

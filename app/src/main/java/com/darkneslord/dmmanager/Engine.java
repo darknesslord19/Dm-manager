@@ -92,9 +92,39 @@ final class Engine {
     }
 
     /** Klasör ya da arşiv içeriği; yol yoksa null. */
+    static void create(File f, boolean dir) throws IOException {
+        if (Restricted.use(f)) {
+            if (Restricted.exists(f)) throw new IOException("Bu adda öğe zaten var");
+            Restricted.run(dir ? "mkdir" : "touch", f.getPath());
+        } else if (f.exists() || !(dir ? f.mkdir() : f.createNewFile())) throw new IOException("Oluşturulamadı");
+    }
+
+    static void rename(File from, File to) throws IOException {
+        if (Restricted.use(from)) {
+            if (Restricted.exists(to)) throw new IOException("Bu adda dosya zaten var");
+            Restricted.run("mv", from.getPath(), to.getPath());
+        } else {
+            if (to.exists()) throw new IOException("Bu adda dosya zaten var");
+            if (!from.renameTo(to)) throw new IOException("Adlandırılamadı: " + from.getName());
+        }
+    }
+
     static List<Item> list(Context c, String path) {
         File f = new File(path);
         List<Item> items = new ArrayList<>();
+        if (Restricted.use(f)) {
+            try {
+                List<String> rows = Restricted.list(path);
+                if (rows == null) return null;
+                for (String row : rows) {
+                    String[] p = row.split("\t", 4);
+                    items.add(item(path, p[3], p[0].equals("d"), Long.parseLong(p[1]), Long.parseLong(p[2])));
+                }
+                return items;
+            } catch (IOException e) {
+                return items;
+            }
+        }
         if (f.isDirectory()) {
             File[] children = f.listFiles();
             if (children == null) {
@@ -159,6 +189,7 @@ final class Engine {
 
     /** Arşiv içindeki bir dosyayı da okuyabilen akış. */
     static InputStream open(File f) throws IOException {
+        if (Restricted.use(f)) return Restricted.in(f);
         if (f.isFile()) return new FileInputStream(f);
         File archive = f;
         while (archive != null && !archive.exists()) archive = archive.getParentFile();
@@ -180,6 +211,11 @@ final class Engine {
     }
 
     static void write(File file, String text, boolean backup) throws IOException {
+        if (Restricted.use(file)) {
+            if (backup && Restricted.exists(file)) Restricted.run("cp", file.getPath(), file.getPath() + ".bak");
+            try (OutputStream out = Restricted.out(file)) { out.write(text.getBytes(StandardCharsets.UTF_8)); }
+            return;
+        }
         File parent = file.getParentFile();
         if (parent == null || !parent.isDirectory()) throw new IOException("Arşiv içindeki dosyalar salt okunur");
         if (backup && file.isFile()) {
@@ -222,7 +258,7 @@ final class Engine {
         if (name.isEmpty() || name.contains("/") || name.equals(".") || name.equals("..")) throw new IOException("Geçersiz ad");
         File f = new File(dir, name);
         int dot = name.lastIndexOf('.');
-        for (int i = 1; f.exists(); i++)
+        for (int i = 1; Restricted.use(f) ? Restricted.exists(f) : f.exists(); i++)
             f = new File(dir, dot > 0 ? name.substring(0, dot) + " (" + i + ")" + name.substring(dot) : name + " (" + i + ")");
         return f;
     }
@@ -235,6 +271,14 @@ final class Engine {
     }
 
     static void transfer(File src, File targetDir, boolean move) throws IOException {
+        if (Restricted.use(src) || Restricted.use(targetDir)) {
+            if ((targetDir.getPath() + "/").startsWith(src.getPath() + "/")) throw new IOException("Klasör kendi içine aktarılamaz");
+            if (move && targetDir.equals(src.getParentFile())) return;
+            File dst = unique(targetDir, src.getName());
+            if (move) Restricted.run("mv", src.getPath(), dst.getPath());
+            else Restricted.run("cp", "-r", src.getPath(), dst.getPath());
+            return;
+        }
         String from = src.getCanonicalPath(), to = targetDir.getCanonicalPath();
         if (src.isDirectory() && (to.equals(from) || to.startsWith(from + "/"))) throw new IOException("Klasör kendi içine aktarılamaz");
         if (move && src.getParentFile() != null && src.getParentFile().getCanonicalPath().equals(to)) return;
@@ -269,6 +313,12 @@ final class Engine {
     }
 
     static void delete(File f) throws IOException {
+        if (Restricted.use(f)) {
+            // data ve obb klasörlerinin kendisi silinmez.
+            if (f.getPath().matches(".*/Android/(data|obb)/?") || f.getPath().contains("/../")) throw new IOException("Bu klasör silinemez");
+            Restricted.run("rm", "-rf", f.getPath());
+            return;
+        }
         if (!isLink(f) && f.isDirectory()) {
             File[] c = f.listFiles();
             if (c != null) for (File x : c) delete(x);
