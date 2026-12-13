@@ -123,6 +123,7 @@ public class MainActivity extends BaseActivity {
         selBar.addView(selCount, new LinearLayout.LayoutParams(0, -2, 1));
         selBar.addView(barButton("Ters", this::invert));
         selBar.addView(barButton("Aralık", this::range));
+        selBar.addView(barButton("Tür", this::sameType));
         selBar.addView(barButton("Tümü", this::selectAll));
         selBar.addView(barButton("Kopyala", () -> transfer(new ArrayList<>(pane().sel), false, false)));
         selBar.addView(barButton("Taşı", () -> transfer(new ArrayList<>(pane().sel), true, false)));
@@ -137,14 +138,34 @@ public class MainActivity extends BaseActivity {
         View topLine = new View(this);
         topLine.setBackgroundColor(Ui.line(this));
         main.addView(topLine, -1, Math.max(1, Ui.dp(this, 1)));
-        LinearLayout footer = Ui.row(this);
+        // Alt çubuktan yukarı kaydırınca yer imleri açılır.
+        LinearLayout footer = new LinearLayout(this) {
+            private float startY;
+
+            @Override public boolean onInterceptTouchEvent(MotionEvent e) {
+                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) startY = e.getY();
+                else if (e.getActionMasked() == MotionEvent.ACTION_MOVE && startY - e.getY() > Ui.dp(getContext(), 24)) {
+                    startY = -100000;
+                    bookmarks();
+                    return true;
+                }
+                return false;
+            }
+
+            @Override public boolean onTouchEvent(MotionEvent e) {
+                onInterceptTouchEvent(e);
+                return true;
+            }
+        };
         int fc = Ui.mu(this);
         backButton = Ui.button(this, R.drawable.i_left, fc, "Geri", () -> pane().history(true));
         forwardButton = Ui.button(this, R.drawable.i_right, fc, "İleri", () -> pane().history(false));
+        ImageView sync = Ui.button(this, R.drawable.i_swap, fc, "Diğer paneli eşitle", () -> panes[1 - active].go(pane().path));
+        sync.setOnLongClickListener(v -> { filter(); return true; });
+        ImageView up = Ui.button(this, R.drawable.i_up, fc, "Üst klasör", () -> pane().up());
+        up.setOnLongClickListener(v -> { jump(); return true; });
         for (ImageView b : new ImageView[]{backButton, forwardButton,
-                Ui.button(this, R.drawable.i_plus, fc, "Yeni", this::create),
-                Ui.button(this, R.drawable.i_swap, fc, "Diğer paneli eşitle", () -> panes[1 - active].go(pane().path)),
-                Ui.button(this, R.drawable.i_up, fc, "Üst klasör", () -> pane().up())}) {
+                Ui.button(this, R.drawable.i_plus, fc, "Yeni", this::create), sync, up}) {
             Ui.pad(b, 0, 15, 0, 15);
             footer.addView(b, new LinearLayout.LayoutParams(0, -1, 1));
         }
@@ -170,7 +191,7 @@ public class MainActivity extends BaseActivity {
 
     private TextView barButton(String s, Runnable run) {
         TextView t = Ui.bold(Ui.text(this, s, 12, Ui.onBar(this)));
-        Ui.pad(t, 7, 12, 7, 12);
+        Ui.pad(t, 6, 12, 6, 12);
         Ui.ripple(t);
         t.setOnClickListener(v -> run.run());
         return t;
@@ -224,6 +245,37 @@ public class MainActivity extends BaseActivity {
     private void invert() {
         for (Engine.Item i : pane().items) if (!pane().sel.remove(i.name)) pane().sel.add(i.name);
         pane().notifyDataSetChanged();
+        status();
+    }
+
+    private void filter() {
+        Pane p = pane();
+        Ui.ask(this, "Filtre: metin, !metin, /regex", p.query, v -> { p.query = v; p.sel.clear(); p.arrange(); status(); });
+    }
+
+    private void jump() {
+        Pane p = pane();
+        Ui.ask(this, "Yola git", p.path, v -> {
+            File f = new File(v);
+            if (!v.startsWith("/") || !(f.exists() || Engine.archiveOf(v) != null)) Ui.toast(this, "Yol bulunamadı");
+            else p.go(f.isFile() && !Engine.isArchiveName(f.getName()) ? f.getParent() : f.getPath());
+        });
+    }
+
+    private void bookmarks() {
+        List<String> m = marks();
+        if (m.isEmpty()) Ui.toast(this, "Yer imi yok");
+        else Ui.list(this, "Yer imleri", m, i -> pane().go(m.get(i)));
+    }
+
+    /** Seçili dosyalarla aynı uzantıdaki tüm dosyaları seçer. */
+    private void sameType() {
+        Pane p = pane();
+        Set<String> types = new HashSet<>();
+        for (Engine.Item i : p.items) if (!i.dir && p.sel.contains(i.name)) types.add(Pane.ext(i.name));
+        if (types.isEmpty()) { Ui.toast(this, "Önce bir dosya seç"); return; }
+        for (Engine.Item i : p.items) if (!i.dir && types.contains(Pane.ext(i.name))) p.sel.add(i.name);
+        p.notifyDataSetChanged();
         status();
     }
 
@@ -724,7 +776,7 @@ public class MainActivity extends BaseActivity {
         popItem(l, R.drawable.i_refresh, "Yinele", this::refresh);
         popItem(l, R.drawable.i_search, "Ara", this::search);
         popItem(l, R.drawable.i_selall, "Hepsini seç", this::selectAll);
-        popItem(l, R.drawable.i_filter, "Filtre", () -> Ui.ask(this, "Filtre (boş = tümü)", p.query, v -> { p.query = v; p.sel.clear(); p.arrange(); status(); }));
+        popItem(l, R.drawable.i_filter, "Filtre", this::filter);
         popItem(l, R.drawable.i_sort, "Sırala", () -> {
             int cur = s.getInt("sort", 0);
             boolean desc = s.getBoolean("desc", false);

@@ -31,7 +31,7 @@ final class About {
         LinearLayout name = Ui.column(a);
         Ui.pad(name, 12, 0, 0, 0);
         name.addView(Ui.text(a, "DM Manager", 24, Color.WHITE));
-        name.addView(Ui.text(a, "2.4 (8)", 13, 0xffe0e0e0));
+        name.addView(Ui.text(a, "2.5 (9)", 13, 0xffe0e0e0));
         hero.addView(name);
         root.addView(hero, new LinearLayout.LayoutParams(-1, Ui.dp(a, 115)));
 
@@ -76,10 +76,10 @@ final class About {
 
         entry(a, root, R.drawable.f_user, "Kullanıcı Bilgisi", user, open -> { fill[0].run(); logo.tap(open, false); });
         entry(a, root, R.drawable.f_book, "Resmî kılavuz", null, open ->
-                Ui.message(a, "Kılavuz", "Dokun: aç\nSatırı yana kaydır: seç\nBasılı tut: menü\nMenüde • işaretli öğeye basılı tut: onaysız yap"));
+                Ui.message(a, "Kılavuz", "Dokun: aç\nSatırı yana kaydır: seç\nEşitle düğmesine basılı tut: filtre\nÜst klasör düğmesine basılı tut: yola git\nAlt çubuktan yukarı kaydır: yer imleri\nBasılı tut: menü\nMenüde • işaretli öğeye basılı tut: onaysız yap"));
         entry(a, root, R.drawable.f_thumb, "Önerilen eğitimler", null, open -> Ui.message(a, "Eğitimler", "Sonraki aşamada eklenecek."));
         entry(a, root, R.drawable.f_trend, "Sürüm notları", null, open ->
-                Ui.message(a, "Sürüm 2.4", "Hakkında bölümü yenilendi."));
+                Ui.message(a, "Sürüm 2.5", "Türe göre seçim, gelişmiş filtre, yola git, alt çubuktan yer imleri."));
         entry(a, root, R.drawable.f_rocket, "Güncellemeleri kontrol edin", null, open -> Ui.message(a, "Güncelleme", "Güncelleme denetimi henüz yok."));
         entry(a, root, R.drawable.f_info, "Hakkında", about, open -> logo.tap(open, open));
 

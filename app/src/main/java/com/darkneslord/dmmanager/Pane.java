@@ -160,14 +160,35 @@ final class Pane extends BaseAdapter {
         if (sort == 2) by = Comparator.<Engine.Item>comparingLong(a -> a.time).thenComparing(by);
         if (sort == 3) by = Comparator.<Engine.Item, String>comparing(a -> ext(a.name)).thenComparing(by);
         if (desc) by = by.reversed();
-        String q = query.toLowerCase(tr);
+        java.util.function.Predicate<String> matches = filter(query, tr);
         List<Engine.Item> r = new ArrayList<>();
         for (Engine.Item i : all)
-            if ((hidden || !i.name.startsWith(".")) && (q.isEmpty() || i.name.toLowerCase(tr).contains(q))) r.add(i);
+            if ((hidden || !i.name.startsWith(".")) && matches.test(i.name)) r.add(i);
         Comparator<Engine.Item> order = by;
         r.sort((a, b) -> a.dir != b.dir ? (a.dir ? -1 : 1) : order.compare(a, b));
         items = r;
         notifyDataSetChanged();
+    }
+
+    /** "metin", "!metin" (içermeyen), "/regex" ve "!/regex" süzgeçleri. */
+    private static java.util.function.Predicate<String> filter(String query, Locale tr) {
+        boolean not = query.startsWith("!");
+        String q = not ? query.substring(1) : query;
+        if (q.isEmpty()) return n -> true;
+        java.util.function.Predicate<String> p;
+        if (q.startsWith("/")) {
+            try {
+                java.util.regex.Pattern re = java.util.regex.Pattern.compile(q.substring(1),
+                        java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
+                p = n -> re.matcher(n).find();
+            } catch (java.util.regex.PatternSyntaxException e) {
+                return n -> false;
+            }
+        } else {
+            String low = q.toLowerCase(tr);
+            p = n -> n.toLowerCase(tr).contains(low);
+        }
+        return not ? p.negate() : p;
     }
 
     /** Sayıları değerine göre sıralar: dosya_2, dosya_10'dan önce gelir. */
