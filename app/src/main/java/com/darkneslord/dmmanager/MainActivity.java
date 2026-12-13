@@ -32,6 +32,7 @@ public class MainActivity extends BaseActivity {
     private TextView title, stats, selCount;
     private LinearLayout selBar;
     private ImageView backButton, forwardButton;
+    private ImageView swapButton;
     private FrameLayout root;
     private ScrollView drawer;
     private View dim;
@@ -161,7 +162,7 @@ public class MainActivity extends BaseActivity {
         int fc = Ui.mu(this);
         backButton = Ui.button(this, R.drawable.i_left, fc, "Geri", () -> pane().history(true));
         forwardButton = Ui.button(this, R.drawable.i_right, fc, "İleri", () -> pane().history(false));
-        ImageView sync = Ui.button(this, R.drawable.i_swap, fc, "Diğer paneli eşitle", () -> panes[1 - active].go(pane().path));
+        ImageView sync = swapButton = Ui.button(this, R.drawable.i_swap_r, fc, "Diğer paneli eşitle", () -> panes[1 - active].go(pane().path));
         sync.setOnLongClickListener(v -> { filter(); return true; });
         ImageView up = Ui.button(this, R.drawable.i_up, fc, "Üst klasör", () -> pane().up());
         up.setOnLongClickListener(v -> { jump(); return true; });
@@ -208,6 +209,7 @@ public class MainActivity extends BaseActivity {
         panes[active].frame.setForeground(null);
         panes[active].frame.setBackgroundColor(Ui.bg(this));
         panes[1 - active].frame.setBackgroundColor(Ui.dark(this) ? 0xff2b2b2b : 0xfff1f1f1);
+        swapButton.setImageDrawable(Ui.icon(this, active == 0 ? R.drawable.i_swap_r : R.drawable.i_swap_l, Ui.mu(this)));
         status();
     }
 
@@ -302,6 +304,7 @@ public class MainActivity extends BaseActivity {
         String e = Pane.ext(i.name);
         if (i.dir) p.go(i.path);
         else if (!p.archive && e.equals("apk")) apkDialog(p, i);
+        else if (insideApk(p, i)) { }
         else if (e.matches("zip|jar|apks") && !p.archive) p.go(i.path);
         else if (!p.archive && Tile.isImage(i.name)) view(p, i);
         else if (!p.archive && Tile.isAudio(i.name)) music(p, i);
@@ -423,12 +426,42 @@ public class MainActivity extends BaseActivity {
     }
 
     private void apkActions(Pane p, Engine.Item item) {
-        Ui.list(this, "İşlev", Arrays.asList("APK imzala", "İmzayı doğrula", "Arşiv olarak aç"), k -> {
+        Ui.list(this, "İşlev", Arrays.asList("APK imzala", "İmzayı doğrula", "Arşiv olarak aç", "Manifest düzenle", "Metinleri düzenle (ARSC)"), k -> {
             if (k == 0) sign(item.path);
+            else if (k == 3) editManifest(new File(item.path));
+            else if (k == 4) strings(new File(item.path));
             else if (k == 1) Ui.task(this, () -> Signer.verify(new File(item.path)), r -> { if (r != null) Ui.message(this, "İmza", r); });
             else p.go(item.path);
         });
     }
+
+    /** APK içinde gezerken manifest, ikili XML ve ARSC dosyaları okunur hâlde açılır. */
+    private boolean insideApk(Pane p, Engine.Item i) {
+        File archive = p.archive ? Engine.archiveOf(i.path) : null;
+        if (archive == null || !Pane.ext(archive.getName()).equals("apk")) return false;
+        String entry = i.path.substring(archive.getPath().length() + 1);
+        if (entry.equals("resources.arsc")) strings(archive);
+        else if (entry.equals("AndroidManifest.xml")) editManifest(archive);
+        else if (Pane.ext(entry).equals("xml") && entry.startsWith("res/"))
+            Ui.task(this, () -> ApkEdit.xml(archive, entry), s -> { if (s != null) mono(i.name, s); });
+        else return false;
+        return true;
+    }
+
+    private void editManifest(File apk) {
+        Ui.task(this, () -> {
+            File dir = new File(getCacheDir(), "manifest");
+            dir.mkdirs();
+            File out = new File(dir, "AndroidManifest.xml");
+            Engine.write(out, ApkEdit.manifest(apk), false);
+            return out;
+        }, out -> {
+            if (out != null) startActivity(new Intent(this, EditorActivity.class)
+                    .putExtra("path", out.getPath()).putExtra("apk", apk.getPath()));
+        });
+    }
+
+    private void strings(File apk) { startActivity(new Intent(this, ArscActivity.class).putExtra("apk", apk.getPath())); }
 
     private void sign(String path) { SignDialog.open(this, new File(path), this::refresh); }
 

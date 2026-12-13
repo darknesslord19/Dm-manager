@@ -54,9 +54,30 @@ tap "Seçenekler"; shot 28-liste-menu; tap "Hepsini seç"; shot 29-secili; adb s
 adb shell ls -l /sdcard/ > shots/cikan.txt
 adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5
 tap "Seçenekler"; shot 30-menu-yeni; tap "Gizli dosyalar  ▸"; shot 31-gizli; adb shell input keyevent 4
+adb shell am force-stop $P; adb shell rm -f "/sdcard/Download/deneme_mod*"; adb shell am start -W -n $P/.MainActivity; sleep 5
+shot 32-ok-sol
+tap "Download/"; tap "Download"; shot 33-ok
+tap "deneme.apk"; tap "İşlev"; tap "Manifest düzenle"; sleep 6; shot 34-manifest
+tap "Kaydet"; sleep 6; shot 36-manifest-kaydedildi; tap "İmzala"; tap "Tamam"; sleep 8; shot 37-manifest-imzali; tap "Kapat"
+adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5
+tap "Download/"; tap "Download"
+tap "deneme.apk"; tap "İşlev"; tap "Metinleri düzenle (ARSC)"; sleep 6; shot 35-metinler
+tap "app_name"; adb shell input text "_X"; tap "Tamam"; tap "Kaydet"; sleep 6; tap "İmzala"; tap "Tamam"; sleep 8; shot 38-metin-imzali; tap "Kapat"
 adb shell dumpsys gfxinfo $P reset >/dev/null
 for i in 1 2 3 4 5 6; do adb shell input swipe 200 1200 200 300 120; done
 adb shell dumpsys gfxinfo $P | grep -E "Total frames|Janky|percentile" > shots/akicilik.txt
 adb logcat -d -b crash > shots/cokme.txt
 adb logcat -d | grep -E "AndroidRuntime|$P" | tail -100 >> shots/cokme.txt
+# Düzenlenip imzalanan APK'lar gerçekten okunuyor ve kuruluyor mu?
+AAPT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/aapt2
+adb shell ls /sdcard/Download > shots/duzenleme.txt
+adb pull /sdcard/Download/deneme.apk o.apk
+adb pull "/sdcard/Download/deneme_mod_sign.apk" m.apk
+adb pull "/sdcard/Download/deneme_mod (1)_sign.apk" t.apk
+for f in o m; do $AAPT dump xmltree --file AndroidManifest.xml $f.apk | sed 's/(line=[0-9]*)//' > $f.xml; done
+echo "manifest farkı:" >> shots/duzenleme.txt; diff o.xml m.xml >> shots/duzenleme.txt
+$AAPT dump badging t.apk | grep -E "application-label:|^package" >> shots/duzenleme.txt
+adb uninstall $P
+for f in m t; do echo "kurulum $f: $(adb install $f.apk 2>&1 | tail -1)" >> shots/duzenleme.txt; adb shell am start -W -n $P/.MainActivity | grep Status >> shots/duzenleme.txt; sleep 4; adb shell pidof $P >> shots/duzenleme.txt; adb uninstall $P; done
+adb logcat -d -b crash >> shots/cokme.txt
 true

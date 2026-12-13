@@ -25,6 +25,8 @@ public class EditorActivity extends BaseActivity {
     private CodeView code;
     private TextView name, position;
     private File file;
+    /** Doluysa dosya bir APK'nın manifest metnidir; kaydetme yeni APK üretir. */
+    private String apk;
     private String saved = "";
     private boolean loaded, replaying, readOnly;
     private final ArrayDeque<Change> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
@@ -33,6 +35,7 @@ public class EditorActivity extends BaseActivity {
         super.onCreate(state);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         file = new File(getIntent().getStringExtra("path"));
+        apk = getIntent().getStringExtra("apk");
         LinearLayout root = Ui.column(this);
         LinearLayout h = header(file.getName());
         action(h, R.drawable.i_undo, "Geri al", () -> replay(undo, redo, true));
@@ -83,8 +86,8 @@ public class EditorActivity extends BaseActivity {
     private void load() {
         Ui.task(this, () -> {
             try (InputStream in = Engine.open(file)) {
-                byte[] d = Engine.readUpTo(in, LIMIT + 1);
-                if (d.length > LIMIT) throw new java.io.IOException("Dosya düzenlemek için çok büyük");
+                byte[] d = Engine.readUpTo(in, 4 * LIMIT + 1);
+                if (d.length > (apk == null ? LIMIT : 4 * LIMIT)) throw new java.io.IOException("Dosya düzenlemek için çok büyük");
                 String s = new String(d, StandardCharsets.UTF_8);
                 // UTF-8 olmayan dosya kaydedilirse bozulur; salt okunur açılır.
                 readOnly = !file.isFile() || !Arrays.equals(s.getBytes(StandardCharsets.UTF_8), d);
@@ -127,6 +130,7 @@ public class EditorActivity extends BaseActivity {
     private boolean save() {
         if (!loaded) return false;
         if (readOnly) { Ui.toast(this, "Salt okunur"); return false; }
+        if (apk != null) { build(); return false; }
         try {
             String text = code.getText().toString();
             Engine.write(file, text, Ui.prefs(this).getBoolean("backup", true) && !file.getName().endsWith(".bak"));
@@ -138,6 +142,22 @@ public class EditorActivity extends BaseActivity {
             Ui.toast(this, Ui.error(e));
             return false;
         }
+    }
+
+    private void build() {
+        String text = code.getText().toString();
+        File source = new File(apk);
+        Ui.task(this, () -> {
+            File out = ApkEdit.target(source);
+            ApkEdit.saveManifest(source, text, out);
+            return out;
+        }, out -> {
+            if (out == null) return;
+            saved = text;
+            apk = out.getPath();
+            dirtyMark();
+            SignDialog.offer(this, out);
+        });
     }
 
     private void more() {

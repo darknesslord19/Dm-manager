@@ -13,6 +13,14 @@ import java.util.function.Consumer;
 final class SignDialog {
     private SignDialog() { }
 
+    /** Değiştirilen APK kurulabilmek için yeniden imzalanmalı. */
+    static void offer(Activity a, File apk) {
+        new AlertDialog.Builder(a).setTitle("Kaydedildi: " + apk.getName())
+                .setMessage("Kurulabilmesi için imzalanmalı.")
+                .setNegativeButton("Sonra", null)
+                .setPositiveButton("İmzala", (d, w) -> open(a, apk, () -> { })).show();
+    }
+
     static void open(Activity a, File apk, Runnable done) {
         SharedPreferences p = Ui.prefs(a);
         LinearLayout box = Ui.column(a);
