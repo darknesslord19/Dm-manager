@@ -14,7 +14,8 @@ import java.util.*;
 public class BaseActivity extends Activity {
     private String look;
 
-    private String look() { return Ui.dark(this) + ":" + Ui.bar(this) + ":" + Ui.prefs(this).getInt("date", 0); }
+    private String look() { return Ui.dark(this) + ":" + Ui.bar(this) + ":" + Ui.prefs(this).getInt("date", 0) + ":" + Ui.prefs(this).getInt("listSize", 0)
+            + ":" + Ui.prefs(this).getInt("nameLines", 2) + ":" + Ui.prefs(this).getInt("barGap", 0); }
 
     @Override protected void onCreate(Bundle state) {
         setTheme(Ui.dark(this) ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar);

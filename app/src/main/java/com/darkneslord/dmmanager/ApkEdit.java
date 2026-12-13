@@ -62,6 +62,26 @@ final class ApkEdit {
         }
     }
 
+    /** Metni içeren ikili XML girdileri. */
+    static List<String> searchXml(File apk, String query) throws Exception {
+        String q = query.toLowerCase(Locale.ROOT);
+        List<String> names = new ArrayList<>(), hits = new ArrayList<>();
+        try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(apk)) {
+            z.stream().map(java.util.zip.ZipEntry::getName)
+                    .filter(n -> n.equals(MANIFEST) || (n.startsWith("res/") && n.endsWith(".xml"))).forEach(names::add);
+        }
+        try (ApkModule m = ApkModule.loadApkFile(apk)) {
+            m.getTableBlock();
+            for (String n : names) {
+                try {
+                    String x = n.equals(MANIFEST) ? m.getAndroidManifest().serializeToXml() : m.loadResXmlDocument(n).serializeToXml();
+                    if (x.toLowerCase(Locale.ROOT).contains(q)) hits.add(n);
+                } catch (Exception ignored) { } // ikili olmayan XML
+            }
+        }
+        return hits;
+    }
+
     static List<Text> strings(File apk) throws Exception {
         try (ApkModule m = ApkModule.loadApkFile(apk)) {
             TableBlock table = m.getTableBlock();
@@ -138,6 +158,8 @@ final class ApkEdit {
         /** null olan alanlar değiştirilmez. */
         String label, packageName, versionName;
         Integer versionCode, minSdk, targetSdk, installLocation;
+        /** Yeni uygulama simgesi (PNG). */
+        byte[] icon;
     }
 
     static void quickEdit(File apk, Quick q, File out) throws Exception {
@@ -161,14 +183,15 @@ final class ApkEdit {
                     if (label != null && launcher(a)) label.setValueAsString(q.label);
                 }
             }
+            if (q.icon != null) setIcon(m, table, manifest, root, q.icon);
             String old = manifest.getPackageName();
             boolean renamed = q.packageName != null && !q.packageName.equals(old);
             if (renamed) rename(manifest, root, old, q.packageName);
             manifest.refreshFull();
             replace(m, MANIFEST, manifest.getBytes());
-            if (renamed && table != null) {
-                boolean changed = false;
-                for (PackageBlock p : table.listPackages())
+            if (table != null && (renamed || q.icon != null)) {
+                boolean changed = q.icon != null;
+                if (renamed) for (PackageBlock p : table.listPackages())
                     if (old.equals(p.getName())) { p.setName(q.packageName); changed = true; }
                 if (changed) {
                     table.refresh();
@@ -176,6 +199,34 @@ final class ApkEdit {
                 }
             }
             write(m, out);
+        }
+    }
+
+    /**
+     * Yeni bir çizim kaynağı ekleyip uygulama ve başlatıcı etkinliği simgelerini ona bağlar.
+     * Eski simgenin yoğunluk ve uyarlanabilir sürümlerine dokunulmaz.
+     */
+    private static void setIcon(ApkModule m, TableBlock table, AndroidManifestBlock manifest, ResXmlElement root, byte[] png) throws IOException {
+        if (table == null) throw new IOException("resources.arsc yok, simge değiştirilemez");
+        PackageBlock target = null;
+        for (PackageBlock p : table.listPackages()) if (target == null || p.getId() == 0x7f) target = p;
+        if (target == null) throw new IOException("Kaynak paketi yok");
+        com.reandroid.arsc.value.Entry entry = target.getOrCreate("xxxhdpi", "drawable", "dm_icon");
+        entry.setValueAsString("res/dm_icon.png");
+        m.add(new ByteInputSource(png, "res/dm_icon.png"));
+        int id = entry.getResourceId();
+        List<ResXmlElement> wanted = new ArrayList<>();
+        for (Iterator<ResXmlAttribute> i = root.recursiveAttributes(); i.hasNext(); ) {
+            ResXmlElement e = i.next().getParentElement();
+            String tag = e.getName();
+            if ((tag.equals("application") || (tag.startsWith("activity") && launcher(e))) && !wanted.contains(e)) wanted.add(e);
+        }
+        for (ResXmlElement e : wanted) {
+            boolean app = e.getName().equals("application");
+            if (app || e.searchAttributeByResourceId(android.R.attr.icon) != null)
+                e.getOrCreateAndroidAttribute("icon", android.R.attr.icon).setTypeAndData(ValueType.REFERENCE, id);
+            if (e.searchAttributeByResourceId(android.R.attr.roundIcon) != null)
+                e.getOrCreateAndroidAttribute("roundIcon", android.R.attr.roundIcon).setTypeAndData(ValueType.REFERENCE, id);
         }
     }
 

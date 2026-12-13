@@ -80,7 +80,7 @@ final class About {
                 Ui.message(a, "Kılavuz", "Dokun: aç\nSatırı yana kaydır: seç\nEşitle düğmesine basılı tut: filtre\nÜst klasör düğmesine basılı tut: yola git\nAlt çubuktan yukarı kaydır: yer imleri\nBasılı tut: menü\nMenüde • işaretli öğeye basılı tut: onaysız yap"));
         entry(a, root, R.drawable.f_thumb, "Önerilen eğitimler", null, open -> Ui.message(a, "Eğitimler", "Sonraki aşamada eklenecek."));
         entry(a, root, R.drawable.f_trend, "Sürüm notları", null, open ->
-                Ui.message(a, "Sürüm 3.4", "Dex arama sonuçları satır satır; Yönler penceresi ve kod parçası kopyalama. Sürüklenebilir kaydırma tutamacı; geri dönünce kaldığın yer korunur."));
+                Ui.message(a, "Sürüm 3.5", "Dex arama sonuçları satır satır; Yönler penceresi ve kod parçası kopyalama. Sürüklenebilir kaydırma tutamacı; geri dönünce kaldığın yer korunur."));
         entry(a, root, R.drawable.f_rocket, "Güncellemeleri kontrol edin", null, open -> Ui.message(a, "Güncelleme", "Güncelleme denetimi henüz yok."));
         entry(a, root, R.drawable.f_info, "Hakkında", about, open -> logo.tap(open, open));
 

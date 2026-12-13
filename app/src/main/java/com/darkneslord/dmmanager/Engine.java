@@ -46,6 +46,33 @@ final class Engine {
         return s.endsWith(".zip") || s.endsWith(".apk") || s.endsWith(".jar") || s.endsWith(".apks");
     }
 
+    /** "Karakter seti" menüsünden seçilen arşivlerin ad kodlaması. */
+    static final Map<String, java.nio.charset.Charset> CHARSETS = new HashMap<>();
+
+    static ZipFile zip(File archive) throws IOException {
+        java.nio.charset.Charset c = CHARSETS.get(archive.getPath());
+        return c == null ? new ZipFile(archive) : new ZipFile(archive, c);
+    }
+
+    /** Arşivdeki her girdiyi okuyup boyut ve CRC denetimi yapar. */
+    static String test(File archive) throws IOException {
+        int count = 0;
+        try (ZipFile z = zip(archive)) {
+            byte[] b = new byte[65536];
+            for (Enumeration<? extends ZipEntry> all = z.entries(); all.hasMoreElements(); ) {
+                ZipEntry e = all.nextElement();
+                if (e.isDirectory()) continue;
+                CRC32 crc = new CRC32();
+                try (InputStream in = z.getInputStream(e)) {
+                    for (int n; (n = in.read(b)) > 0; ) crc.update(b, 0, n);
+                }
+                if (e.getCrc() >= 0 && crc.getValue() != e.getCrc()) throw new IOException("Bozuk girdi: " + e.getName());
+                count++;
+            }
+        }
+        return count + " dosya sınandı, hata yok";
+    }
+
     /** path bir arşivin içindeyse o arşiv dosyasını döndürür. */
     static File archiveOf(String path) {
         File f = new File(path);
@@ -103,7 +130,7 @@ final class Engine {
         String inner = path.substring(archive.getPath().length()).replaceAll("^/+", "");
         String prefix = inner.isEmpty() ? "" : inner + "/";
         Map<String, Item> found = new LinkedHashMap<>();
-        try (ZipFile zip = new ZipFile(archive)) {
+        try (ZipFile zip = zip(archive)) {
             Enumeration<? extends ZipEntry> all = zip.entries();
             while (all.hasMoreElements()) {
                 ZipEntry e = all.nextElement();
@@ -136,7 +163,7 @@ final class Engine {
         File archive = f;
         while (archive != null && !archive.exists()) archive = archive.getParentFile();
         if (archive == null || !archive.isFile()) throw new FileNotFoundException(f.getPath());
-        ZipFile zip = new ZipFile(archive);
+        ZipFile zip = zip(archive);
         ZipEntry e = zip.getEntry(f.getPath().substring(archive.getPath().length() + 1));
         if (e == null) { zip.close(); throw new FileNotFoundException(f.getPath()); }
         return new FilterInputStream(zip.getInputStream(e)) {
@@ -225,6 +252,9 @@ final class Engine {
         }
     }
 
+    /** Tercihler: "Dosya süresini koru". */
+    static volatile boolean keepTime = true;
+
     static void copy(File src, File dst) throws IOException {
         if (isLink(src)) return;
         if (src.isDirectory()) {
@@ -234,7 +264,7 @@ final class Engine {
             for (File f : c) copy(f, new File(dst, f.getName()));
         } else {
             try (InputStream in = open(src); OutputStream out = new FileOutputStream(dst)) { copyStream(in, out); }
-            if (src.exists()) dst.setLastModified(src.lastModified());
+            if (src.exists() && keepTime) dst.setLastModified(src.lastModified());
         }
     }
 

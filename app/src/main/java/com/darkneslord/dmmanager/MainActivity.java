@@ -43,8 +43,8 @@ public class MainActivity extends BaseActivity {
         super.onCreate(state);
         SharedPreferences s = Ui.prefs(this);
         String home = s.getString("home", STORAGE);
-        panes[0] = new Pane(this, state != null ? state.getString("p0", home) : home);
-        panes[1] = new Pane(this, state != null ? state.getString("p1", STORAGE + "/Download") : STORAGE + "/Download");
+        panes[0] = new Pane(this, state != null ? state.getString("p0", home) : start(s, 0, home));
+        panes[1] = new Pane(this, state != null ? state.getString("p1", STORAGE + "/Download") : start(s, 1, STORAGE + "/Download"));
         build();
         if (state != null && state.getBoolean("drawer")) drawer(true);
         if (!allowed()) askPermission();
@@ -63,7 +63,20 @@ public class MainActivity extends BaseActivity {
         if (panes[0] != null) refresh();
     }
 
+    /** Tercihlerdeki başlangıç yolu: ev, son konum ya da sabit bir klasör. */
+    private static String start(SharedPreferences s, int side, String home) {
+        String set = s.getString("start" + side, "");
+        if (set.equals("last")) set = s.getString("last" + side, "");
+        return !set.isEmpty() && new File(set).isDirectory() ? set : home;
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        if (panes[0] != null) Ui.prefs(this).edit().putString("last0", panes[0].path).putString("last1", panes[1].path).apply();
+    }
+
     void refresh() {
+        Engine.keepTime = Ui.prefs(this).getBoolean("keepTime", true);
         for (Pane p : panes) p.reload(null);
         status();
     }
@@ -177,7 +190,9 @@ public class MainActivity extends BaseActivity {
             Ui.pad(b, 0, inset[i], 0, inset[i]);
             footer.addView(b, new LinearLayout.LayoutParams(0, -1, 1));
         }
-        main.addView(footer, -1, Ui.dp(this, 56));
+        int gap = Ui.prefs(this).getInt("barGap", 0);
+        footer.setPadding(0, 0, 0, Ui.dp(this, gap));
+        main.addView(footer, -1, Ui.dp(this, 56 + gap));
         root.addView(main);
 
         dim = new View(this);
@@ -452,7 +467,11 @@ public class MainActivity extends BaseActivity {
                 v.setSingleLine(true);
                 v.setEllipsize(key.equals("Yol") ? android.text.TextUtils.TruncateAt.START : android.text.TextUtils.TruncateAt.END);
                 line.addView(v, new LinearLayout.LayoutParams(0, -2, 1));
-                line.setOnClickListener(x -> copy(key, value));
+                if (key.startsWith("İmza")) {
+                    // İmzaya dokununca ayrıntılar açılır, uzun basınca kopyalanır.
+                    line.setOnClickListener(x -> SignInfo.open(this, new File(item.path)));
+                    line.setOnLongClickListener(x -> { copy(key, value); return true; });
+                } else line.setOnClickListener(x -> copy(key, value));
                 box.addView(line);
             }
             ScrollView scroll = new ScrollView(this);
@@ -615,10 +634,14 @@ public class MainActivity extends BaseActivity {
         boolean inTrash = p.child("").startsWith(TRASH);
         CheckBox soft = new CheckBox(this);
         soft.setText("Geri dönüşüm kutusuna taşı");
-        soft.setChecked(true);
+        soft.setChecked(Ui.prefs(this).getBoolean("binDefault", true));
         AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(names.size() + " öğe silinsin mi?");
         if (inTrash) b.setMessage("Kalıcı olarak silinecek.");
-        else b.setView(Ui.boxed(this, soft));
+        else if (Ui.prefs(this).getBoolean("binOn", true)) b.setView(Ui.boxed(this, soft));
+        else soft.setChecked(false);
+        TextView danger = Ui.text(this, "Kalıcı olarak silinecek, geri alınamaz!", 14, 0xffe53935);
+        Ui.pad(danger, 24, 8, 24, 0);
+        if (Ui.prefs(this).getBoolean("warnDelete", true) && !inTrash && !Ui.prefs(this).getBoolean("binOn", true)) b.setView(danger);
         b.setNegativeButton("İptal", null).setPositiveButton("Sil", (d, w) -> {
             boolean trash = !inTrash && soft.isChecked();
             act(() -> {
@@ -748,18 +771,7 @@ public class MainActivity extends BaseActivity {
     }
 
     private void properties(Engine.Item i) {
-        String access = (i.r ? "okuma " : "") + (i.w ? "yazma " : "") + (i.x ? "çalıştırma" : "");
-        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("Özellik").setView(Ui.pairs(this,
-                "Adı", i.name, "Üstöğe", pane().path, "Tür", i.dir ? "Klasör" : "Dosya",
-                "Boyut", i.dir ? "-" : Ui.mt(i.size) + " (" + i.size + ")", "Değiştirilen", Ui.dateFormat(this).format(new Date(i.time)), "Erişim", access))
-                .setPositiveButton("Kapat", null);
-        if (!i.dir) b.setNeutralButton("Sağlama toplamı", (d, w) -> Ui.task(this, () -> Engine.hashes(new File(i.path)), h -> {
-            if (h == null) return;
-            List<String> kv = new ArrayList<>();
-            h.forEach((k, v) -> { kv.add(k); kv.add(v); });
-            new AlertDialog.Builder(this).setTitle("Sağlama değerleri").setView(Ui.pairs(this, kv.toArray(new String[0]))).setPositiveButton("Kapat", null).show();
-        }));
-        b.show();
+        Dialogs.properties(this, i, pane().path, this::refresh);
     }
 
     private void tools(List<String> names) {
@@ -915,7 +927,7 @@ public class MainActivity extends BaseActivity {
 
     private void mark(String path) {
         List<String> m = marks();
-        if (!m.contains(path)) m.add(path);
+        if (!m.contains(path)) m.add(Ui.prefs(this).getBoolean("marksTop", false) ? 0 : m.size(), path);
         saveMarks(m);
         Ui.toast(this, "Yer imi eklendi");
     }
@@ -928,32 +940,23 @@ public class MainActivity extends BaseActivity {
         LinearLayout l = Ui.column(this);
         popItem(l, R.drawable.m_refresh, "Yinele", this::refresh);
         popItem(l, R.drawable.m_search, "Ara", this::search);
+        File archive = p.archive ? Engine.archiveOf(p.path) : null;
+        boolean apk = archive != null && Pane.ext(archive.getName()).equals("apk");
+        if (apk) popItem(l, R.drawable.m_search, "XML ara", () -> searchXml(archive));
         popItem(l, R.drawable.m_selall, "Hepsini seç", this::selectAll);
         popItem(l, R.drawable.i_filter, "Filtre", this::filter);
-        popItem(l, R.drawable.m_sort, "Sırala", () -> {
-            int cur = s.getInt("sort", 0);
-            boolean desc = s.getBoolean("desc", false);
-            String[] t = {"Ada göre", "Boyuta göre", "Tarihe göre", "Türe göre"};
-            List<String> labels = new ArrayList<>();
-            for (int i = 0; i < t.length; i++) labels.add((i == cur ? "● " : "○ ") + t[i]);
-            labels.add((desc ? "☑ " : "☐ ") + "Ters sıra");
-            Ui.list(this, "Sırala", labels, i -> {
-                if (i < 4) s.edit().putInt("sort", i).apply();
-                else s.edit().putBoolean("desc", !desc).apply();
-                for (Pane x : panes) x.arrange();
-            });
-        });
-        popItem(l, R.drawable.i_term, "Terminal aç", this::terminal);
-        popItem(l, R.drawable.m_eye, "Gizli dosyalar  ▸", () -> {
-            boolean shown = s.getBoolean("hidden", true);
-            Ui.list(this, "Gizli dosyalar", Arrays.asList((shown ? "● " : "○ ") + "Göster", (shown ? "○ " : "● ") + "Gizle"), i -> {
-                s.edit().putBoolean("hidden", i == 0).apply();
-                for (Pane x : panes) { x.sel.clear(); x.arrange(); }
-                status();
-            });
-        });
-        popItem(l, R.drawable.m_bmark, "Yer imi ekle", () -> mark(p.path));
-        popItem(l, R.drawable.m_home, "Anasayfa yap", () -> { s.edit().putString("home", p.path).apply(); Ui.toast(this, "Anasayfa: " + p.path); });
+        if (archive != null) popItem(l, R.drawable.g_bolt, "Test et", () ->
+                Ui.task(this, () -> Engine.test(archive), r -> { if (r != null) Ui.message(this, "Test et", r); }));
+        popItem(l, R.drawable.m_sort, "Sırala", () -> Dialogs.sort(this, active, p.path, () -> { for (Pane x : panes) x.arrange(); }));
+        if (archive != null) {
+            popItem(l, R.drawable.g_code, "Karakter seti", () -> charset(p, archive));
+            popItem(l, R.drawable.g_close, "Dosyayı kapat", () -> p.go(archive.getParent()));
+        } else {
+            popItem(l, R.drawable.i_term, "Terminal aç", this::terminal);
+            popItem(l, R.drawable.m_eye, "Gizli dosyalar  ▸", this::hiddenMenu);
+            popItem(l, R.drawable.m_bmark, "Yer imi ekle", () -> mark(p.path));
+            popItem(l, R.drawable.m_home, "Anasayfa yap", () -> { s.edit().putString("home", p.path).apply(); Ui.toast(this, "Anasayfa: " + p.path); });
+        }
         popItem(l, R.drawable.i_panes, "Pencereleri değiştir", () -> {
             String a = panes[0].path, b = panes[1].path;
             panes[0].go(b);
@@ -961,7 +964,62 @@ public class MainActivity extends BaseActivity {
         });
         popItem(l, R.drawable.m_gear, "Tercihler", () -> startActivity(new Intent(this, PrefsActivity.class)));
         popItem(l, R.drawable.m_exit, "Çıkış", this::finish);
-        showPopup(l);
+        showPopup(l, 204);
+    }
+
+    int side(Pane p) { return p == panes[1] ? 1 : 0; }
+
+    private void charset(Pane p, File archive) {
+        String[] names = {"UTF-8", "windows-1254", "ISO-8859-9", "GBK", "Big5", "Shift_JIS", "EUC-KR", "IBM437"};
+        List<String> found = new ArrayList<>();
+        for (String n : names) if (java.nio.charset.Charset.isSupported(n)) found.add(n);
+        Ui.list(this, "Karakter seti", found, i -> {
+            Engine.CHARSETS.put(archive.getPath(), java.nio.charset.Charset.forName(found.get(i)));
+            p.reload(null);
+        });
+    }
+
+    /** APK içindeki ikili XML'lerde metin arar. */
+    private void searchXml(File apk) {
+        Ui.ask(this, "XML ara", "", q -> {
+            if (q.isEmpty()) return;
+            Ui.task(this, () -> ApkEdit.searchXml(apk, q), hits -> {
+                if (hits == null) return;
+                if (hits.isEmpty()) { Ui.toast(this, "Sonuç yok"); return; }
+                Ui.list(this, hits.size() + " XML dosyası", hits, i -> Ui.task(this, () -> ApkEdit.xml(apk, hits.get(i)), x -> {
+                    if (x != null) mono(hits.get(i), x);
+                }));
+            });
+        });
+    }
+
+    private void hiddenMenu() {
+        SharedPreferences s = Ui.prefs(this);
+        Pane p = pane();
+        LinearLayout l = Ui.column(this);
+        TextView head = Ui.text(this, "Gizli dosyalar", 14, Ui.mu(this));
+        Ui.pad(head, 16, 14, 16, 8);
+        l.addView(head);
+        Runnable apply = () -> { for (Pane x : panes) { x.sel.clear(); x.arrange(); } status(); };
+        String[][] toggles = {{"hidden", "Sistem gizlilerini göster"}, {"showManual", "Manuel gizlileri göster"}};
+        for (String[] t : toggles) {
+            boolean on = s.getBoolean(t[0], true);
+            CheckBox box = new CheckBox(this);
+            box.setChecked(on);
+            box.setClickable(false);
+            drawerItem(l, R.drawable.m_eye, t[1], box, () -> { s.edit().putBoolean(t[0], !on).apply(); apply.run(); });
+        }
+        boolean any = !p.sel.isEmpty();
+        popItem(l, R.drawable.g_block, "Seçilen dosyaları gizle", () -> {
+            if (!any) { Ui.toast(this, "Önce dosya seç"); return; }
+            Set<String> hidden = Dialogs.manualHidden(this);
+            for (String n : p.sel) hidden.add(p.child(n));
+            s.edit().putStringSet("manualHidden", hidden).putBoolean("showManual", false).apply();
+            apply.run();
+        });
+        if (!any) l.getChildAt(l.getChildCount() - 1).setAlpha(0.4f);
+        popItem(l, R.drawable.g_edit, "Gizli dosyaları düzenle", () -> Dialogs.editHidden(this, apply));
+        showPopup(l, 264);
     }
 
     private void popItem(LinearLayout l, int icon, String label, Runnable run) {
@@ -978,10 +1036,10 @@ public class MainActivity extends BaseActivity {
         l.addView(r, -1, Ui.dp(this, 48));
     }
 
-    private void showPopup(LinearLayout l) {
+    private void showPopup(LinearLayout l, int width) {
         ScrollView sv = new ScrollView(this);
         sv.addView(l);
-        popup = new PopupWindow(sv, Ui.dp(this, 204), -2, true);
+        popup = new PopupWindow(sv, Ui.dp(this, width), -2, true);
         popup.setBackgroundDrawable(new ColorDrawable(Ui.card(this)));
         popup.setElevation(Ui.dp(this, 16));
         popup.showAtLocation(root, Gravity.TOP | Gravity.END, 0, Ui.dp(this, 39));
@@ -1118,9 +1176,13 @@ public class MainActivity extends BaseActivity {
         place(tools, R.drawable.i_term, "Terminal Simülatörü", null, false, this::terminal, null);
         place(tools, R.drawable.i_chart2, "Depolama Analizi", null, false, this::analyze, null);
         place(tools, R.drawable.i_plugin, "Eklenti Yöneticisi", null, false, () -> soon("Eklenti Yöneticisi"), null);
+        place(tools, R.drawable.g_palette, "Renk seçici", null, false, () -> startActivity(new Intent(this, ColorPickerActivity.class)), null);
+        place(tools, R.drawable.g_layers, "Düzen inceleyici", null, false, this::inspector, null);
+        place(tools, R.drawable.g_dns, "FTP sunucusu", null, false, () -> startActivity(new Intent(this, ServerActivity.class)), null);
+        place(tools, R.drawable.g_cloud, "FTP istemcisi", null, false, () -> startActivity(new Intent(this, FtpClientActivity.class).putExtra("local", pane().path)), null);
         place(tools, R.drawable.i_remote, "Uzak Yönetici", null, false, () -> soon("Uzak Yönetici"), null);
         place(tools, R.drawable.i_send, "Hızlı aktarım", null, false, () -> soon("Hızlı aktarım"), null);
-        place(tools, R.drawable.i_link, "MCP Hizmeti", null, false, () -> soon("MCP Hizmeti"), null);
+        place(tools, R.drawable.i_link, "MCP Hizmeti", null, false, () -> startActivity(new Intent(this, ServerActivity.class).putExtra("mcp", true)), null);
         drawer.removeAllViews();
         drawer.addView(l);
         drawer.post(() -> drawer.scrollTo(0, y));
@@ -1225,7 +1287,17 @@ public class MainActivity extends BaseActivity {
     }
 
     private static final String[] TOOLS = {"Geri dönüşüm Kutusu", "Yüklü Uygulamalar", "Metin Editörü", "Terminal Simülatörü",
-            "Depolama Analizi", "Eklenti Yöneticisi", "Uzak Yönetici", "Hızlı aktarım", "MCP Hizmeti"};
+            "Depolama Analizi", "Renk seçici", "Düzen inceleyici", "FTP sunucusu", "FTP istemcisi", "Eklenti Yöneticisi", "Uzak Yönetici", "Hızlı aktarım", "MCP Hizmeti"};
+
+    private void inspector() {
+        if (InspectorService.running != null) {
+            InspectorService.running.show();
+            Ui.toast(this, "İncelemek istediğin uygulamaya geçip mavi düğmeye dokun");
+            return;
+        }
+        Ui.confirm(this, "Düzen inceleyici", "Erişilebilirlik ayarlarında \"DM Düzen inceleyici\" hizmetini aç. Ekrandaki görünümleri okumak için gerekiyor.",
+                "Ayarları aç", () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+    }
 
     private void manageTools() {
         Set<String> hidden = new HashSet<>(Ui.prefs(this).getStringSet("hiddenTools", new HashSet<>()));

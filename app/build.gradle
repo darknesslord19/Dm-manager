@@ -6,15 +6,18 @@ android {
         applicationId 'com.darkneslord.dmmanager'
         minSdk 26
         targetSdk 34
-        versionCode 18
-        versionName '3.4'
+        versionCode 19
+        versionName '3.5'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     lint { checkReleaseBuilds false }
+    packaging { resources { excludes += ['META-INF/DEPENDENCIES', 'META-INF/LICENSE*', 'META-INF/NOTICE*', 'META-INF/*.kotlin_module'] } }
 }
 dependencies {
     implementation 'com.android.tools.build:apksig:8.5.2'
     implementation 'io.github.reandroid:ARSCLib:1.4.0'
     implementation 'com.android.tools.smali:smali:3.0.9'
     implementation 'com.android.tools.smali:smali-baksmali:3.0.9'
+    implementation 'org.apache.ftpserver:ftpserver-core:1.2.0'
+    implementation 'commons-net:commons-net:3.11.1'
 }

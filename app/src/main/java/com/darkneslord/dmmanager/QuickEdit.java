@@ -30,25 +30,33 @@ final class QuickEdit {
 
     private static void show(Activity a, File apk, PackageInfo info, String label, Drawable icon, Runnable done) {
         LinearLayout box = Ui.column(a);
-        Ui.pad(box, 14, 4, 14, 0);
+        Ui.pad(box, 22, 4, 20, 0);
         LinearLayout head = Ui.row(a);
         ImageView image = new ImageView(a);
         image.setImageDrawable(icon);
+        image.setContentDescription("Simgeyi değiştir");
+        byte[][] newIcon = new byte[1][];
+        image.setOnClickListener(v -> Chooser.pick(a, apk.getParentFile(), "Yeni simge (resim seç)", f -> Tile.isImage(f.getName()), f ->
+                Ui.task(a, () -> png(f), bytes -> {
+                    if (bytes == null) return;
+                    newIcon[0] = bytes;
+                    image.setImageBitmap(android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length));
+                })));
         head.addView(image, Ui.dp(a, 60), Ui.dp(a, 60));
         TextView file = Ui.text(a, apk.getName(), 15, Ui.mu(a));
         Ui.pad(file, 8, 0, 0, 0);
         head.addView(file);
         box.addView(head);
 
-        EditText name = input(a, box, "Uygulama adı", label, null, null, null);
+        EditText name = input(a, box, "Uygulama adı", label, 0, null, null);
         String pkg = info.packageName;
         EditText[] packageField = new EditText[1];
-        packageField[0] = input(a, box, "Paket adı", pkg, "↻", "Yeni paket adı", () -> packageField[0].setText(next(packageField[0].getText().toString())));
+        packageField[0] = input(a, box, "Paket adı", pkg, R.drawable.m_refresh, "Yeni paket adı", () -> packageField[0].setText(next(packageField[0].getText().toString())));
         String versionName = info.versionName == null ? "" : info.versionName;
-        EditText version = input(a, box, "Sürüm", versionName, null, null, null);
+        EditText version = input(a, box, "Sürüm", versionName, 0, null, null);
         long code = info.getLongVersionCode();
         EditText[] codeField = new EditText[1];
-        codeField[0] = input(a, box, "Yapı numarası", String.valueOf(code), "⤒", "Yapı numarasını artır", () -> {
+        codeField[0] = input(a, box, "Yapı numarası", String.valueOf(code), R.drawable.g_up_bar, "Yapı numarasını artır", () -> {
             try { codeField[0].setText(String.valueOf(Integer.parseInt(codeField[0].getText().toString()) + 1)); }
             catch (NumberFormatException ignored) { }
         });
@@ -80,6 +88,7 @@ final class QuickEdit {
             if (m != min) q.minSdk = m;
             if (t != target) q.targetSdk = t;
             if (place.getSelectedItemPosition() > 0) q.installLocation = place.getSelectedItemPosition() - 1;
+            q.icon = newIcon[0];
             d.dismiss();
             Ui.task(a, () -> {
                 String base = apk.getName().replaceAll("(?i)\\.apk$", "") + (q.packageName != null ? "_klon" : "_mod");
@@ -94,25 +103,29 @@ final class QuickEdit {
         });
     }
 
+    /** Resmi ortadan kare kırpıp 192 piksellik PNG yapar. */
+    private static byte[] png(File f) throws Exception {
+        android.graphics.Bitmap b = Ui.decode(f.getPath(), 768);
+        if (b == null) throw new java.io.IOException("Resim okunamadı");
+        int side = Math.min(b.getWidth(), b.getHeight());
+        android.graphics.Bitmap square = android.graphics.Bitmap.createBitmap(b, (b.getWidth() - side) / 2, (b.getHeight() - side) / 2, side, side);
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        android.graphics.Bitmap.createScaledBitmap(square, 192, 192, true).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
+        return out.toByteArray();
+    }
+
     /** com.ornek -> com.ornek.clone1 -> com.ornek.clone2 */
     private static String next(String pkg) {
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("(.*\\.clone)(\\d{1,6})").matcher(pkg);
         return m.matches() ? m.group(1) + (Integer.parseInt(m.group(2)) + 1) : pkg + ".clone1";
     }
 
-    private static EditText input(Activity a, LinearLayout box, String title, String value, String symbol, String description, Runnable action) {
+    private static EditText input(Activity a, LinearLayout box, String title, String value, int symbol, String description, Runnable action) {
         heading(a, box, title);
         LinearLayout row = Ui.row(a);
         EditText e = Ui.field(a, value, null);
         row.addView(e, new LinearLayout.LayoutParams(0, -2, 1));
-        if (symbol != null) {
-            TextView button = Ui.text(a, symbol, 18, Ui.tx(a));
-            button.setGravity(Gravity.CENTER);
-            button.setContentDescription(description);
-            button.setBackground(Ui.round(Ui.sel(a), Ui.dp(a, 3)));
-            button.setOnClickListener(v -> action.run());
-            row.addView(button, Ui.dp(a, 34), Ui.dp(a, 32));
-        }
+        if (symbol != 0) row.addView(Ui.button(a, symbol, Ui.tx(a), description, action), Ui.dp(a, 44), Ui.dp(a, 44));
         box.addView(row);
         return e;
     }

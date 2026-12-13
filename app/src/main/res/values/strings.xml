@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">DM Manager</string>
+    <string name="inspector_name">DM Düzen inceleyici</string>
+    <string name="inspector_description">Yüzen düğmeye dokunduğunda ekrandaki görünümlerin sınıfını, kimliğini, metnini ve sınırlarını gösterir. Bilgiler cihazdan çıkmaz.</string>
 </resources>

@@ -182,8 +182,11 @@ final class Pane extends BaseAdapter {
     /** Sıralar ve süzer (diske dokunmaz). */
     void arrange() {
         SharedPreferences s = Ui.prefs(app);
-        boolean hidden = s.getBoolean("hidden", true), desc = s.getBoolean("desc", false);
-        int sort = s.getInt("sort", 0);
+        boolean hidden = s.getBoolean("hidden", true), showManual = s.getBoolean("showManual", true);
+        Set<String> manual = Dialogs.manualHidden(app);
+        int[] chosen = Dialogs.order(app, app.side(this), path);
+        boolean desc = chosen[1] == 1;
+        int sort = chosen[0];
         Locale tr = new Locale("tr");
         Collator collator = Collator.getInstance(tr);
         // Önce uzantısız ad: classes.dex, classes2.dex'ten önce gelir.
@@ -200,7 +203,7 @@ final class Pane extends BaseAdapter {
         java.util.function.Predicate<String> matches = filter(query, tr);
         List<Engine.Item> r = new ArrayList<>();
         for (Engine.Item i : all)
-            if ((hidden || !i.name.startsWith(".")) && matches.test(i.name)) r.add(i);
+            if ((hidden || !i.name.startsWith(".")) && (showManual || !manual.contains(i.path)) && matches.test(i.name)) r.add(i);
         Comparator<Engine.Item> order = by;
         r.sort((a, b) -> a.dir != b.dir ? (a.dir ? -1 : 1) : order.compare(a, b));
         items = r;
@@ -289,14 +292,15 @@ final class Pane extends BaseAdapter {
             LinearLayout r = Ui.row(app);
             Ui.pad(r, 5, 4, 3, 2);
             r.setMinimumHeight(Ui.dp(app, 40));
-            h.tile = new Tile(app, 28);
-            r.addView(h.tile, Ui.dp(app, 28), Ui.dp(app, 28));
+            int size = Ui.prefs(app).getInt("listSize", 0), tile = 28 + size * 6;
+            h.tile = new Tile(app, tile);
+            r.addView(h.tile, Ui.dp(app, tile), Ui.dp(app, tile));
             LinearLayout col = Ui.column(app);
             Ui.pad(col, 4, 0, 0, 0);
-            h.name = Ui.bold(Ui.text(app, "", 13.5f, Ui.tx(app)));
-            h.name.setMaxLines(2);
+            h.name = Ui.bold(Ui.text(app, "", 13.5f + size * 1.75f, Ui.tx(app)));
+            h.name.setMaxLines(Ui.prefs(app).getInt("nameLines", 2));
             h.name.setEllipsize(TextUtils.TruncateAt.END);
-            h.info = Ui.text(app, "", 10, Ui.mu(app));
+            h.info = Ui.text(app, "", 10 + size, Ui.mu(app));
             h.info.setSingleLine(true);
             col.addView(h.name);
             col.addView(h.info);

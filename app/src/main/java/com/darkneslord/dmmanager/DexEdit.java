@@ -243,6 +243,8 @@ final class DexEdit {
         return b.toString();
     }
 
+    List<String> classes() { List<String> r = new ArrayList<>(where.keySet()); Collections.sort(r); return r; }
+
     boolean isChanged(String type) { return changed.containsKey(type); }
 
     int changes() { return changed.size(); }

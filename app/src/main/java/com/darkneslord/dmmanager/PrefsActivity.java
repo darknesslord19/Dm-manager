@@ -23,59 +23,110 @@ public class PrefsActivity extends BaseActivity {
         build();
     }
 
+    private LinearLayout list;
+    private ScrollView scroll;
+
     private void build() {
         SharedPreferences s = Ui.prefs(this);
+        int at = scroll == null ? 0 : scroll.getScrollY();
         LinearLayout root = Ui.column(this);
         root.addView(header("Tercihler"));
-        LinearLayout l = Ui.column(this);
+        list = Ui.column(this);
 
-        category(l, "Görünüm");
+        category("Başlat");
+        for (int side = 0; side < 2; side++) {
+            int k = side;
+            String now = s.getString("start" + k, "");
+            option("Başlangıç yolu - " + (k == 0 ? "sol" : "sağ") + " pencere", now.isEmpty() ? "Ev" : now.equals("last") ? "Son konum" : now, () ->
+                    Ui.list(this, "Başlangıç yolu", Arrays.asList("Ev", "Son konum", "Klasör yaz…"), i -> {
+                        if (i == 2) Ui.ask(this, "Klasör yolu", "/storage/emulated/0/", v -> { s.edit().putString("start" + k, v).apply(); build(); });
+                        else { s.edit().putString("start" + k, i == 0 ? "" : "last").apply(); build(); }
+                    }));
+        }
+
+        category("Görünüm");
+        option("Başlatıcı simgesi", LauncherIcon.current(this), () -> LauncherIcon.show(this, this::build));
         String[] themes = {"Sistemi takip et", "Açık", "Koyu"};
-        option(l, "Tema", themes[s.getInt("theme", 1)], () -> Ui.list(this, "Tema", Arrays.asList(themes), i -> {
-            s.edit().putInt("theme", i).apply();
-            recreate();
-        }));
-        option(l, "Tema rengi", String.format("#%06X", Ui.bar(this) & 0xffffff), this::colors);
-        option(l, "Başlatıcı simgesi", LauncherIcon.current(this), () -> LauncherIcon.show(this, this::build));
-        option(l, "Gizli dosyalar", s.getBoolean("hidden", true) ? "Gösteriliyor" : "Gizli", () -> {
-            s.edit().putBoolean("hidden", !s.getBoolean("hidden", true)).apply();
-            build();
-        });
-        option(l, "Tarih saat biçimi", Ui.DATES[s.getInt("date", 0)], () -> Ui.list(this, "Tarih saat biçimi", Arrays.asList(Ui.DATES), i -> {
-            s.edit().putInt("date", i).apply();
-            recreate();
-        }));
+        choice("Tema", "theme", 1, themes, new int[]{0, 1, 2});
+        option("Tema rengi", "Arayüz teması renk şemasını seçin.", this::colors);
+        choice("Dosya listesi boyutu", "listSize", 0, new String[]{"Küçük", "Orta", "Büyük"}, new int[]{0, 1, 2});
+        choice("Dosya adının maksimum satırı", "nameLines", 2, new String[]{"1", "2", "3"}, new int[]{1, 2, 3});
+        choice("Tarih saat biçimi", "date", 0, Ui.DATES, new int[]{0, 1, 2});
 
-        category(l, "Genel");
-        Switch backup = new Switch(this);
-        backup.setText("Yedek dosya oluştur\nDosyayı kaydederken eski hâli .bak olarak saklanır.");
-        backup.setTextSize(15);
-        backup.setTextColor(Ui.tx(this));
-        backup.setChecked(s.getBoolean("backup", true));
-        backup.setOnCheckedChangeListener((v, on) -> s.edit().putBoolean("backup", on).apply());
-        Ui.pad(backup, 20, 12, 20, 12);
-        l.addView(backup, -1, -2);
+        category("Genel");
+        toggle("Yedek dosya oluştur", "Dosyayı kaydederken orijinali .bak yedeği olarak saklanır.", "backup", true);
+        toggle("Dosya süresini koru", "Kopyalama sırasında dosyaların değiştirilme zamanı korunur.", "keepTime", true);
 
-        ScrollView sv = new ScrollView(this);
-        sv.addView(l);
-        root.addView(sv);
+        category("Geri dönüşüm Kutusu");
+        toggle("Geri dönüşüm kutusu özelliğini etkinleştir", "Kapalıyken silinen dosyalar doğrudan silinir.", "binOn", true);
+        toggle("Varsayılan olarak geri dönüşüm kutusu", "Silerken \"Geri dönüşüm kutusuna taşı\" işaretli gelir.", "binDefault", true);
+        toggle("Silme uyarısını göster", "Kalıcı silmede kırmızı bir uyarı görünür.", "warnDelete", true);
+
+        category("Yerimleri & alt çubuk");
+        toggle("Yeni yer imlerini üste ekle", "Yeni yer imleri listenin üstüne eklenir.", "marksTop", false);
+        choice("Alt araç çubuğunun alt kenar boşluğu", "barGap", 0, new String[]{"0 dp", "12 dp", "24 dp"}, new int[]{0, 12, 24});
+
+        category("Diğer");
+        option("Özel teşekkür", "Kullanılan açık kaynak projeleri.", () -> Ui.message(this, "Özel teşekkür",
+                "apksig (Apache 2.0)\nARSCLib (Apache 2.0)\nsmali / baksmali (BSD)\nApache FtpServer ve MINA (Apache 2.0)\nApache Commons Net (Apache 2.0)\nSLF4J (MIT)\nMaterial Icons (Apache 2.0)"));
+
+        scroll = new ScrollView(this);
+        scroll.addView(list);
+        root.addView(scroll);
         setContentView(root);
+        ScrollView now = scroll;
+        now.post(() -> now.scrollTo(0, at));
     }
 
-    private void category(LinearLayout l, String name) {
-        TextView t = Ui.bold(Ui.text(this, name, 14, Ui.accent(this)));
-        Ui.pad(t, 20, 18, 20, 4);
-        l.addView(t);
+    private void category(String name) {
+        if (list.getChildCount() > 0) {
+            View line = new View(this);
+            line.setBackgroundColor(Ui.line(this));
+            list.addView(line, -1, Math.max(1, Ui.dp(this, 1)));
+        }
+        TextView t = Ui.text(this, name, 14, Ui.accent(this));
+        Ui.pad(t, 16, 18, 16, 6);
+        list.addView(t);
     }
 
-    private void option(LinearLayout l, String name, String value, Runnable run) {
+    private LinearLayout texts(String name, String value) {
         LinearLayout r = Ui.column(this);
-        Ui.pad(r, 20, 12, 20, 12);
-        Ui.ripple(r);
         r.addView(Ui.text(this, name, 16, Ui.tx(this)));
-        r.addView(Ui.text(this, value, 13, Ui.mu(this)));
+        r.addView(Ui.text(this, value, 14, Ui.mu(this)));
+        return r;
+    }
+
+    private void option(String name, String value, Runnable run) {
+        LinearLayout r = texts(name, value);
+        Ui.pad(r, 16, 13, 16, 13);
+        Ui.ripple(r);
         r.setOnClickListener(v -> run.run());
-        l.addView(r);
+        list.addView(r);
+    }
+
+    private void choice(String name, String key, int def, String[] labels, int[] values) {
+        SharedPreferences s = Ui.prefs(this);
+        int now = s.getInt(key, def);
+        String label = labels[0];
+        for (int i = 0; i < values.length; i++) if (values[i] == now) label = labels[i];
+        option(name, label, () -> Ui.list(this, name, Arrays.asList(labels), i -> {
+            s.edit().putInt(key, values[i]).apply();
+            recreate();
+        }));
+    }
+
+    private void toggle(String name, String description, String key, boolean def) {
+        SharedPreferences s = Ui.prefs(this);
+        LinearLayout r = Ui.row(this);
+        Ui.pad(r, 16, 13, 12, 13);
+        Ui.ripple(r);
+        r.addView(texts(name, description), new LinearLayout.LayoutParams(0, -2, 1));
+        Switch w = new Switch(this);
+        w.setChecked(s.getBoolean(key, def));
+        w.setOnCheckedChangeListener((v, on) -> s.edit().putBoolean(key, on).apply());
+        r.addView(w);
+        r.setOnClickListener(v -> w.toggle());
+        list.addView(r);
     }
 
     private void colors() {
