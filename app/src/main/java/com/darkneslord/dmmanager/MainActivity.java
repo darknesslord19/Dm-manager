@@ -947,9 +947,9 @@ public class MainActivity extends BaseActivity {
         Ui.ripple(r);
         ImageView v = new ImageView(this);
         v.setImageDrawable(Ui.icon(this, icon, 0xffffffff));
-        v.setBackground(Ui.round(Ui.tileColor(this), Ui.dp(this, 20)));
+        v.setBackground(Ui.round(Ui.tileColor(this), Ui.dp(this, 15)));
         Ui.pad(v, 7, 7, 7, 7);
-        r.addView(v, Ui.dp(this, 32), Ui.dp(this, 32));
+        r.addView(v, Ui.dp(this, 30), Ui.dp(this, 30));
         LinearLayout col = Ui.column(this);
         Ui.pad(col, 12, 0, 0, 0);
         col.addView(Ui.bold(Ui.text(this, name, 14, Ui.tx(this))));

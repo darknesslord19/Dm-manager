@@ -72,19 +72,10 @@ final class Ui {
         t.setText(s);
         t.setTextSize(sp);
         t.setTextColor(color);
-        weight(t, 0.018f);
         return t;
     }
-    /** Bazı telefon yazı tipleri "medium" kalınlığı yok sayar; harfler kenarından kalınlaştırılır. */
-    static void weight(TextView t, float ratio) {
-        t.getPaint().setStyle(Paint.Style.FILL_AND_STROKE);
-        t.getPaint().setStrokeWidth(t.getTextSize() * ratio);
-    }
-    static TextView bold(TextView t) {
-        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        weight(t, 0.026f);
-        return t;
-    }
+    /** Orijinaldeki gibi: telefonun kendi yazı tipi, normal kalınlık. */
+    static TextView bold(TextView t) { return t; }
 
     static LinearLayout column(Context c) {
         LinearLayout l = new LinearLayout(c);

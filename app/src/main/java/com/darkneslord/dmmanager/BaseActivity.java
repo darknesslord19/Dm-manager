@@ -18,6 +18,9 @@ public class BaseActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         setTheme(Ui.dark(this) ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar);
+        String hex = String.format("A_%06x", Ui.accent(this) & 0xffffff);
+        int overlay = getResources().getIdentifier(hex, "style", getPackageName());
+        if (overlay != 0) getTheme().applyStyle(overlay, true);
         super.onCreate(state);
         look = look();
         getWindow().setStatusBarColor(Ui.bar(this));
