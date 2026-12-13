@@ -218,7 +218,10 @@ public class MainActivity extends BaseActivity {
     void status() {
         if (title == null) return;
         Pane p = pane();
-        title.setText(p.path.endsWith("/") ? p.path : p.path + "/");
+        // Arşiv içinde yalnız dosyanın adı ve içindeki yol yazılır.
+        File archive = p.archive ? Engine.archiveOf(p.path) : null;
+        String shown = archive == null ? p.path : archive.getName() + p.path.substring(archive.getPath().length());
+        title.setText(shown.endsWith("/") ? shown : shown + "/");
         int dirs = 0;
         for (Engine.Item i : p.items) if (i.dir) dirs++;
         String disk = "";
@@ -228,7 +231,7 @@ public class MainActivity extends BaseActivity {
             StatFs s = new StatFs(f == null ? "/" : f.getPath());
             disk = "  Disk: " + Ui.mt(s.getTotalBytes() - s.getAvailableBytes()) + "/" + Ui.mt(s.getTotalBytes());
         } catch (Exception ignored) { }
-        stats.setText("Klasörler: " + dirs + "  Dosyalar: " + (p.items.size() - dirs) + disk);
+        stats.setText("Klasörler: " + dirs + "  Dosyalar: " + (p.items.size() - dirs) + (archive == null ? disk : ""));
         backButton.setAlpha(p.back.isEmpty() ? 0.3f : 1f);
         forwardButton.setAlpha(p.forward.isEmpty() ? 0.3f : 1f);
         selBar.setVisibility(p.sel.isEmpty() ? View.GONE : View.VISIBLE);

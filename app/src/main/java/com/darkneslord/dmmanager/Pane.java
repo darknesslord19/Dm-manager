@@ -30,6 +30,8 @@ final class Pane extends BaseAdapter {
     private boolean swiping;
     /** Klasör -> {ilk satır, üstten boşluk}: geri dönünce aynı yerde durulur. */
     private final Map<String, int[]> positions = new HashMap<>();
+    /** Geri dönünce, çıkılan satır kısa süre gri gösterilir. */
+    private String came;
 
     Pane(MainActivity app, String path) {
         this.app = app;
@@ -132,6 +134,9 @@ final class Pane extends BaseAdapter {
         View top = view.getChildAt(0);
         if (top != null && !items.isEmpty()) positions.put(path, new int[]{view.getFirstVisiblePosition(), top.getTop()});
         int[] at = restore ? positions.get(to) : null;
+        came = null;
+        String below = to.endsWith("/") ? to : to + "/";
+        if (restore && path.startsWith(below)) came = path.substring(below.length()).split("/")[0];
         path = to;
         query = "";
         sel.clear();
@@ -141,6 +146,10 @@ final class Pane extends BaseAdapter {
         reload(() -> {
             if (at == null) view.setSelection(0);
             else view.setSelectionFromTop(at[0], at[1]);
+            if (came != null) view.postDelayed(() -> {
+                came = null;
+                notifyDataSetChanged();
+            }, 2000);
         });
     }
 
@@ -307,7 +316,7 @@ final class Pane extends BaseAdapter {
         h.info.setVisibility(View.VISIBLE);
         h.info.setText(date.format(new Date(i.time)) + (i.dir && !i.archived ? "" : "  " + Ui.mt(i.size)));
         h.tile.show(i);
-        convert.setBackgroundColor(sel.contains(i.name) ? Ui.sel(app) : 0);
+        convert.setBackgroundColor(sel.contains(i.name) || i.name.equals(came) ? Ui.sel(app) : 0);
         return convert;
     }
 }
