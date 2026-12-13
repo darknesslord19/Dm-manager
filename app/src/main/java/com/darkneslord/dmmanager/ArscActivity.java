@@ -165,7 +165,7 @@ public class ArscActivity extends BaseActivity {
         if (r.folder) {
             ImageView arrow = new ImageView(this);
             arrow.setImageDrawable(Ui.icon(this, R.drawable.i_chev, Ui.tx(this)));
-            arrow.setRotation(r.opened ? 90 : 0);
+            arrow.setRotation(r.opened ? 180 : 90);
             l.addView(arrow, Ui.dp(this, 14), Ui.dp(this, 14));
         }
         if (r.icon != 0) {
@@ -185,8 +185,11 @@ public class ArscActivity extends BaseActivity {
             a.setMaxLines(3);
             b.setMaxLines(3);
             Ui.pad(b, 8, 0, 0, 0);
+            b.setBackgroundColor(Ui.sel(this) & 0x00ffffff | 0x0c000000);
+            b.setGravity(Gravity.CENTER_VERTICAL);
+            Ui.pad(l, 10, 0, 0, 0);
             l.addView(a, new LinearLayout.LayoutParams(0, -2, 1));
-            l.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
+            l.addView(b, new LinearLayout.LayoutParams(0, Ui.dp(this, 47), 1));
             if (r.opened) l.setBackgroundColor(Ui.sel(this));
             return l;
         }
@@ -380,14 +383,18 @@ public class ArscActivity extends BaseActivity {
             kinds.addView(r, new RadioGroup.LayoutParams(0, -2, 1));
         }
         kinds.check(100 + queryKind);
-        new AlertDialog.Builder(this).setTitle("Resource değerini ara")
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Resource değerini ara")
                 .setView(Ui.boxed(this, Ui.text(this, "İçerik", 14, Ui.tx(this)), e, Ui.text(this, "Arama Tipi", 14, Ui.tx(this)), kinds))
                 .setNegativeButton("İptal", null)
                 .setPositiveButton("Tamam", (d, w) -> {
                     query = e.getText().toString();
                     queryKind = kinds.getCheckedRadioButtonId() - 100;
                     if (!query.isEmpty()) search();
-                }).show();
+                }).create();
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        dialog.show();
+        e.requestFocus();
+        e.selectAll();
     }
 
     private void search() {
@@ -591,7 +598,8 @@ public class ArscActivity extends BaseActivity {
                     result[i] = google(from.get(i), code);
                 } catch (Exception e) {
                     // O ana kadar çevrilenler korunur.
-                    failed[0] = Ui.error(e);
+                    String m = Ui.error(e);
+                    failed[0] = m.contains("/sorry/") ? "Google isteği reddetti (çok fazla istek). Biraz sonra dene." : m.length() > 160 ? m.substring(0, 160) : m;
                     break;
                 }
             }
