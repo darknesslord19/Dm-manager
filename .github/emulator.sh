@@ -36,6 +36,7 @@ tap "deneme.apk"; tap "İşlev"; tap "APK imzala"; tap "Anahtar: Test anahtarı 
 tap "deneme.pk8"; tap "deneme.x509.pem"; tap "Tamam"; sleep 5; shot 16-pk8-imzali; tap "Kapat"
 adb pull "/sdcard/Download/deneme_sign (1).apk" s2.apk || adb shell ls /sdcard/Download >> shots/imza.txt
 $APKSIGNER verify -v --print-certs s2.apk | head -12 >> shots/imza.txt
+unzip -l s2.apk | grep META-INF/ >> shots/imza.txt
 adb shell dumpsys gfxinfo $P reset >/dev/null
 for i in 1 2 3 4 5 6; do adb shell input swipe 200 1200 200 300 120; done
 adb shell dumpsys gfxinfo $P | grep -E "Total frames|Janky|percentile" > shots/akicilik.txt

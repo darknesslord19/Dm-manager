@@ -105,12 +105,19 @@ final class Signer {
         b.build().sign();
     }
 
+    private static boolean hasV1(File apk) throws IOException {
+        try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(apk)) {
+            return z.stream().anyMatch(e -> e.getName().matches("META-INF/[^/]+\\.(RSA|DSA|EC)"));
+        }
+    }
+
     static String verify(File apk) throws Exception {
         ApkVerifier.Result r;
         try { r = new ApkVerifier.Builder(apk).build().verify(); }
         catch (MinSdkVersionException e) { r = new ApkVerifier.Builder(apk).setMinCheckedPlatformVersion(21).build().verify(); }
         StringBuilder s = new StringBuilder(r.isVerified() ? "Doğrulama başarılı" : "Doğrulama BAŞARISIZ");
-        s.append("\nv1: ").append(r.isVerifiedUsingV1Scheme() ? "var" : "yok");
+        // Android 7+ hedefleyen APK'larda doğrulayıcı v1'e bakmaz; dosyanın varlığı ayrıca kontrol edilir.
+        s.append("\nv1: ").append(r.isVerifiedUsingV1Scheme() || hasV1(apk) ? "var" : "yok");
         s.append("\nv2: ").append(r.isVerifiedUsingV2Scheme() ? "var" : "yok");
         s.append("\nv3: ").append(r.isVerifiedUsingV3Scheme() ? "var" : "yok");
         for (X509Certificate c : r.getSignerCertificates()) {
