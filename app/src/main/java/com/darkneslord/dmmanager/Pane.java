@@ -155,7 +155,7 @@ final class Pane extends BaseAdapter {
         int sort = s.getInt("sort", 0);
         Locale tr = new Locale("tr");
         Collator collator = Collator.getInstance(tr);
-        Comparator<Engine.Item> by = (a, b) -> collator.compare(a.name, b.name);
+        Comparator<Engine.Item> by = (a, b) -> natural(collator, a.name, b.name);
         if (sort == 1) by = Comparator.<Engine.Item>comparingLong(a -> a.size).thenComparing(by);
         if (sort == 2) by = Comparator.<Engine.Item>comparingLong(a -> a.time).thenComparing(by);
         if (sort == 3) by = Comparator.<Engine.Item, String>comparing(a -> ext(a.name)).thenComparing(by);
@@ -168,6 +168,24 @@ final class Pane extends BaseAdapter {
         r.sort((a, b) -> a.dir != b.dir ? (a.dir ? -1 : 1) : order.compare(a, b));
         items = r;
         notifyDataSetChanged();
+    }
+
+    /** Sayıları değerine göre sıralar: dosya_2, dosya_10'dan önce gelir. */
+    private static int natural(Collator c, String a, String b) {
+        int i = 0, j = 0;
+        while (i < a.length() && j < b.length()) {
+            boolean digit = Character.isDigit(a.charAt(i));
+            if (digit != Character.isDigit(b.charAt(j))) break;
+            int x = i, y = j;
+            while (x < a.length() && Character.isDigit(a.charAt(x)) == digit) x++;
+            while (y < b.length() && Character.isDigit(b.charAt(y)) == digit) y++;
+            String p = a.substring(i, x), q = b.substring(j, y);
+            int r = digit ? new java.math.BigInteger(p).compareTo(new java.math.BigInteger(q)) : c.compare(p, q);
+            if (r != 0) return r;
+            i = x;
+            j = y;
+        }
+        return c.compare(a.substring(i), b.substring(j));
     }
 
     void toggle(String name) {
