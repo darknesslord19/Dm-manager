@@ -106,7 +106,7 @@ public class ServerService extends Service {
         user.setName(name);
         user.setPassword(password);
         user.setHomeDirectory(Ui.prefs(this).getString("ftpRoot", "/storage/emulated/0"));
-        user.setAuthorities(Collections.singletonList(new WritePermission()));
+        user.setAuthorities(Arrays.asList(new WritePermission(), new org.apache.ftpserver.usermanager.impl.ConcurrentLoginPermission(10, 10)));
         FtpServerFactory factory = new FtpServerFactory();
         ListenerFactory listener = new ListenerFactory();
         listener.setPort(FTP_PORT);
