@@ -19,6 +19,7 @@ gh release download -R RikkaApps/Shizuku -p '*.apk' -O shizuku.apk && adb instal
 restart; shot d1-iki-panel
 tap "Download"; sleep 1; tap "t.html"; sleep 3; shot d2-editor
 tap "Seçenekler"; tap "Ara"; sleep 2; adb shell input text body; shot d3-bul
-tap "SONRAKİ"; shot d4-sonraki; tap "×"; adb shell input keyevent 4
+tap "SONRAKİ"; shot d4-sonraki; tap "×"; sleep 1
 tap "Çalıştır"; sleep 4; shot d5-calistir
+restart; shot d6-sol-golge; adb shell input tap 800 1800; shot d7-sag-golge
 adb logcat -d -b crash > shots/cokme.txt

@@ -225,9 +225,9 @@ public class MainActivity extends BaseActivity {
 
     void activate(Pane p) {
         active = p == panes[0] ? 0 : 1;
-        panes[active].frame.setForeground(null);
-        panes[active].frame.setBackgroundColor(Ui.bg(this));
-        panes[1 - active].frame.setBackgroundColor(Ui.dark(this) ? 0xff2b2b2b : 0xfff1f1f1);
+        panes[active].frame.setForeground(new Shadow(Ui.dp(this, 6), Ui.dark(this)));
+        panes[1 - active].frame.setForeground(null);
+        for (Pane x : panes) x.frame.setBackgroundColor(Ui.bg(this));
         swapButton.setImageDrawable(Ui.icon(this, active == 0 ? R.drawable.i_swap_r : R.drawable.i_swap_l, Ui.mu(this)));
         status();
     }
