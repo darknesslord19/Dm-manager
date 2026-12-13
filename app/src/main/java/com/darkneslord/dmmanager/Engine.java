@@ -465,7 +465,7 @@ final class Engine {
     }
 
     static String shell(Context c, String command, File cwd) throws Exception {
-        File out = File.createTempFile("sh", ".txt", c.getCacheDir());
+        File out = File.createTempFile("kabuk", ".txt", c.getCacheDir());
         Process p = new ProcessBuilder("sh", "-c", command).directory(cwd.isDirectory() ? cwd : c.getFilesDir())
                 .redirectErrorStream(true).redirectOutput(out).start();
         boolean finished = p.waitFor(15, TimeUnit.SECONDS);
