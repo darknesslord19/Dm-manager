@@ -1,0 +1,24 @@
+name: APK
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: Derle
+        run: set -o pipefail; gradle assembleRelease --no-daemon 2>&1 | tee build.log
+      - name: Yayinla
+        if: always()
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          mkdir out; cp build.log out/
+          cp app/build/outputs/apk/release/*.apk out/ 2>/dev/null || true
+          cp "$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/lib/apksigner.jar" out/
+          gh release delete son-derleme --yes --cleanup-tag || true
+          gh release create son-derleme out/* --prerelease --title "Son derleme (imzasız)" --notes "Commit $GITHUB_SHA" --target "$GITHUB_SHA"
