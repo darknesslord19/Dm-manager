@@ -55,6 +55,19 @@ final class Tile extends FrameLayout {
         label.setText("");
     }
 
+    /** Yuvarlak içinde harf: sınıf, alan, metot. */
+    void badge(String letter, int color) {
+        android.graphics.drawable.GradientDrawable oval = new android.graphics.drawable.GradientDrawable();
+        oval.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        oval.setColor(color);
+        setBackground(oval);
+        icon.setImageDrawable(null);
+        label.setText(letter);
+        label.setTextColor(Color.WHITE);
+        label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size * 0.5f);
+        label.setPadding(0, 0, 0, 0);
+    }
+
     void code() { glyph(R.drawable.i_code, 0xff673ab7); }
 
     void folder() { glyph(R.drawable.i_folder, Ui.tileColor(getContext())); }

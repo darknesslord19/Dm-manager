@@ -10,6 +10,7 @@ import com.android.tools.smali.dexlib2.iface.Method;
 import com.android.tools.smali.dexlib2.iface.MethodImplementation;
 import com.android.tools.smali.dexlib2.iface.instruction.Instruction;
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction;
+import com.android.tools.smali.dexlib2.iface.instruction.WideLiteralInstruction;
 import com.android.tools.smali.dexlib2.iface.reference.StringReference;
 import com.android.tools.smali.dexlib2.writer.io.FileDataStore;
 import com.android.tools.smali.dexlib2.writer.pool.DexPool;
@@ -138,6 +139,74 @@ final class DexEdit {
             }
             m.appendTail(out);
             compile(type, out.toString(), dir);
+            count++;
+        }
+        return count;
+    }
+
+    /** Düzenleyiciden sınıf listesine bırakılan istek: {usages|subclasses|overrides, tür, üye}. */
+    String[] request;
+
+    private ClassDef def(String type) { return changed.containsKey(type) ? changed.get(type) : original.get(type); }
+
+    boolean isInterface(String type) { return where.containsKey(type) && (def(type).getAccessFlags() & 0x200) != 0; }
+
+    /** Bu sınıftan (dolaylı olarak da) türeyen ya da onu uygulayan sınıflar. */
+    List<String> subtypes(String type) {
+        Set<String> known = new HashSet<>();
+        known.add(type);
+        List<String> r = new ArrayList<>();
+        boolean more = true;
+        while (more) {
+            more = false;
+            for (String t : where.keySet()) {
+                if (known.contains(t)) continue;
+                ClassDef c = def(t);
+                boolean child = known.contains(c.getSuperclass());
+                for (String i : c.getInterfaces()) child |= known.contains(i);
+                if (child) { known.add(t); r.add(t); more = true; }
+            }
+        }
+        Collections.sort(r);
+        return r;
+    }
+
+    /** Kodda bu tamsayı sabiti geçiyor mu? */
+    boolean literal(String type, long value) {
+        for (Method m : def(type).getMethods()) {
+            MethodImplementation code = m.getImplementation();
+            if (code == null) continue;
+            for (Instruction i : code.getInstructions())
+                if (i instanceof WideLiteralInstruction && ((WideLiteralInstruction) i).getWideLiteral() == value) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Verilen sınıfların smali metninde değiştirir. stringsOnly: yalnız const-string değerleri.
+     * literal: yeni metin olduğu gibi yazılır (yakalama grubu yorumlanmaz).
+     */
+    int replaceIn(Collection<String> types, java.util.regex.Pattern what, String to, boolean stringsOnly, boolean literal, File dir) throws Exception {
+        int count = 0;
+        String with = literal ? java.util.regex.Matcher.quoteReplacement(to) : to;
+        for (String type : types) {
+            String text = smali(type), now;
+            if (stringsOnly) {
+                java.util.regex.Matcher m = CONSTANT.matcher(text);
+                StringBuffer out = new StringBuffer();
+                while (m.find()) {
+                    String s = what.matcher(unescape(m.group(2))).replaceAll(with);
+                    m.appendReplacement(out, java.util.regex.Matcher.quoteReplacement(m.group(1) + "\"" + escape(s) + "\""));
+                }
+                m.appendTail(out);
+                now = out.toString();
+            } else {
+                String[] rows = text.split("\n", -1);
+                for (int i = 0; i < rows.length; i++) rows[i] = what.matcher(rows[i]).replaceAll(with);
+                now = String.join("\n", rows);
+            }
+            if (now.equals(text)) continue;
+            compile(type, now, dir);
             count++;
         }
         return count;

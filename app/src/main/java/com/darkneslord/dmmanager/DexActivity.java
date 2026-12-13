@@ -14,23 +14,36 @@ import java.util.regex.Pattern;
 
 /** Dex Editör: Gezgin (sınıf ağacı), Geçmiş, Ara ve Dize sekmeleri. */
 public class DexActivity extends BaseActivity {
-    private static final int FOLDER = 0, SECTION = 1, ACTION = 2, TEXT = 3, CLASS = 4;
+    private static final int FOLDER = 0, SECTION = 1, ACTION = 2, TEXT = 3, CLASS = 4, MATCH = 5, HEADER = 6;
     private static final int LIMIT = 2000;
     private static final String[] TABS = {"GEZGİN", "GEÇMİŞ", "ARA", "DİZE"};
-    private static final String[] KINDS = {"Smali", "Metin", "Sınıf adı", "Metot adı", "Alan adı"};
+    private static final String[] KINDS = {"Smali", "Metin", "Class adı", "Metot adı", "Alan adı", "Tamsayı"};
+
+    /** Bulunan sınıf ve eşleşen satırları. */
+    private static final class Hit {
+        String type;
+        final List<Integer> lines = new ArrayList<>();
+        final List<String> texts = new ArrayList<>();
+    }
 
     private static final class Row {
         int kind, depth, icon;
         /** text: görünen ad; key: paket öneki, sınıf türü ya da havuzdaki metin. */
         String text, key;
         Runnable run;
+        int line;
+        boolean badge;
     }
 
     private DexEdit dex;
     private int tab;
     private final Set<String> open = new HashSet<>();
     /** Son aramanın sonucu; arama yapılmadıysa boş. */
-    private List<String> found;
+    private List<Hit> found;
+    private String query = "";
+    private Pattern mark;
+    private int foundKind;
+    private final Set<String> folded = new HashSet<>();
     private List<String> pool;
     private String filter = "";
     private final List<Row> rows = new ArrayList<>();
@@ -88,7 +101,7 @@ public class DexActivity extends BaseActivity {
             @Override public int getCount() { return rows.size(); }
             @Override public Object getItem(int i) { return rows.get(i); }
             @Override public long getItemId(int i) { return i; }
-            @Override public int getViewTypeCount() { return 5; }
+            @Override public int getViewTypeCount() { return 7; }
             @Override public int getItemViewType(int i) { return rows.get(i).kind; }
             @Override public boolean isEnabled(int i) { return rows.get(i).kind != SECTION; }
             @Override public View getView(int i, View v, ViewGroup parent) { return view(rows.get(i), v); }
@@ -120,7 +133,12 @@ public class DexActivity extends BaseActivity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (dex != null) fill();
+        if (dex == null) return;
+        if (dex.request != null) {
+            String[] q = dex.request;
+            dex.request = null;
+            find(q[0], q[1], q[2]);
+        } else fill();
     }
 
     private void select(int k) {
@@ -162,11 +180,8 @@ public class DexActivity extends BaseActivity {
             for (String type : history) add(CLASS, type.substring(1, type.length() - 1).replace('/', '.'), type);
         } else if (tab == 2) {
             add(SECTION, "İşlev", null);
-            action(R.drawable.i_search, "Yeni bir arama başlat", this::search);
-            if (found != null) {
-                add(SECTION, "Sonuçlar (" + found.size() + (found.size() >= LIMIT ? "+" : "") + ")", null);
-                for (String type : found) add(CLASS, type.substring(1, type.length() - 1).replace('/', '.'), type);
-            }
+            action(R.drawable.i_search, "Yeni bir arama başlat", () -> search(false));
+            if (found != null) results();
         } else {
             add(SECTION, "İşlev", null);
             action(R.drawable.m_refresh, "Tekrar yükle", () -> { pool = null; filter = ""; fill(); });
@@ -179,6 +194,52 @@ public class DexActivity extends BaseActivity {
             for (String s : pool) if (q.isEmpty() || s.toLowerCase(Locale.ROOT).contains(q)) add(TEXT, s, s);
         }
         adapter.notifyDataSetChanged();
+    }
+
+    private void results() {
+        action(R.drawable.i_search, "Mevcut sonuçlarda ara", () -> search(true));
+        action(R.drawable.e_replace, "Mevcut sonuçlarda değiştir", this::replaceFound);
+        action(R.drawable.e_close, "Arama sonuçlarını temizle", () -> { found = null; fill(); });
+        int total = 0;
+        for (Hit h : found) total += Math.max(1, h.lines.size());
+        add(HEADER, "Arama Sonuçları (" + total + (found.size() >= LIMIT || total >= 4 * LIMIT ? "+" : "") + ") - " + query, null);
+        String pkg = null;
+        for (Hit h : found) {
+            String full = h.type.substring(1, h.type.length() - 1);
+            int slash = full.lastIndexOf('/');
+            String now = slash < 0 ? "" : full.substring(0, slash).replace('/', '.');
+            if (!now.equals(pkg)) {
+                pkg = now;
+                add(FOLDER, pkg.isEmpty() ? "(kök)" : pkg, "r:" + pkg);
+            }
+            if (folded.contains("r:" + pkg)) continue;
+            Row c = add(CLASS, full.substring(slash + 1), h.type);
+            c.depth = 1;
+            c.badge = true;
+            for (int i = 0; i < h.lines.size(); i++) {
+                Row m = add(MATCH, h.texts.get(i), h.type);
+                m.line = h.lines.get(i);
+            }
+        }
+    }
+
+    private void resultMenu() {
+        Ui.list(this, null, Arrays.asList("Tümünü genişlet", "Tümünü daralt", "Sonuçları kopyala"), i -> {
+            if (i == 0) folded.clear();
+            else if (i == 1) for (Hit h : found) {
+                int slash = h.type.lastIndexOf('/');
+                folded.add("r:" + (slash < 0 ? "" : h.type.substring(1, slash).replace('/', '.')));
+            } else {
+                StringBuilder b = new StringBuilder();
+                for (Hit h : found) {
+                    b.append(h.type).append('\n');
+                    for (int k = 0; k < h.lines.size() && b.length() < 200000; k++) b.append("  ").append(h.lines.get(k)).append(": ").append(h.texts.get(k)).append('\n');
+                }
+                getSystemService(android.content.ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("sonuçlar", b));
+                Ui.toast(this, "Kopyalandı");
+            }
+            fill();
+        });
     }
 
     /** prefix altındaki paketleri ve sınıfları, açık olanların içiyle birlikte ekler. */
@@ -227,6 +288,37 @@ public class DexActivity extends BaseActivity {
                 v.setBackgroundColor(Ui.dark(this) ? 0xff3a3a3a : 0xffededed);
             }
             ((TextView) v).setText(r.text);
+        } else if (r.kind == HEADER) {
+            if (v == null) {
+                LinearLayout line = Ui.row(this);
+                Ui.pad(line, 10, 5, 12, 5);
+                line.setBackgroundColor(Ui.dark(this) ? 0xff3a3a3a : 0xffededed);
+                line.addView(Ui.text(this, "", 14, Ui.mu(this)), new LinearLayout.LayoutParams(0, -2, 1));
+                line.addView(Ui.text(this, "⋮", 16, Ui.mu(this)));
+                v = line;
+            }
+            ((TextView) ((ViewGroup) v).getChildAt(0)).setText(r.text);
+        } else if (r.kind == MATCH) {
+            if (v == null) {
+                LinearLayout box = Ui.column(this);
+                Ui.pad(box, 42, 0, 0, 0);
+                View line = new View(this);
+                line.setBackgroundColor(Ui.line(this));
+                box.addView(line, -1, 1);
+                TextView t = Ui.text(this, "", 13, Ui.tx(this));
+                t.setSingleLine(true);
+                t.setEllipsize(TextUtils.TruncateAt.END);
+                Ui.pad(t, 5, 6, 6, 6);
+                box.addView(t, -1, -2);
+                v = box;
+            }
+            android.text.SpannableString s = new android.text.SpannableString(r.text);
+            if (mark != null) {
+                java.util.regex.Matcher m = mark.matcher(r.text);
+                for (int n = 0; n < 5 && m.find() && m.end() > m.start(); n++)
+                    s.setSpan(new android.text.style.BackgroundColorSpan(Ui.dark(this) ? 0xff1e5a8a : 0xff90caf9), m.start(), m.end(), 0);
+            }
+            ((TextView) ((ViewGroup) v).getChildAt(1)).setText(s);
         } else if (r.kind == TEXT) {
             if (v == null) {
                 TextView t = Ui.text(this, "", 14, Ui.tx(this));
@@ -240,7 +332,7 @@ public class DexActivity extends BaseActivity {
                 box.addView(line, -1, 1);
                 v = box;
             }
-            ((TextView) ((ViewGroup) v).getChildAt(0)).setText((r.text.length() > 500 ? r.text.substring(0, 500) : r.text).replaceAll("[\\p{Cc}&&[^\\n\\t]]", "·"));
+            ((TextView) ((ViewGroup) v).getChildAt(0)).setText((r.text.length() > 500 ? r.text.substring(0, 500) : r.text).replaceAll("[\\p{Cc}\\p{Cs}&&[^\\n\\t]]", "·"));
         } else if (r.kind == ACTION) {
             if (v == null) {
                 LinearLayout line = Ui.row(this);
@@ -274,11 +366,12 @@ public class DexActivity extends BaseActivity {
             Tile tile = (Tile) line.getChildAt(1);
             if (r.kind == FOLDER) {
                 arrow.setImageDrawable(Ui.icon(this, R.drawable.e_chev, Ui.tx(this)));
-                arrow.setRotation(open.contains(r.key) ? 90 : 0);
+                arrow.setRotation((r.key.startsWith("r:") ? !folded.contains(r.key) : open.contains(r.key)) ? 90 : 0);
                 tile.folder();
             } else {
                 arrow.setImageDrawable(null);
-                tile.code();
+                if (r.badge) tile.badge("C", 0xff3961ac);
+                else tile.code();
             }
             ((TextView) line.getChildAt(2)).setText(r.text + (r.kind == CLASS && dex.isChanged(r.key) ? "  •" : ""));
         }
@@ -287,14 +380,17 @@ public class DexActivity extends BaseActivity {
 
     private void click(Row r) {
         if (r.kind == ACTION) r.run.run();
+        else if (r.kind == HEADER) resultMenu();
         else if (r.kind == FOLDER) {
-            if (!open.remove(r.key)) open.add(r.key);
+            Set<String> set = r.key.startsWith("r:") ? folded : open;
+            if (!set.remove(r.key)) set.add(r.key);
             fill();
-        } else if (r.kind == CLASS) openClass(r.key);
+        } else if (r.kind == CLASS) openClass(r.key, 0);
+        else if (r.kind == MATCH) openClass(r.key, r.line);
         else if (r.kind == TEXT) editString(r.key);
     }
 
-    private void openClass(String type) {
+    private void openClass(String type, int line) {
         dex.opened.remove(type);
         dex.opened.add(type);
         Ui.task(this, () -> {
@@ -306,7 +402,7 @@ public class DexActivity extends BaseActivity {
             return out;
         }, out -> {
             if (out != null) startActivity(new Intent(this, EditorActivity.class)
-                    .putExtra("path", out.getPath()).putExtra("dexType", type));
+                    .putExtra("path", out.getPath()).putExtra("dexType", type).putExtra("line", line));
         });
     }
 
@@ -348,7 +444,7 @@ public class DexActivity extends BaseActivity {
 
     // ---- arama ----
 
-    private void search() {
+    private void search(boolean within) {
         if (dex == null) return;
         SharedPreferences p = Ui.prefs(this);
         LinearLayout box = Ui.column(this);
@@ -391,7 +487,21 @@ public class DexActivity extends BaseActivity {
         box.addView(regex);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(box);
-        new AlertDialog.Builder(this).setTitle("Ara").setView(scroll)
+        CheckBox exact = check("Tam eşleşme", p.getBoolean("dexExact", false));
+        CheckBox hex = check("Hex", p.getBoolean("dexHex", false));
+        box.addView(exact);
+        box.addView(hex);
+        // Seçenekler arama tipine göre değişir.
+        kind.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> a, View v, int k, long id) {
+                matchCase.setVisibility(k == 5 ? View.GONE : View.VISIBLE);
+                regex.setVisibility(k == 5 ? View.GONE : View.VISIBLE);
+                exact.setVisibility(k >= 2 && k <= 4 ? View.VISIBLE : View.GONE);
+                hex.setVisibility(k == 5 ? View.VISIBLE : View.GONE);
+            }
+            @Override public void onNothingSelected(AdapterView<?> a) { }
+        });
+        new AlertDialog.Builder(this).setTitle(within ? "Sonuçlarda ara" : "Ara").setView(scroll)
                 .setNegativeButton("İptal", null)
                 .setPositiveButton("Tamam", (d, w) -> {
                     String q = query.getText().toString();
@@ -402,9 +512,9 @@ public class DexActivity extends BaseActivity {
                         if (!s.isEmpty() && !s.equals(q) && n++ < 10) history.append('\n').append(s);
                     p.edit().putString("dexQuery", q).putString("dexPast", history.toString()).putInt("dexKind", kind.getSelectedItemPosition())
                             .putBoolean("dexDeep", deep.isChecked()).putBoolean("dexCase", matchCase.isChecked())
-                            .putBoolean("dexRegex", regex.isChecked()).apply();
+                            .putBoolean("dexRegex", regex.isChecked()).putBoolean("dexExact", exact.isChecked()).putBoolean("dexHex", hex.isChecked()).apply();
                     run(q, path.getText().toString().trim(), exclude.isChecked(), kind.getSelectedItemPosition(),
-                            deep.isChecked(), matchCase.isChecked(), regex.isChecked());
+                            deep.isChecked(), matchCase.isChecked(), regex.isChecked(), exact.isChecked(), hex.isChecked(), within);
                 }).show();
     }
 
@@ -415,40 +525,147 @@ public class DexActivity extends BaseActivity {
         return c;
     }
 
-    private void run(String q, String path, boolean exclude, int kind, boolean deep, boolean matchCase, boolean regex) {
-        Predicate<String> match;
-        if (regex) {
-            try {
-                Pattern x = Pattern.compile(q, matchCase ? 0 : Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-                match = s -> x.matcher(s).find();
-            } catch (Exception e) { Ui.toast(this, "Geçersiz düzenli ifade"); return; }
-        } else if (matchCase) match = s -> s.contains(q);
-        else {
-            String low = q.toLowerCase(Locale.ROOT);
-            match = s -> s.toLowerCase(Locale.ROOT).contains(low);
-        }
+    private static final Pattern NUMBER = Pattern.compile("(?<![\\w])-?0x[0-9a-f]+");
+
+    private void run(String q, String path, boolean exclude, int kind, boolean deep, boolean matchCase, boolean regex,
+                     boolean exact, boolean hex, boolean within) {
+        Pattern pattern = null;
+        long number = 0;
+        try {
+            if (kind == 5) {
+                String n = q.trim();
+                if (hex) number = Long.parseUnsignedLong(n.replaceFirst("^0[xX]", ""), 16);
+                else number = Long.decode(n);
+            } else pattern = Pattern.compile(regex ? q : Pattern.quote(q), matchCase ? 0 : Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+        } catch (Exception e) { Ui.toast(this, kind == 5 ? "Geçersiz sayı" : "Geçersiz düzenli ifade"); return; }
+        Pattern x = pattern;
+        long value = number;
+        Predicate<String> match = x == null ? null : exact && kind >= 2 ? s -> x.matcher(s).matches() : s -> x.matcher(s).find();
         // Yol "/" ya da "/com/ornek" biçimindedir.
         String p = path.replace('.', '/').replaceAll("^/+|/+$", "");
         String prefix = "L" + (p.isEmpty() ? "" : p + "/");
+        List<String> scope = new ArrayList<>();
+        if (within && found != null) for (Hit h : found) scope.add(h.type);
+        else scope.addAll(dex.where.keySet());
         Ui.task(this, () -> {
-            List<String> r = new ArrayList<>();
-            for (String type : dex.where.keySet()) {
+            List<Hit> r = new ArrayList<>();
+            int total = 0;
+            for (String type : scope) {
                 boolean inside = type.startsWith(prefix) && (deep || type.indexOf('/', prefix.length()) < 0);
                 if (inside == exclude) continue;
-                boolean hit = false;
-                if (kind == 0) hit = match.test(dex.smali(type));
-                else if (kind == 1) { for (String s : dex.constants(type)) if (match.test(s)) { hit = true; break; } }
-                else if (kind == 2) hit = match.test(type.substring(1, type.length() - 1).replace('/', '.'));
+                String full = type.substring(1, type.length() - 1).replace('/', '.');
+                boolean hit;
+                if (kind == 0) hit = match.test(dex.smali(type)) || anyLine(dex.smali(type), match);
+                else if (kind == 1) { hit = false; for (String s : dex.constants(type)) if (match.test(s)) { hit = true; break; } }
+                else if (kind == 2) hit = match.test(full) || match.test(full.substring(full.lastIndexOf('.') + 1));
+                else if (kind == 5) hit = dex.literal(type, value);
                 else hit = dex.member(type, kind == 3, match);
-                if (hit) r.add(type);
+                if (!hit) continue;
+                Hit h = new Hit();
+                h.type = type;
+                if (kind != 2 && total < 4 * LIMIT) lines(h, dex.smali(type), kind, x, match, value);
+                total += Math.max(1, h.lines.size());
+                r.add(h);
+                if (r.size() >= LIMIT) break;
+            }
+            return r;
+        }, r -> {
+            if (r != null) show(r, q, x, kind);
+        });
+    }
+
+    private static boolean anyLine(String text, Predicate<String> match) {
+        for (String row : text.split("\n")) if (match.test(row)) return true;
+        return false;
+    }
+
+    /** Sınıfın smali metninde eşleşen satırları toplar. */
+    private static void lines(Hit h, String text, int kind, Pattern x, Predicate<String> match, long value) {
+        String[] rows = text.split("\n");
+        for (int i = 0; i < rows.length && h.lines.size() < 200; i++) {
+            String row = rows[i].trim();
+            int at = -1;
+            if (kind == 0) {
+                if (match.test(row)) { java.util.regex.Matcher m = x.matcher(row); at = m.find() ? m.start() : 0; }
+            } else if (kind == 1) {
+                int quote = row.indexOf('"');
+                if (row.startsWith("const-string") && quote > 0 && match.test(DexEdit.unescape(row.substring(quote + 1, row.length() - 1)))) at = quote;
+            } else if (kind == 5) {
+                if (row.startsWith(".line")) continue;
+                java.util.regex.Matcher m = NUMBER.matcher(row);
+                while (m.find() && at < 0) {
+                    try { if (Long.decode(m.group()) == value) at = m.start(); } catch (NumberFormatException ignored) { }
+                }
+            } else if (row.startsWith(kind == 3 ? ".method " : ".field ")) {
+                String s = row.split(" = ")[0];
+                s = s.substring(s.lastIndexOf(' ') + 1);
+                int end = s.indexOf(kind == 3 ? '(' : ':');
+                if (end > 0 && match.test(s.substring(0, end))) at = row.indexOf(s);
+            }
+            if (at < 0) continue;
+            h.lines.add(i + 1);
+            h.texts.add(at > 28 ? "…" + row.substring(at - 24) : row);
+        }
+    }
+
+    private void show(List<Hit> r, String q, Pattern highlight, int kind) {
+        found = r;
+        query = q;
+        mark = highlight;
+        foundKind = kind;
+        folded.clear();
+        select(2);
+    }
+
+    /** Düzenleyicideki "Kullanımları bulun" ve benzerleri. */
+    private void find(String what, String type, String member) {
+        String ref = member.isEmpty() ? type : type + "->" + member;
+        Ui.task(this, () -> {
+            List<Hit> r = new ArrayList<>();
+            boolean usages = what.equals("usages");
+            for (String t : usages ? new ArrayList<>(dex.where.keySet()) : dex.subtypes(type)) {
+                if (usages && member.isEmpty() && t.equals(type)) continue;
+                if (what.equals("subclasses")) { Hit h = new Hit(); h.type = t; r.add(h); continue; }
+                String text = dex.smali(t);
+                String want = usages ? ref : member;
+                if (!text.contains(want)) continue;
+                Hit h = new Hit();
+                h.type = t;
+                String[] rows = text.split("\n");
+                for (int i = 0; i < rows.length && h.lines.size() < 200; i++) {
+                    String row = rows[i].trim();
+                    int at = row.indexOf(want);
+                    if (at < 0 || (!usages && !(row.startsWith(".method ") && row.endsWith(" " + want)))) continue;
+                    h.lines.add(i + 1);
+                    h.texts.add(at > 28 ? "…" + row.substring(at - 24) : row);
+                }
+                if (!h.lines.isEmpty()) r.add(h);
                 if (r.size() >= LIMIT) break;
             }
             return r;
         }, r -> {
             if (r == null) return;
-            found = r;
-            select(2);
+            String label = member.isEmpty() ? type : member;
+            show(r, label, Pattern.compile(Pattern.quote(label)), 0);
         });
+    }
+
+    private void replaceFound() {
+        if (mark == null || foundKind > 1) { Ui.toast(this, "Değiştirme yalnız Smali ve Metin aramasında yapılır"); return; }
+        boolean regex = !mark.pattern().startsWith("\\Q");
+        EditText b = Ui.field(this, "", "Yeni metin");
+        new AlertDialog.Builder(this).setTitle("Değiştir: " + query).setView(Ui.boxed(this, b))
+                .setNegativeButton("İptal", null)
+                .setPositiveButton("Tamam", (d, w) -> {
+                    List<String> types = new ArrayList<>();
+                    for (Hit h : found) types.add(h.type);
+                    Ui.task(this, () -> dex.replaceIn(types, mark, b.getText().toString(), foundKind == 1, !regex, getCacheDir()), n -> {
+                        if (n == null) return;
+                        found = null;
+                        fill();
+                        Ui.message(this, "Değiştir", n + " sınıf değiştirildi. APK için çekiç düğmesine bas.");
+                    });
+                }).show();
     }
 
     // ---- kaydetme ve menüler ----
@@ -482,7 +699,7 @@ public class DexActivity extends BaseActivity {
     private void more() {
         LinearLayout l = Ui.column(this);
         item(l, R.drawable.e_hammer, "Oluştur", this::save);
-        item(l, R.drawable.i_search, "Ara", this::search);
+        item(l, R.drawable.i_search, "Ara", () -> search(false));
         item(l, R.drawable.m_gear, "Tercihler", () -> startActivity(new Intent(this, PrefsActivity.class)));
         item(l, R.drawable.e_close, "Kapat", this::close);
         popup = new PopupWindow(l, Ui.dp(this, 204), -2, true);

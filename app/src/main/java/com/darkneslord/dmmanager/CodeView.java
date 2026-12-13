@@ -70,6 +70,23 @@ class CodeView extends EditText {
         return i >= 0 ? i + 1 : -i - 1;
     }
 
+    /** Konumun içinde bulunduğu metot: {ilk satır, son satır}; yoksa null. */
+    int[] method(int at) {
+        if (!smali) return null;
+        String t = getText().toString();
+        int here = lineOf(at), first = 0;
+        for (int l = here; l > 0 && first == 0; l--) {
+            if (t.startsWith(".method ", lineStart(l))) first = l;
+            else if (l < here && t.startsWith(".end method", lineStart(l))) return null;
+        }
+        if (first == 0) return null;
+        for (int l = first; l <= lines; l++) if (t.startsWith(".end method", lineStart(l))) return new int[]{first, l};
+        return null;
+    }
+
+    /** İmleçteki metodun ilk satırı; pembe gösterilir. */
+    int marked;
+
     void changed() {
         paintedFrom = -1;
         CharSequence t = getText();
@@ -129,6 +146,11 @@ class CodeView extends EditText {
             int at = l.getLineForOffset(Math.max(0, getSelectionStart()));
             paintBg.setColor(dark ? 0xff2c2a1c : 0xfffffae3);
             c.drawRect(x, l.getLineTop(at) + pad, x + getWidth(), l.getLineBottom(at) + pad, paintBg);
+        }
+        if (l != null && marked > 0 && marked <= lines) {
+            int row = l.getLineForOffset(Math.min(lineStart(marked), length()));
+            paintBg.setColor(dark ? 0xff3a2426 : 0xffffecec);
+            c.drawRect(x, l.getLineTop(row) + pad, x + getWidth(), l.getLineBottom(row) + pad, paintBg);
         }
         super.onDraw(c);
         if (l == null) return;

@@ -180,6 +180,11 @@ public class EditorActivity extends BaseActivity {
             loaded = true;
             lock();
             refreshState();
+            int line = getIntent().getIntExtra("line", 0);
+            if (line > 0) {
+                getIntent().removeExtra("line");
+                code.post(() -> toLine(String.valueOf(line)));
+            }
             if (forced) Ui.toast(this, "Salt okunur");
         });
     }
@@ -197,7 +202,19 @@ public class EditorActivity extends BaseActivity {
     private void cursor() {
         if (position == null || code == null) return;
         int at = Math.max(0, code.getSelectionStart()), line = code.lineOf(at);
-        position.setText(line + ":" + (at - code.lineStart(line) + 1) + (apk != null ? "   AXML" : dexType != null ? "  |  …" : "   UTF-8"));
+        int selected = Math.abs(code.getSelectionEnd() - code.getSelectionStart());
+        String here = line + ":" + (at - code.lineStart(line) + 1) + (selected > 0 ? " (" + selected + ")" : "");
+        if (dexType == null) { position.setText(here + (apk != null ? "   AXML" : "   UTF-8")); return; }
+        int[] m = code.method(at);
+        String context = title();
+        if (m != null) {
+            int from = code.lineStart(m[0]);
+            String head = code.getText().toString().substring(from);
+            head = head.substring(0, Math.max(0, head.indexOf('(')));
+            context = "[" + m[0] + " - " + m[1] + "] : " + head.substring(head.lastIndexOf(' ') + 1) + "()";
+        }
+        code.marked = m == null ? 0 : m[0];
+        position.setText(here + "  |  " + context);
     }
 
     private void replay(ArrayDeque<Change> from, ArrayDeque<Change> to, boolean backwards) {
@@ -343,19 +360,16 @@ public class EditorActivity extends BaseActivity {
             else Ui.list(this, "Gezgin", names, i -> toLine(String.valueOf(where.get(i))));
             return;
         }
-        String[] all = code.getText().toString().split("\n");
-        List<String> labels = new ArrayList<>();
-        List<Integer> lines = new ArrayList<>();
-        for (int i = 0; i < all.length; i++)
-            if (all[i].startsWith(".method ") || all[i].startsWith(".field ")) {
-                String s = all[i].substring(all[i].indexOf(' ') + 1);
-                int eq = s.indexOf(" = ");
-                if (eq > 0) s = s.substring(0, eq);
-                labels.add((all[i].startsWith(".method") ? "ⓜ " : "ⓕ ") + s.substring(s.lastIndexOf(' ') + 1));
-                lines.add(i + 1);
-            }
-        if (labels.isEmpty()) { Ui.toast(this, "Alan ya da metot yok"); return; }
-        Ui.list(this, "Gezgin", labels, i -> toLine(String.valueOf(lines.get(i))));
+        if (dexType != null) Navigator.show(this, dexType, code.getText().toString(), code.lineOf(Math.max(0, code.getSelectionStart())),
+                line -> toLine(String.valueOf(line)), (what, member) -> {
+                    if (dirty()) { Ui.toast(this, "Önce kaydet"); return false; }
+                    if (DexEdit.current == null) return false;
+                    DexEdit.current.request = new String[]{what, dexType, member};
+                    finish();
+                    return true;
+                });
+        else Navigator.show(this, "", code.getText().toString(), code.lineOf(Math.max(0, code.getSelectionStart())),
+                line -> toLine(String.valueOf(line)), null);
     }
 
     /** Menü düğmesi: bu DEX oturumunda açılan sınıflar. */
