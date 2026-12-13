@@ -1,0 +1,14 @@
+<resources>
+    <style name="A_1e88e5"><item name="android:colorAccent">#1e88e5</item></style>
+    <style name="A_039be5"><item name="android:colorAccent">#039be5</item></style>
+    <style name="A_3949ab"><item name="android:colorAccent">#3949ab</item></style>
+    <style name="A_ea967a"><item name="android:colorAccent">#ea967a</item></style>
+    <style name="A_ec7098"><item name="android:colorAccent">#ec7098</item></style>
+    <style name="A_6e57b0"><item name="android:colorAccent">#6e57b0</item></style>
+    <style name="A_8dc158"><item name="android:colorAccent">#8dc158</item></style>
+    <style name="A_43a047"><item name="android:colorAccent">#43a047</item></style>
+    <style name="A_00897b"><item name="android:colorAccent">#00897b</item></style>
+    <style name="A_816ca8"><item name="android:colorAccent">#816ca8</item></style>
+    <style name="A_958da5"><item name="android:colorAccent">#958da5</item></style>
+    <style name="A_b58392"><item name="android:colorAccent">#b58392</item></style>
+</resources>
