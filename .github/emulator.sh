@@ -79,7 +79,8 @@ tap "ApkInfo"; sleep 4; shot 44-smali
 tap "Seçenekler"; shot 44a-menu; tap "Talimat sorgusu"; shot 44b-talimat; tap "Kapat"
 tap "Gezgin"; shot 44c-gezgin; tap "Tercihler"; shot 44d-menu-tercih; tap "İptal"
 python3 .github/tap.py "schemes" long; shot 44e-islemler; tap "Kullanımları bulun"; sleep 45; shot 44f-kullanim
-tap "ApkInfo"; sleep 4; shot 44g-satir
+tap "MainActivity"; sleep 5; shot 44g-satir; adb shell input keyevent 4; sleep 2
+tap "GEÇMİŞ"; tap "com.darkneslord.dmmanager.ApkInfo"; sleep 4
 tap "Seçenekler"; tap "Ara"; tap "Bul"; adb shell input text "Jiagu"; tap "Değiştir"; adb shell input text "Zzzz"; shot 45-degistir; tap "Tümünü değiştir"; sleep 2; shot 45a-degisti
 tap "Kaydet"; sleep 5; shot 46-derlendi; adb shell input keyevent 4; sleep 2; shot 47-isaretli
 tap "Oluştur"; sleep 15; shot 48-dex-kaydedildi; tap "İmzala"; tap "Tamam"; sleep 12; shot 49-dex-imzali; tap "Kapat"
