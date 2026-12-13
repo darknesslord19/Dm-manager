@@ -20,6 +20,9 @@ final class LogoView extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
     private final Slab back, front;
+    private final Decal signature;
+    private final Matrix matrix = new Matrix();
+    private final Paint name = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG | Paint.LINEAR_TEXT_FLAG);
     private final List<Slab> inner = new ArrayList<>(), walls = new ArrayList<>();
     private double cy, sy, cx, sx, cz, sz, cs, ss, scale;
     private double ry = -25, spin, roll, from, to, rollFrom;
@@ -87,11 +90,14 @@ final class LogoView extends View {
         }
         d[27] = new double[]{-22, 0};
         double[][] m = line(5, 20, 5, 0, 13.5, 11, 22, 0, 22, 20);
+        for (double[][] letter : new double[][][]{d, m})
+            for (int i = 0; i < letter.length; i++) letter[i] = new double[]{letter[i][0] * 0.7, 8 + (letter[i][1] - 10) * 0.7};
         double[][] md = new double[d.length][], mm = new double[m.length][];
         for (int i = 0; i < d.length; i++) md[i] = new double[]{-d[i][0], d[i][1]};
         for (int i = 0; i < m.length; i++) mm[i] = new double[]{-m[i][0], m[i][1]};
-        back = new Slab(folder, -9, -5, 0xff2d3741, null, decal(0xff161d23, 5.5, md, mm));
-        front = new Slab(folder, 5, 9, 0xff2f3a45, decal(Color.WHITE, 5.5, d, m), null);
+        back = new Slab(folder, -9, -5, 0xff2d3741, null, decal(0xff161d23, 4, md, mm));
+        front = new Slab(folder, 5, 9, 0xff2f3a45, decal(Color.WHITE, 4, d, m), null);
+        signature = decal(0xff59636e, 0.5, line(-28, 21, 28, 21));
         inner.add(new Slab(rect(-7, -31, 29, 22, 5), -4.2, -3, 0xff42a5f5));
         inner.add(new Slab(round(new double[]{-29, -17, 3}, new double[]{5, -28, 4}, new double[]{29, -15, 3}, new double[]{29, 22, 2}, new double[]{-29, 22, 2}), -2.4, -1.3, 0xfff58468));
         inner.add(new Slab(rect(-26, -24, 13, 22, 3), -0.8, -0.1, 0xffdee2e6));
@@ -180,6 +186,9 @@ final class LogoView extends View {
         for (double[][] e : sides) polygon(c, new double[][]{e[0], e[1], e[2], e[3]}, lit(s.color, normal(e[4][0], e[4][1], 0)));
         face(c, area(f) > 0, f, s, s.z1, s.front, 1);
         face(c, area(b) < 0, b, s, s.z0, s.back, -1);
+        // Ön ve arka kapağın alt köşesinde imza.
+        if (s == front && area(f) > 0) sign(c, s.z1, 1);
+        if (s == back && area(b) < 0) sign(c, s.z0, -1);
     }
 
     private void face(Canvas c, boolean seen, double[][] q, Slab s, double z, Decal d, int dir) {
@@ -191,6 +200,29 @@ final class LogoView extends View {
             for (int i = 0; i < g.length; i++) p[i] = project(g[i][0], g[i][1], z);
             polygon(c, p, d.color);
         }
+    }
+
+    /** Kapağın düzlemine yazı: düzlemin dört köşesi ekrana izdüşürülür. Arkadan da düz okunur. */
+    private void sign(Canvas c, double z, int dir) {
+        for (double[][] g : signature.polys) {
+            double[][] p = new double[g.length][];
+            for (int i = 0; i < g.length; i++) p[i] = project(g[i][0], g[i][1], z);
+            polygon(c, p, signature.color);
+        }
+        float[] flat = {-340, 200, 340, 200, 340, 300, -340, 300}, screen = new float[8];
+        for (int i = 0; i < 4; i++) {
+            double[] q = project(dir * flat[2 * i] / 10.0, flat[2 * i + 1] / 10.0, z);
+            screen[2 * i] = (float) q[0];
+            screen[2 * i + 1] = (float) q[1];
+        }
+        matrix.setPolyToPoly(flat, 0, screen, 0, 4);
+        name.setColor(0xffaeb8c2);
+        name.setTextSize(52);
+        name.setTextAlign(Paint.Align.RIGHT);
+        c.save();
+        c.concat(matrix);
+        c.drawText("Darknes Lord", 290, 272, name);
+        c.restore();
     }
 
     private double axis(double x, double y, double z) {
