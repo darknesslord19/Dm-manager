@@ -13,6 +13,11 @@ import android.media.MediaPlayer;
 import android.media.ThumbnailUtils;
 import android.net.Uri;
 import android.os.StatFs;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
+import android.system.StructStat;
+import android.util.LruCache;
 import android.util.Base64;
 import android.util.Size;
 import android.webkit.JavascriptInterface;
@@ -89,9 +94,16 @@ public class Fs {
                 }
             }
         } else {
+            // Dosya başına tek stat çağrısı: büyük klasörlerde birkaç kat daha hızlı.
             for (File c : children) {
-                boolean d = c.isDirectory();
-                items.put(entry(c.getName(), d, d ? 0 : c.length(), c.lastModified(), c.canRead(), c.canWrite(), c.canExecute()));
+                try {
+                    StructStat s = Os.stat(c.getPath());
+                    boolean d = OsConstants.S_ISDIR(s.st_mode);
+                    items.put(entry(c.getName(), d, d ? 0 : s.st_size, s.st_mtime * 1000L,
+                            (s.st_mode & 0400) != 0, (s.st_mode & 0200) != 0, (s.st_mode & 0100) != 0));
+                } catch (ErrnoException e) {
+                    items.put(entry(c.getName(), false, 0, 0, false, false, false));
+                }
             }
         }
         return new JSONObject().put("items", items);
@@ -492,10 +504,28 @@ public class Fs {
         return out.toByteArray();
     }
 
+    /** İkonlar bellekte tutulur; aynı APK ya da resim yeniden çözülmez. */
+    private final LruCache<String, byte[]> images = new LruCache<String, byte[]>(8 * 1024 * 1024) {
+        @Override protected int sizeOf(String key, byte[] value) { return value.length; }
+    };
+
+    private static String stamp(File f) { return f.getPath() + ":" + f.lastModified() + ":" + f.length(); }
+
     byte[] apkIcon(String path) {
-        PackageInfo p = archive(new File(path));
+        File f = new File(path);
+        String key = stamp(f);
+        byte[] data = images.get(key);
+        if (data != null) return data;
         PackageManager pm = app.getPackageManager();
-        return png(p == null || p.applicationInfo == null ? pm.getDefaultActivityIcon() : p.applicationInfo.loadIcon(pm));
+        // İkon için imza istenmez: imza doğrulaması tüm APK'yı okur.
+        PackageInfo p = pm.getPackageArchiveInfo(path, 0);
+        if (p != null && p.applicationInfo != null) {
+            p.applicationInfo.sourceDir = path;
+            p.applicationInfo.publicSourceDir = path;
+        }
+        data = png(p == null || p.applicationInfo == null ? pm.getDefaultActivityIcon() : p.applicationInfo.loadIcon(pm));
+        images.put(key, data);
+        return data;
     }
 
     byte[] appIcon(String pkg) throws PackageManager.NameNotFoundException {
@@ -504,6 +534,9 @@ public class Fs {
 
     byte[] thumb(String path) throws IOException {
         File f = new File(path);
+        String key = stamp(f);
+        byte[] cached = images.get(key);
+        if (cached != null) return cached;
         Size size = new Size(96, 96);
         String n = f.getName().toLowerCase(Locale.ROOT);
         Bitmap b;
@@ -519,6 +552,7 @@ public class Fs {
         if (b == null) throw new IOException("Önizleme yok");
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         b.compress(Bitmap.CompressFormat.JPEG, 80, out);
+        images.put(key, out.toByteArray());
         return out.toByteArray();
     }
 

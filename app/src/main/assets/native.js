@@ -22,11 +22,13 @@ let seq=0,pending=0;const wait=new Map;
 window.DM={done(id,r){wait.get(id)(r);wait.delete(id)}};
 const call=(op,args)=>new Promise((ok,no)=>{const id=++seq;pending++;$('#busy').style.display='grid';
 wait.set(id,r=>{if(!--pending)$('#busy').style.display='none';r.error?no(Error(r.error)):ok(r.ok)});Android.run(id,op,JSON.stringify(args))});
-const act=async(fn,msg)=>{try{await fn();if(msg)toast(msg)}catch(e){toast(e.message)}cur().sel.clear();render()};
+const act=async(fn,msg)=>{try{await fn();if(msg)toast(msg)}catch(e){toast(e.message)}cur().sel.clear();refresh()};
 const readOnly=()=>{if(node(cur().p)?.archive){toast('Arşiv içi salt okunur. Önce çıkart.');return true}return false};
 const exists=(p,k)=>k in (node(p)?.ch||{});
 
-const render0=render;render=()=>{cache.clear();render0()};
+const render0=render;window.refresh=()=>{cache.clear();render0()};
+/* klasöre her girişte diskten taze okunur; seçim ve panel değişiminde önbellek kullanılır */
+const go0=go;go=(i,p,hist)=>{cache.delete(join(p));go0(i,p,hist)};
 const gb=b=>mt(b);
 diskText=()=>{const d=JSON.parse(Android.disk(node(cur().p)?cur().p.length?join(cur().p):'/':'/'));return d?`${gb(d.total-d.free)}/${gb(d.total)}`:'-'};
 usage=p=>{const d=JSON.parse(Android.disk(p));if(!d||!d.total)return[0,'-'];return[Math.round((d.total-d.free)/d.total*100),`${gb(d.total-d.free)} kullanıldı, ${gb(d.free)} kullanılabilir`]};
@@ -103,7 +105,7 @@ const list=[['Dosyayı böl',n&&n.size>1&&(()=>ask('Kaç parçaya bölünsün? (
 ['Dosyaları birleştir',keys.length>1&&keys.every(k=>/\.\d{3}$/.test(k))&&(()=>act(()=>call('merge',{paths:keys.map(k=>child(p,k))}),'Birleştirildi'))],
 ['Dosyayı şifrele',n&&!/\.enc$/.test(one)&&(()=>pw('Dosyayı şifrele','encrypt'))],['Dosyanın şifresini çöz',n&&/\.enc$/.test(one)&&(()=>pw('Şifreyi çöz','decrypt'))],
 ['Dosya adlarını değiştir',keys.length>1&&(()=>batch(keys))],
-['Dosya listesini dışa aktar',()=>{let x='dosya_listesi.txt',i=1;while(exists(p,x))x=`dosya_listesi (${i++}).txt`;const e=Android.save(child(p,x),keys.join('\n'));cur().sel.clear();render();toast(e||x+' oluşturuldu')}]];
+['Dosya listesini dışa aktar',()=>{let x='dosya_listesi.txt',i=1;while(exists(p,x))x=`dosya_listesi (${i++}).txt`;const e=Android.save(child(p,x),keys.join('\n'));cur().sel.clear();refresh();toast(e||x+' oluşturuldu')}]];
 const m=dlg('Araçlar',list.map(([t,fn],i)=>`<button class="rd" data-i="${i}" ${fn?'':'disabled'}><i></i>${t}</button>`).join(''),[]);
 m.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{close();list[b.dataset.i][1]()})};
 
@@ -118,7 +120,7 @@ const f=full('Yüklü Uygulamalar',[],'<div class="tabs" role="tablist"><button 
 const list=()=>{const l=all.filter(a=>a.system===system&&(a.name+' '+a.pkg).toLocaleLowerCase('tr').includes(query)).sort((x,y)=>sort==='size'?y.size-x.size:sort==='date'?y.time-x.time:x.name.localeCompare(y.name,'tr'));
 f.querySelector('h1').textContent='Yüklü Uygulamalar ('+l.length+')';f.querySelectorAll('[role=tab]').forEach(t=>t.setAttribute('aria-selected',(t.dataset.s==='1')===system));
 $('#apps').innerHTML=l.map((a,i)=>`<button class="app" data-i="${i}"><img src="/appicon?p=${q(a.pkg)}" alt="" loading="lazy"><div><b>${esc(a.name)}</b><small>${esc(a.ver)} &nbsp;${mt(a.size)}${a.split?' · APKS':''}</small><small>${esc(a.pkg)}</small></div></button>`).join('')||'<div class="empty">Uygulama yok</div>';
-$('#apps').querySelectorAll('button').forEach(b=>b.onclick=()=>{const a=l[b.dataset.i];opts(a.name,[['APK çıkar',()=>{if(!into)return toast('Arşiv içine yazılamaz');call('extract',{pkg:a.pkg,to:dest}).then(n=>{toast('Çıkarıldı: '+n);render()}).catch(e=>toast(e.message))}],
+$('#apps').querySelectorAll('button').forEach(b=>b.onclick=()=>{const a=l[b.dataset.i];opts(a.name,[['APK çıkar',()=>{if(!into)return toast('Arşiv içine yazılamaz');call('extract',{pkg:a.pkg,to:dest}).then(n=>{toast('Çıkarıldı: '+n);refresh()}).catch(e=>toast(e.message))}],
 ['Uygulamayı aç',()=>Android.launch(a.pkg)],['Uygulama ayarları / Kaldır',()=>Android.appSettings(a.pkg)]])})};
 f.querySelectorAll('[role=tab]').forEach(t=>t.onclick=()=>{system=t.dataset.s==='1';$('#fbody').scrollTop=0;list()});
 const tools=f.querySelector('.tools');[['Ara',()=>ask('Uygulama ara',query,v=>{query=v.toLocaleLowerCase('tr');list()})],['Sırala',()=>opts('Sırala',[['Ada göre','name'],['Boyuta göre','size'],['Güncellemeye göre','date']].map(([t,v])=>[t,()=>{sort=v;list()}]))]].forEach(([t,fn])=>{const b=document.createElement('button');b.textContent=t;b.onclick=fn;tools.append(b)});

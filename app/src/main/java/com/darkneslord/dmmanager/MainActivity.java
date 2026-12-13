@@ -54,22 +54,27 @@ public class MainActivity extends Activity {
             if (!ORIGIN.equals(u.getScheme() + "://" + u.getHost())) throw new FileNotFoundException();
             String path = u.getPath();
             if ("/apkicon".equals(path))
-                return new WebResourceResponse("image/png", null, new ByteArrayInputStream(fs.apkIcon(u.getQueryParameter("p"))));
+                return image("image/png", fs.apkIcon(u.getQueryParameter("p")));
             if ("/appicon".equals(path))
-                return new WebResourceResponse("image/png", null, new ByteArrayInputStream(fs.appIcon(u.getQueryParameter("p"))));
+                return image("image/png", fs.appIcon(u.getQueryParameter("p")));
             if ("/file".equals(path)) {
                 String file = u.getQueryParameter("p");
                 String ext = file.substring(file.lastIndexOf('.') + 1).toLowerCase(java.util.Locale.ROOT);
                 return new WebResourceResponse(android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext), null, new java.io.FileInputStream(file));
             }
             if ("/thumb".equals(path))
-                return new WebResourceResponse("image/jpeg", null, new ByteArrayInputStream(fs.thumb(u.getQueryParameter("p"))));
+                return image("image/jpeg", fs.thumb(u.getQueryParameter("p")));
             String name = path.substring(1);
             String type = name.endsWith(".js") ? "text/javascript" : "text/html";
             return new WebResourceResponse(type, "utf-8", getAssets().open(name));
         } catch (Exception e) {
             return new WebResourceResponse("text/plain", "utf-8", 404, "Yok", null, new ByteArrayInputStream(new byte[0]));
         }
+    }
+
+    private static WebResourceResponse image(String type, byte[] data) {
+        return new WebResourceResponse(type, null, 200, "OK",
+                java.util.Collections.singletonMap("Cache-Control", "max-age=600"), new ByteArrayInputStream(data));
     }
 
     boolean hasPermission() {
@@ -95,7 +100,7 @@ public class MainActivity extends Activity {
     @Override protected void onResume() { super.onResume(); refresh(); }
 
     private void refresh() {
-        if (web != null) web.evaluateJavascript("window.render&&render()", null);
+        if (web != null) web.evaluateJavascript("window.refresh&&refresh()", null);
     }
 
     @Override public void onBackPressed() {

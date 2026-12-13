@@ -133,6 +133,8 @@ svg.i{stroke-width:2.2}
 .rd{display:flex;align-items:center;gap:18px;width:100%;text-align:left;padding:12px 8px;font-size:15px}.rd i{width:19px;height:19px;border:2px solid var(--mu);border-radius:50%;flex:none}.rd:active{background:var(--sel)}
 
 #modal{z-index:12}#pop{z-index:13}#toast{z-index:14}
+/* akıcılık: ekran dışındaki satırlar çizilmez */
+.row{content-visibility:auto;contain-intrinsic-size:auto 42px}.list .ic{box-shadow:none!important}
 /* HM Manager ölçüleri */
 .row{padding:4px 5px 0;gap:4px;min-height:40px}.ic{width:28px;height:28px;border-radius:5px;font-size:16px}
 .nm b{font-size:13.5px;font-weight:500}.nm span{font-size:10px}
@@ -261,16 +263,20 @@ function icon(k,n){const e=ext(k);if(n.apk||e==='apk')return'apk';if(n.t==='z')r
 return{mp4:'video',mp3:'music',html:'globe',htm:'globe',txt:'text',md:'text',csv:'text',json:'code',java:'code',xml:'code',dex:'code',sh:'term'}[e]||'file'}
 const mt=b=>b<1024?b+'B':b<1048576?(b/1024).toFixed(2)+'K':b<1073741824?(b/1048576).toFixed(2)+'M':(b/1073741824).toFixed(2)+'G';
 const stamp=m=>{const d=new Date(m),z=x=>String(x).padStart(2,'0');return`${z(d.getFullYear()%100)}-${z(d.getMonth()+1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`};
-function names(pn){const d=node(pn.p);const by={name:(a,b)=>a.localeCompare(b,'tr',{numeric:true}),size:(a,b)=>size(d.ch[a])-size(d.ch[b]),date:(a,b)=>d.ch[a].m-d.ch[b].m,type:(a,b)=>ext(a).localeCompare(ext(b))||a.localeCompare(b)}[cfg.sort];
+const COLL=new Intl.Collator('tr',{numeric:true});
+function names(pn){const d=node(pn.p);const by={name:COLL.compare,size:(a,b)=>size(d.ch[a])-size(d.ch[b]),date:(a,b)=>d.ch[a].m-d.ch[b].m,type:(a,b)=>ext(a).localeCompare(ext(b))||a.localeCompare(b)}[cfg.sort];
 return Object.keys(d.ch).filter(k=>(cfg.hidden||k[0]!=='.')&&(!pn.q||k.toLocaleLowerCase('tr').includes(pn.q.toLocaleLowerCase('tr')))).sort((a,b)=>(d.ch[b].t==='d')-(d.ch[a].t==='d')||(cfg.desc?-1:1)*by(a,b))}
 function render(){
-P.forEach((pn,i)=>{while(!node(pn.p))pn.p.pop();const el=$('#panes').children[i],d=node(pn.p),list=el.lastChild,y=list.scrollTop,l=names(pn);
+P.forEach((pn,i)=>{while(!node(pn.p))pn.p.pop();const el=$('#panes').children[i],d=node(pn.p),list=el.lastChild,y=list.scrollTop,key=[cfg.sort,cfg.desc,cfg.hidden,pn.q||''].join('|');
 el.className='pane'+(i===A?' on':'');
+/* Telefonda klasör değişmediyse liste yeniden kurulmaz, yalnızca seçim güncellenir. */
+if(window.Android&&el.d===d&&el.key===key){for(const r of list.children){if(r.dataset.n==null)continue;r.classList.toggle('sel',pn.sel.has(r.dataset.n));r.classList.remove('hold')}return}
+el.d=d;el.key=key;const l=names(pn);
 const up='<div class="row" data-up="1">'+ico('folder')+'<div class="nm"><b>..</b></div></div>';
 list.innerHTML=up+l.map(k=>{const n=d.ch[k];return`<div class="row${pn.sel.has(k)?' sel':''}" data-n="${esc(k)}">${fico(k,n)}<div class="nm"><b>${esc(k)}</b><span>${stamp(n.m)}${n.t==='d'?'':' &nbsp;'+mt(size(n))}</span></div></div>`}).join('');
 list.scrollTop=y});
 const d=node(cur().p),v=Object.values(d.ch),dc=v.filter(n=>n.t==='d').length;
-const ai=cur().p.findIndex((_,i)=>node(cur().p.slice(0,i+1)).apk);
+const ai=window.Android?-1:cur().p.findIndex((_,i)=>node(cur().p.slice(0,i+1)).apk);
 $('#title').textContent='\u200e'+(ai<0?pstr(cur().p):cur().p.slice(ai).join('/')).replace(/\/?$/,'/')+'\u200e';
 $('#stat').textContent=cur().sel.size?cur().sel.size+' öğe seçili':`Klasörler: ${dc}  Dosyalar: ${v.length-dc}`+(ai<0?'  Disk: '+diskText():'');
 $('#stat').style.whiteSpace='pre';
@@ -448,7 +454,7 @@ function share(keys){toast(keys.join(', ')+' (paylaşım simülasyonu)')}
 function openWith(k,n){opts('İle aç',[['Metin editörü',()=>editor(k,n)],['Hex görüntüleyici',()=>hex(k,n)]])}
 function quit(){dlg('Çıkış','<div style="padding:8px">Önizlemeden çıkmak için sayfayı kapat.</div>')}
 const HIDE=()=>{$('#pop').style.display='none'};
-function popup(){const P2=cur();const items=[['refresh','Yinele',()=>{render();toast('Yenilendi')}],['search','Ara',search],['selall','Hepsini seç',()=>acts.all()],
+function popup(){const P2=cur();const items=[['refresh','Yinele',()=>{(window.refresh||render)();toast('Yenilendi')}],['search','Ara',search],['selall','Hepsini seç',()=>acts.all()],
 ['filter','Filtre',()=>ask('Filtre (boş = tümü)',P2.q||'',v=>{P2.q=v;P2.sel.clear();render()})],
 ['sort','Sırala',()=>opts('Sırala',[...[['name','Ada'],['size','Boyuta'],['date','Tarihe'],['type','Türe']].map(([v,t])=>[(cfg.sort===v?'● ':'○ ')+t+' göre',()=>{cfg.sort=v;render()}]),[(cfg.desc?'☑':'☐')+' Ters sıra',()=>{cfg.desc=!cfg.desc;render()}]])],
 ['term','Terminal aç',term],['eye','Gizli dosyalar',()=>opts('Gizli dosyalar',[[(cfg.hidden?'● ':'○ ')+'Göster',()=>{cfg.hidden=true;render()}],[(cfg.hidden?'○ ':'● ')+'Gizle',()=>{cfg.hidden=false;cur().sel.clear();render()}]]),true],
@@ -529,12 +535,12 @@ let user={'Kullanıcı adı':'kullanici','Rumuz':'kullanici','E-posta':'ornek@ep
 try{const u=JSON.parse(localStorage.getItem('nm-user'));if(u)for(const k in user)if(typeof u[k]==='string')user[k]=u[k]}catch{}
 function about(){
 const note=(t,h)=>()=>dlg(t,`<div style="padding:8px">${h}</div>`);
-const items=[['uc','Kullanıcı Bilgisi'],['uk','Resmî kılavuz',note('Kılavuz','Dokun: aç<br>Kaydır: seç<br>Basılı tut: menü')],['ut','Önerilen eğitimler',note('Eğitimler','Sonraki aşamada eklenecek.')],['uv','Sürüm notları',note('Sürüm 1.1','Yeni kod ekranı, APK çıkarıcı, resim görüntüleyici, müzik çalar, başlık rengi.')],['ur','Güncellemeleri kontrol edin',()=>toast('Güncelleme denetimi henüz yok')],['uh','Hakkında']];
+const items=[['uc','Kullanıcı Bilgisi'],['uk','Resmî kılavuz',note('Kılavuz','Dokun: aç<br>Kaydır: seç<br>Basılı tut: menü')],['ut','Önerilen eğitimler',note('Eğitimler','Sonraki aşamada eklenecek.')],['uv','Sürüm notları',note('Sürüm 1.2','Hızlandırma. Yeni kod ekranı, APK çıkarıcı, resim görüntüleyici, müzik çalar, başlık rengi.')],['ur','Güncellemeleri kontrol edin',()=>toast('Güncelleme denetimi henüz yok')],['uh','Hakkında']];
 const ln=v=>`<em>${v}</em>`;
 const panel={0:'<div id="ui"></div><div class="ua"><button class="btn" data-u="more">Daha fazla</button><button class="btn" data-u="re">Yinele</button></div>',
 5:`<div class="abt"><p>Üretici: DM<br>Email: ornek@eposta.com</p><p>Kanal: ornek-kanal</p><p>Grup 1: 000000001<br>Grup 2: 000000002<br>Grup 3: 000000003</p><p>Websitesi: ${ln('ornek.com')}<br>Mağaza: ${ln('magaza.ornek.com')}<br>Forum: ${ln('forum.ornek.com')}</p></div>`};
 const m=dlg('','',[]);const card=m.querySelector('.card');
-card.innerHTML=`<div class="hero"><canvas class="cube" role="img" aria-label="DM"></canvas><div><b>DM Manager</b>1.1</div></div><div class="body ab">`+
+card.innerHTML=`<div class="hero"><canvas class="cube" role="img" aria-label="DM"></canvas><div><b>DM Manager</b>1.2</div></div><div class="body ab">`+
 items.map(([ic,t],x)=>`<button class="ar" data-i="${x}">${FI(ic)}<span>${t}</span>${I('right')}</button>`+(panel[x]?`<div class="acc" data-p="${x}"><div>${panel[x]}</div></div>`:'')).join('')+'</div>';
 const fill=()=>card.querySelector('#ui').innerHTML=Object.entries(user).map(([k,v])=>`<div class="ur"><span>${k}</span><b>${esc(v)}</b></div>`).join('');fill();const cv=card.querySelector('canvas');logo3d(cv);
 card.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const x=+b.dataset.i;if(!panel[x]){close();return items[x][2]()}
