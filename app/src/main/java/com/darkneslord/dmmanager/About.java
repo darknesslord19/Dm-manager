@@ -65,11 +65,12 @@ final class About {
         about.addView(top, new LinearLayout.LayoutParams(-1, 1));
         LinearLayout info = Ui.column(a);
         Ui.pad(info, 24, 12, 24, 18);
-        line(a, info, "Üretici: Darknes lord", null, 0);
-        line(a, info, "Çift panelli dosya yöneticisi", null, 0);
-        line(a, info, "Paket: " + a.getPackageName(), null, 10);
-        line(a, info, "Kaynak kodu: ", "github.com/darknesslord19/Dm-manager", 10);
-        line(a, info, "Sorun bildir: ", "github.com/darknesslord19/Dm-manager/issues", 0);
+        line(a, info, "Üretici: Darknes Lord", null, 0);
+        line(a, info, "Email: ", "darknes.plus19@gmail.com", 0);
+        line(a, info, "Telegram: ", "https://t.me/darknes_lord", 0);
+        line(a, info, "Yazılım", null, 10);
+        line(a, info, "Geliştirme", null, 0);
+        line(a, info, "Özellik ekleme", null, 0);
         about.addView(info);
         user.setVisibility(View.GONE);
         about.setVisibility(View.GONE);
@@ -102,8 +103,8 @@ final class About {
         TextView t = Ui.text(a, s, 16, Ui.tx(a));
         Ui.pad(t, 0, 2 + gapDp, 0, 2);
         if (link != null) t.setOnClickListener(v -> {
-            try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://" + link))); }
-            catch (ActivityNotFoundException e) { Ui.toast(a, "Tarayıcı bulunamadı"); }
+            try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(link.startsWith("https://") ? link : "mailto:" + link))); }
+            catch (ActivityNotFoundException e) { Ui.toast(a, "Açacak uygulama bulunamadı"); }
         });
         box.addView(t);
     }
