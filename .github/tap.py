@@ -1,0 +1,14 @@
+"""Ekranda verilen metne/etikete sahip öğeye dokunur."""
+import re, subprocess, sys
+import xml.etree.ElementTree as ET
+want, long = sys.argv[1], len(sys.argv) > 2
+subprocess.run(['adb', 'shell', 'uiautomator', 'dump', '/sdcard/ui.xml'], capture_output=True)
+xml = subprocess.run(['adb', 'exec-out', 'cat', '/sdcard/ui.xml'], capture_output=True).stdout
+for n in ET.fromstring(xml).iter('node'):
+    if want in (n.get('text'), n.get('content-desc')):
+        x0, y0, x1, y1 = map(int, re.findall(r'\d+', n.get('bounds')))
+        x, y = str((x0 + x1) // 2), str((y0 + y1) // 2)
+        cmd = ['swipe', x, y, x, y, '900'] if long else ['tap', x, y]
+        subprocess.run(['adb', 'shell', 'input', *cmd])
+        sys.exit(0)
+print('bulunamadı:', want)

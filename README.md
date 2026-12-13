@@ -1,4 +1,4 @@
 # DM Manager
-Çift panelli Android dosya yöneticisi. Arayüz `app/src/main/assets`, dosya işlemleri `app/src/main/java`.
+Çift panelli Android dosya yöneticisi (yerel Java arayüzü). `preview/` ilk HTML önizlemesidir.
 
-Derleme: GitHub Actions imzasız APK üretir. İmza anahtarı depoya konmaz.
+Derleme: GitHub Actions imzasız APK üretir ve sanal telefonda dener. İmza anahtarı depoya konmaz.

@@ -1,0 +1,50 @@
+package com.darkneslord.dmmanager;
+
+import android.app.*;
+import android.content.*;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.os.*;
+import android.text.*;
+import android.view.*;
+import android.widget.*;
+import java.io.File;
+import java.util.*;
+/** Tema ve üst çubuk. */
+public class BaseActivity extends Activity {
+    private String look;
+
+    private String look() { return Ui.dark(this) + ":" + Ui.bar(this) + ":" + Ui.prefs(this).getInt("date", 0); }
+
+    @Override protected void onCreate(Bundle state) {
+        setTheme(Ui.dark(this) ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar);
+        super.onCreate(state);
+        look = look();
+        getWindow().setStatusBarColor(Ui.bar(this));
+        getWindow().getDecorView().setSystemUiVisibility(Color.luminance(Ui.bar(this)) > 0.5 ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR : 0);
+        getWindow().setBackgroundDrawable(new ColorDrawable(Ui.bg(this)));
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (!look.equals(look())) recreate();
+    }
+
+    /** Geri düğmeli başlık; dönen satıra işlem düğmeleri eklenebilir. */
+    LinearLayout header(String title) {
+        LinearLayout h = Ui.row(this);
+        h.setBackgroundColor(Ui.bar(this));
+        h.setElevation(Ui.dp(this, 3));
+        h.addView(Ui.button(this, R.drawable.i_left, Ui.onBar(this), "Geri", this::onBackPressed), Ui.dp(this, 48), Ui.dp(this, 54));
+        TextView t = Ui.bold(Ui.text(this, title, 18, Ui.onBar(this)));
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        t.setId(android.R.id.title);
+        h.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        return h;
+    }
+
+    void action(LinearLayout header, int icon, String label, Runnable run) {
+        header.addView(Ui.button(this, icon, Ui.onBar(this), label, run), Ui.dp(this, 46), Ui.dp(this, 54));
+    }
+}

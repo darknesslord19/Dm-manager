@@ -1,0 +1,243 @@
+package com.darkneslord.dmmanager;
+
+import android.app.*;
+import android.content.*;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.os.*;
+import android.text.*;
+import android.view.*;
+import android.widget.*;
+import java.io.File;
+import java.util.*;
+import android.util.LruCache;
+import java.text.SimpleDateFormat;
+import java.util.concurrent.*;
+import java.util.function.Consumer;
+
+/** Ortak görünüm yardımcıları, ayarlar ve arka plan işleri. */
+final class Ui {
+    private Ui() { }
+
+    static final Handler MAIN = new Handler(Looper.getMainLooper());
+    static final ExecutorService WORK = Executors.newSingleThreadExecutor();
+    static final ExecutorService IO = Executors.newFixedThreadPool(3);
+    static final LruCache<String, Bitmap> CACHE = new LruCache<String, Bitmap>(12 * 1024 * 1024) {
+        @Override protected int sizeOf(String k, Bitmap b) { return b.getByteCount(); }
+    };
+    static final String[] DATES = {"yy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss", "dd.MM.yyyy HH:mm"};
+
+    static SharedPreferences prefs(Context c) { return c.getSharedPreferences("dm", Context.MODE_PRIVATE); }
+    static int dp(Context c, float v) { return Math.round(v * c.getResources().getDisplayMetrics().density); }
+
+    static boolean dark(Context c) {
+        int t = prefs(c).getInt("theme", 1);
+        if (t == 0) return (c.getResources().getConfiguration().uiMode & 0x30) == 0x20;
+        return t == 2;
+    }
+    static int bg(Context c) { return dark(c) ? 0xff303030 : 0xfffafafa; }
+    static int card(Context c) { return dark(c) ? 0xff3a3a3a : 0xffffffff; }
+    static int tx(Context c) { return dark(c) ? 0xffe6e6e6 : 0xff141414; }
+    static int mu(Context c) { return dark(c) ? 0xffa0a0a0 : 0xff646464; }
+    static int line(Context c) { return dark(c) ? 0xff484848 : 0xffd4d4d4; }
+    static int sel(Context c) { return dark(c) ? 0x33ffffff : 0x22000000; }
+    static int tileColor(Context c) { return dark(c) ? 0xff4a4a4a : 0xff333333; }
+    static int bar(Context c) { return prefs(c).getInt("color", 0xff303030); }
+    static int onBar(Context c) { return Color.luminance(bar(c)) > 0.5 ? 0xff222222 : 0xffffffff; }
+
+    static String mt(long b) {
+        if (b < 1024) return b + "B";
+        if (b < 1048576) return String.format(Locale.US, "%.2fK", b / 1024.0);
+        if (b < 1073741824) return String.format(Locale.US, "%.2fM", b / 1048576.0);
+        return String.format(Locale.US, "%.2fG", b / 1073741824.0);
+    }
+    static SimpleDateFormat dateFormat(Context c) {
+        return new SimpleDateFormat(DATES[prefs(c).getInt("date", 0)], Locale.US);
+    }
+
+    static void toast(Context c, String s) { Toast.makeText(c, s, Toast.LENGTH_SHORT).show(); }
+    static String error(Throwable e) { return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage(); }
+
+    static TextView text(Context c, CharSequence s, float sp, int color) {
+        TextView t = new TextView(c);
+        t.setText(s);
+        t.setTextSize(sp);
+        t.setTextColor(color);
+        return t;
+    }
+    static TextView bold(TextView t) { t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); return t; }
+
+    static LinearLayout column(Context c) {
+        LinearLayout l = new LinearLayout(c);
+        l.setOrientation(LinearLayout.VERTICAL);
+        return l;
+    }
+    static LinearLayout row(Context c) {
+        LinearLayout l = new LinearLayout(c);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        return l;
+    }
+    static void pad(View v, int l, int t, int r, int b) {
+        Context c = v.getContext();
+        v.setPadding(dp(c, l), dp(c, t), dp(c, r), dp(c, b));
+    }
+
+    static Drawable icon(Context c, int res, int color) {
+        Drawable d = c.getDrawable(res).mutate();
+        d.setTint(color);
+        return d;
+    }
+
+    static void ripple(View v) {
+        android.util.TypedValue t = new android.util.TypedValue();
+        v.getContext().getTheme().resolveAttribute(android.R.attr.selectableItemBackground, t, true);
+        v.setBackgroundResource(t.resourceId);
+    }
+
+    static ImageView button(Context c, int res, int color, String label, Runnable run) {
+        ImageView v = new ImageView(c);
+        v.setImageDrawable(icon(c, res, color));
+        v.setContentDescription(label);
+        pad(v, 12, 12, 12, 12);
+        ripple(v);
+        v.setOnClickListener(x -> run.run());
+        return v;
+    }
+
+    static GradientDrawable round(int color, float radius) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(radius);
+        return d;
+    }
+
+    /** Metinli menü satırı. */
+    static TextView entry(Context c, String s, Runnable run) {
+        TextView t = text(c, s, 15, tx(c));
+        pad(t, 20, 13, 20, 13);
+        ripple(t);
+        t.setOnClickListener(x -> run.run());
+        return t;
+    }
+
+    static Dialog list(Context c, String title, List<String> labels, Consumer<Integer> pick) {
+        AlertDialog.Builder b = new AlertDialog.Builder(c).setItems(labels.toArray(new String[0]), (d, i) -> pick.accept(i));
+        if (title != null) b.setTitle(title);
+        return b.show();
+    }
+
+    static EditText field(Context c, String value, String hint) {
+        EditText e = new EditText(c);
+        e.setText(value);
+        e.setHint(hint);
+        e.setSingleLine(true);
+        return e;
+    }
+
+    static LinearLayout boxed(Context c, View... views) {
+        LinearLayout l = column(c);
+        pad(l, 20, 8, 20, 0);
+        for (View v : views) l.addView(v);
+        return l;
+    }
+
+    static void ask(Context c, String title, String value, Consumer<String> ok) {
+        EditText e = field(c, value, null);
+        AlertDialog d = new AlertDialog.Builder(c).setTitle(title).setView(boxed(c, e))
+                .setNegativeButton("İptal", null).setPositiveButton("Tamam", (x, w) -> ok.accept(e.getText().toString().trim())).create();
+        d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        d.show();
+        e.requestFocus();
+        int dot = value.lastIndexOf('.');
+        e.setSelection(0, dot > 0 ? dot : value.length());
+    }
+
+    static void confirm(Context c, String title, String message, String yes, Runnable run) {
+        new AlertDialog.Builder(c).setTitle(title).setMessage(message)
+                .setNegativeButton("İptal", null).setPositiveButton(yes, (d, w) -> run.run()).show();
+    }
+
+    static void message(Context c, String title, String message) {
+        new AlertDialog.Builder(c).setTitle(title).setMessage(message).setPositiveButton("Kapat", null).show();
+    }
+
+    static View pairs(Context c, String... kv) {
+        LinearLayout l = column(c);
+        pad(l, 20, 10, 20, 0);
+        for (int i = 0; i + 1 < kv.length; i += 2) {
+            LinearLayout r = new LinearLayout(c);
+            pad(r, 0, 4, 0, 4);
+            r.addView(text(c, kv[i], 13, mu(c)), new LinearLayout.LayoutParams(dp(c, 100), -2));
+            TextView v = text(c, kv[i + 1], 13, tx(c));
+            v.setTextIsSelectable(true);
+            r.addView(v, new LinearLayout.LayoutParams(0, -2, 1));
+            l.addView(r);
+        }
+        ScrollView s = new ScrollView(c);
+        s.addView(l);
+        return s;
+    }
+
+    interface Job<T> { T run() throws Exception; }
+
+    /** İşi arka planda yapar; uzun sürerse "İşleniyor" penceresi açar. */
+    static <T> void task(Activity a, Job<T> job, Consumer<T> done) {
+        ProgressBar bar = new ProgressBar(a);
+        LinearLayout box = row(a);
+        pad(box, 24, 20, 24, 20);
+        box.addView(bar);
+        TextView t = text(a, "İşleniyor…", 15, tx(a));
+        pad(t, 16, 0, 0, 0);
+        box.addView(t);
+        AlertDialog wait = new AlertDialog.Builder(a).setView(box).setCancelable(false).create();
+        Runnable show = () -> { if (!a.isDestroyed()) wait.show(); };
+        MAIN.postDelayed(show, 200);
+        WORK.execute(() -> {
+            T value = null;
+            Throwable fail = null;
+            try { value = job.run(); } catch (Throwable e) { fail = e; }
+            T v = value;
+            Throwable f = fail;
+            MAIN.post(() -> {
+                MAIN.removeCallbacks(show);
+                if (a.isDestroyed()) return;
+                if (wait.isShowing()) wait.dismiss();
+                if (f != null) { toast(a, error(f)); done.accept(null); }
+                else done.accept(v);
+            });
+        });
+    }
+
+    /** Küçük resim/ikon yükler; satır bu arada başka dosyaya geçtiyse dokunmaz. */
+    static void image(ImageView view, String key, Job<Bitmap> job) {
+        view.setTag(key);
+        Bitmap b = CACHE.get(key);
+        if (b != null) { view.setImageBitmap(b); return; }
+        view.setImageDrawable(null);
+        IO.execute(() -> {
+            if (!key.equals(view.getTag())) return;
+            Bitmap r;
+            try { r = job.run(); } catch (Throwable e) { return; }
+            if (r == null) return;
+            CACHE.put(key, r);
+            MAIN.post(() -> { if (key.equals(view.getTag())) view.setImageBitmap(r); });
+        });
+    }
+
+    static Bitmap bitmap(Drawable d, int size) {
+        Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        d.setBounds(0, 0, size, size);
+        d.draw(new Canvas(b));
+        return b;
+    }
+
+    static Bitmap decode(String path, int max) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(path, o);
+        o.inSampleSize = 1;
+        while (Math.max(o.outWidth, o.outHeight) / o.inSampleSize > max) o.inSampleSize *= 2;
+        o.inJustDecodeBounds = false;
+        return BitmapFactory.decodeFile(path, o);
+    }
+}

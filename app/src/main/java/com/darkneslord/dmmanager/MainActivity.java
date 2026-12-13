@@ -1,109 +1,978 @@
 package com.darkneslord.dmmanager;
 
-import android.Manifest;
-import android.app.Activity;
-import android.content.Intent;
-import android.content.pm.PackageManager;
-import android.net.Uri;
-import android.os.Build;
-import android.os.Bundle;
-import android.os.Environment;
-import android.provider.Settings;
-import android.webkit.WebResourceRequest;
-import android.webkit.WebResourceResponse;
-import android.webkit.WebSettings;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
-
-import java.io.ByteArrayInputStream;
+import android.app.*;
+import android.content.*;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.os.*;
+import android.text.*;
+import android.view.*;
+import android.widget.*;
 import java.io.File;
-import java.io.FileNotFoundException;
+import java.util.*;
+import android.Manifest;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+import android.net.Uri;
+import android.provider.Settings;
+import android.webkit.MimeTypeMap;
+import java.io.FileInputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.function.Consumer;
 
-public class MainActivity extends Activity {
-    static final String ORIGIN = "https://appassets.androidplatform.net";
-    WebView web;
-    private Fs fs;
+public class MainActivity extends BaseActivity {
+    static final String STORAGE = "/storage/emulated/0", TRASH = STORAGE + "/.DMTrash";
+    /** Resim görüntüleyicideki "Seç" kutusu aktif panelin seçimini değiştirir. */
+    static Set<String> viewerSelection;
+
+    private final Pane[] panes = new Pane[2];
+    private int active;
+    private TextView title, stats, selCount;
+    private LinearLayout selBar;
+    private ImageView backButton, forwardButton;
+    private FrameLayout root;
+    private ScrollView drawer;
+    private View dim;
+    private PopupWindow popup;
+    private final Set<String> closed = new HashSet<>();
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().setStatusBarColor(0xff333333);
-        web = new WebView(this);
-                setContentView(web);
-        WebSettings s = web.getSettings();
-        s.setJavaScriptEnabled(true);
-        s.setDomStorageEnabled(true);
-        s.setAllowFileAccess(false);
-        s.setAllowContentAccess(false);
-        s.setTextZoom(100);
-        final Fs fs = this.fs = new Fs(this);
-        web.addJavascriptInterface(fs, "Android");
-        web.setWebViewClient(new WebViewClient() {
-            // Sayfa dışarıya çıkamaz: köprü yalnızca kendi arayüzümüze açık.
-            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }
-
-            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
-                return serve(fs, r.getUrl());
-            }
-        });
-        web.loadUrl(ORIGIN + "/index.html");
-        askPermission();
+        SharedPreferences s = Ui.prefs(this);
+        String home = s.getString("home", STORAGE);
+        panes[0] = new Pane(this, state != null ? state.getString("p0", home) : home);
+        panes[1] = new Pane(this, state != null ? state.getString("p1", STORAGE + "/Download") : STORAGE + "/Download");
+        build();
+        if (!allowed()) askPermission();
     }
 
-    private WebResourceResponse serve(Fs fs, Uri u) {
-        try {
-            if (!ORIGIN.equals(u.getScheme() + "://" + u.getHost())) throw new FileNotFoundException();
-            String path = u.getPath();
-            if ("/apkicon".equals(path))
-                return image("image/png", fs.apkIcon(u.getQueryParameter("p")));
-            if ("/appicon".equals(path))
-                return image("image/png", fs.appIcon(u.getQueryParameter("p")));
-            if ("/file".equals(path)) {
-                String file = u.getQueryParameter("p");
-                String ext = file.substring(file.lastIndexOf('.') + 1).toLowerCase(java.util.Locale.ROOT);
-                return new WebResourceResponse(android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext), null, new java.io.FileInputStream(file));
-            }
-            if ("/thumb".equals(path))
-                return image("image/jpeg", fs.thumb(u.getQueryParameter("p")));
-            String name = path.substring(1);
-            String type = name.endsWith(".js") ? "text/javascript" : "text/html";
-            return new WebResourceResponse(type, "utf-8", getAssets().open(name));
-        } catch (Exception e) {
-            return new WebResourceResponse("text/plain", "utf-8", 404, "Yok", null, new ByteArrayInputStream(new byte[0]));
-        }
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putString("p0", panes[0].path);
+        out.putString("p1", panes[1].path);
     }
 
-    private static WebResourceResponse image(String type, byte[] data) {
-        return new WebResourceResponse(type, null, 200, "OK",
-                java.util.Collections.singletonMap("Cache-Control", "max-age=600"), new ByteArrayInputStream(data));
+    @Override protected void onResume() {
+        super.onResume();
+        if (panes[0] != null) refresh();
     }
 
-    boolean hasPermission() {
+    void refresh() {
+        for (Pane p : panes) p.reload(null);
+        status();
+    }
+
+    private boolean allowed() {
         if (Build.VERSION.SDK_INT >= 30) return Environment.isExternalStorageManager();
         return checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
     }
 
-    void askPermission() {
-        if (hasPermission()) return;
-        if (Build.VERSION.SDK_INT >= 30) {
-            try {
-                startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + getPackageName())));
-            } catch (Exception e) {
-                startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+    private void askPermission() {
+        Ui.confirm(this, "İzin gerekli", "Dosyaları görebilmek için \"Tüm dosyalara erişim\" iznini ver.", "İzin ver", () -> {
+            if (Build.VERSION.SDK_INT >= 30) {
+                try {
+                    startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + getPackageName())));
+                } catch (Exception e) {
+                    startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+                }
+            } else {
+                requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE}, 1);
             }
-        } else {
-            requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE}, 1);
-        }
+        });
     }
 
     @Override public void onRequestPermissionsResult(int c, String[] p, int[] r) { refresh(); }
-    @Override protected void onDestroy() { if (fs != null) fs.stop(); super.onDestroy(); }
-    @Override protected void onResume() { super.onResume(); refresh(); }
 
-    private void refresh() {
-        if (web != null) web.evaluateJavascript("window.refresh&&refresh()", null);
+    // ---- ana ekran ----
+
+    private void build() {
+        int on = Ui.onBar(this);
+        root = new FrameLayout(this);
+        LinearLayout main = Ui.column(this);
+
+        LinearLayout header = Ui.row(this);
+        header.setBackgroundColor(Ui.bar(this));
+        header.setElevation(Ui.dp(this, 4));
+        header.addView(Ui.button(this, R.drawable.i_menu, on, "Menü", () -> drawer(true)), Ui.dp(this, 48), Ui.dp(this, 54));
+        LinearLayout mid = Ui.column(this);
+        title = Ui.bold(Ui.text(this, "", 16, on));
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.START);
+        stats = Ui.text(this, "", 11, (on & 0x00ffffff) | 0xbb000000);
+        stats.setSingleLine(true);
+        mid.addView(title);
+        mid.addView(stats);
+        header.addView(mid, new LinearLayout.LayoutParams(0, -2, 1));
+        header.addView(Ui.button(this, R.drawable.i_more, on, "Seçenekler", this::more), Ui.dp(this, 48), Ui.dp(this, 54));
+        main.addView(header);
+
+        LinearLayout middle = new LinearLayout(this);
+        middle.addView(panes[0].frame, new LinearLayout.LayoutParams(0, -1, 1));
+        View divider = new View(this);
+        divider.setBackgroundColor(Ui.line(this));
+        middle.addView(divider, Math.max(1, Ui.dp(this, 1)), -1);
+        middle.addView(panes[1].frame, new LinearLayout.LayoutParams(0, -1, 1));
+        main.addView(middle, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        selBar = Ui.row(this);
+        selBar.setBackgroundColor(Ui.bar(this));
+        selCount = Ui.bold(Ui.text(this, "", 13, on));
+        Ui.pad(selCount, 10, 0, 6, 0);
+        selBar.addView(selCount, new LinearLayout.LayoutParams(0, -2, 1));
+        selBar.addView(barButton("Ters", this::invert));
+        selBar.addView(barButton("Aralık", this::range));
+        selBar.addView(barButton("Tümü", this::selectAll));
+        selBar.addView(barButton("Kopyala", () -> transfer(new ArrayList<>(pane().sel), false, false)));
+        selBar.addView(barButton("Taşı", () -> transfer(new ArrayList<>(pane().sel), true, false)));
+        selBar.addView(barButton("•••", () -> {
+            Engine.Item i = pane().sel.isEmpty() ? null : pane().find(pane().sel.iterator().next());
+            if (i != null) menu(pane(), i);
+        }));
+        selBar.addView(barButton("✕", () -> { pane().sel.clear(); pane().notifyDataSetChanged(); status(); }));
+        selBar.setVisibility(View.GONE);
+        main.addView(selBar, -1, Ui.dp(this, 44));
+
+        View topLine = new View(this);
+        topLine.setBackgroundColor(Ui.line(this));
+        main.addView(topLine, -1, Math.max(1, Ui.dp(this, 1)));
+        LinearLayout footer = Ui.row(this);
+        int fc = Ui.mu(this);
+        backButton = Ui.button(this, R.drawable.i_left, fc, "Geri", () -> pane().history(true));
+        forwardButton = Ui.button(this, R.drawable.i_right, fc, "İleri", () -> pane().history(false));
+        for (ImageView b : new ImageView[]{backButton, forwardButton,
+                Ui.button(this, R.drawable.i_plus, fc, "Yeni", this::create),
+                Ui.button(this, R.drawable.i_swap, fc, "Diğer paneli eşitle", () -> panes[1 - active].go(pane().path)),
+                Ui.button(this, R.drawable.i_up, fc, "Üst klasör", () -> pane().up())}) {
+            Ui.pad(b, 0, 15, 0, 15);
+            footer.addView(b, new LinearLayout.LayoutParams(0, -1, 1));
+        }
+        main.addView(footer, -1, Ui.dp(this, 56));
+        root.addView(main);
+
+        dim = new View(this);
+        dim.setBackgroundColor(0x88000000);
+        dim.setVisibility(View.GONE);
+        dim.setOnClickListener(v -> drawer(false));
+        dim.setElevation(Ui.dp(this, 8));
+        root.addView(dim);
+        drawer = new ScrollView(this);
+        drawer.setBackgroundColor(Ui.card(this));
+        drawer.setElevation(Ui.dp(this, 12));
+        drawer.setClickable(true);
+        drawer.setVisibility(View.GONE);
+        int width = Math.min(Ui.dp(this, 320), Math.round(getResources().getDisplayMetrics().widthPixels * 0.84f));
+        root.addView(drawer, width, -1);
+        setContentView(root);
+        activate(panes[active]);
+    }
+
+    private TextView barButton(String s, Runnable run) {
+        TextView t = Ui.bold(Ui.text(this, s, 12, Ui.onBar(this)));
+        Ui.pad(t, 7, 12, 7, 12);
+        Ui.ripple(t);
+        t.setOnClickListener(v -> run.run());
+        return t;
+    }
+
+    Pane pane() { return panes[active]; }
+
+    void activate(Pane p) {
+        active = p == panes[0] ? 0 : 1;
+        panes[active].frame.setForeground(null);
+        panes[active].frame.setBackgroundColor(Ui.bg(this));
+        panes[1 - active].frame.setBackgroundColor(Ui.dark(this) ? 0xff2b2b2b : 0xfff1f1f1);
+        status();
+    }
+
+    void status() {
+        if (title == null) return;
+        Pane p = pane();
+        title.setText(p.path.endsWith("/") ? p.path : p.path + "/");
+        int dirs = 0;
+        for (Engine.Item i : p.items) if (i.dir) dirs++;
+        String disk = "";
+        try {
+            File f = new File(p.path);
+            while (f != null && !f.exists()) f = f.getParentFile();
+            StatFs s = new StatFs(f == null ? "/" : f.getPath());
+            disk = "  Disk: " + Ui.mt(s.getTotalBytes() - s.getAvailableBytes()) + "/" + Ui.mt(s.getTotalBytes());
+        } catch (Exception ignored) { }
+        stats.setText("Klasörler: " + dirs + "  Dosyalar: " + (p.items.size() - dirs) + disk);
+        backButton.setAlpha(p.back.isEmpty() ? 0.3f : 1f);
+        forwardButton.setAlpha(p.forward.isEmpty() ? 0.3f : 1f);
+        selBar.setVisibility(p.sel.isEmpty() ? View.GONE : View.VISIBLE);
+        selCount.setText(p.sel.size() + " seçili");
     }
 
     @Override public void onBackPressed() {
-        web.evaluateJavascript("window.appBack?appBack():false", v -> { if (!"true".equals(v)) finish(); });
+        if (drawer.getVisibility() == View.VISIBLE) drawer(false);
+        else if (!pane().sel.isEmpty()) { pane().sel.clear(); pane().notifyDataSetChanged(); status(); }
+        else if (!pane().back.isEmpty()) pane().history(true);
+        else super.onBackPressed();
+    }
+
+    // ---- seçim ----
+
+    private void selectAll() {
+        for (Engine.Item i : pane().items) pane().sel.add(i.name);
+        pane().notifyDataSetChanged();
+        status();
+    }
+
+    private void invert() {
+        for (Engine.Item i : pane().items) if (!pane().sel.remove(i.name)) pane().sel.add(i.name);
+        pane().notifyDataSetChanged();
+        status();
+    }
+
+    private void range() {
+        List<Engine.Item> l = pane().items;
+        int first = -1, last = -1;
+        for (int i = 0; i < l.size(); i++)
+            if (pane().sel.contains(l.get(i).name)) {
+                if (first < 0) first = i;
+                last = i;
+            }
+        for (int i = first; i >= 0 && i <= last; i++) pane().sel.add(l.get(i).name);
+        pane().notifyDataSetChanged();
+        status();
+    }
+
+    // ---- açma ----
+
+    void open(Pane p, Engine.Item i) {
+        String e = Pane.ext(i.name);
+        if (i.dir) p.go(i.path);
+        else if (!p.archive && e.equals("apk")) apkDialog(p, i);
+        else if (e.matches("zip|jar|apks") && !p.archive) p.go(i.path);
+        else if (!p.archive && Tile.isImage(i.name)) view(p, i);
+        else if (!p.archive && Tile.isAudio(i.name)) music(p, i);
+        else if (!p.archive && e.matches("mp4|mkv|webm|3gp|pdf|docx?|xlsx?|pptx?")) external(i.path, false);
+        else if (p.archive && (Tile.isImage(i.name) || Tile.isAudio(i.name) || Tile.isVideo(i.name))) Ui.toast(this, "Önce arşivden çıkart");
+        else text(i);
+    }
+
+    private void text(Engine.Item i) {
+        Ui.task(this, () -> {
+            try (java.io.InputStream in = Engine.open(new File(i.path))) {
+                byte[] d = Engine.readUpTo(in, EditorActivity.LIMIT + 1);
+                if (d.length > EditorActivity.LIMIT) return false;
+                for (byte b : d) if (b == 0) return false;
+                return Arrays.equals(new String(d, StandardCharsets.UTF_8).getBytes(StandardCharsets.UTF_8), d);
+            }
+        }, isText -> {
+            if (isText == null) return;
+            if (isText) edit(i.path);
+            else hex(i);
+        });
+    }
+
+    private void edit(String path) { startActivity(new Intent(this, EditorActivity.class).putExtra("path", path)); }
+
+    private void mono(String title, String text) {
+        MonoActivity.pending = text;
+        startActivity(new Intent(this, MonoActivity.class).putExtra("title", title));
+    }
+
+    private void hex(Engine.Item i) {
+        Ui.task(this, () -> {
+            try (java.io.InputStream in = Engine.open(new File(i.path))) {
+                byte[] b = Engine.readUpTo(in, 4096);
+                StringBuilder s = new StringBuilder();
+                for (int o = 0; o < b.length; o += 8) {
+                    s.append(String.format("%06x ", o));
+                    StringBuilder chars = new StringBuilder();
+                    for (int k = o; k < o + 8; k++) {
+                        if (k < b.length) {
+                            s.append(String.format(" %02x", b[k] & 0xff));
+                            chars.append(b[k] > 31 && b[k] < 127 ? (char) b[k] : '.');
+                        } else s.append("   ");
+                    }
+                    s.append("  ").append(chars).append('\n');
+                }
+                if (b.length == 4096) s.append("(ilk 4 KB)");
+                return s.toString();
+            }
+        }, s -> { if (s != null) mono("Hex · " + i.name, s); });
+    }
+
+    private void view(Pane p, Engine.Item i) {
+        ArrayList<String> paths = new ArrayList<>();
+        for (Engine.Item x : p.items) if (!x.dir && Tile.isImage(x.name)) paths.add(x.path);
+        viewerSelection = p.sel;
+        startActivity(new Intent(this, ViewerActivity.class).putStringArrayListExtra("paths", paths).putExtra("index", paths.indexOf(i.path)));
+    }
+
+    private void music(Pane p, Engine.Item i) {
+        ArrayList<String> paths = new ArrayList<>();
+        for (Engine.Item x : p.items) if (!x.dir && Tile.isAudio(x.name)) paths.add(x.path);
+        startActivity(new Intent(this, MusicActivity.class).putStringArrayListExtra("paths", paths).putExtra("index", paths.indexOf(i.path)));
+    }
+
+    private void external(String path, boolean share) {
+        try {
+            String ext = Pane.ext(path);
+            String type = ext.equals("apk") ? "application/vnd.android.package-archive" : MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+            if (type == null) type = "*/*";
+            Uri uri = FileShare.share(new File(path));
+            Intent i = share ? new Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, uri)
+                    : new Intent(Intent.ACTION_VIEW).setDataAndType(uri, type);
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(share ? Intent.createChooser(i, "Paylaş") : i);
+        } catch (Exception e) {
+            Ui.toast(this, "Açacak uygulama bulunamadı");
+        }
+    }
+
+    private void apkDialog(Pane p, Engine.Item item) {
+        PackageManager pm = getPackageManager();
+        Ui.task(this, () -> {
+            PackageInfo info = pm.getPackageArchiveInfo(item.path, PackageManager.GET_SIGNING_CERTIFICATES);
+            if (info == null || info.applicationInfo == null) throw new java.io.IOException("APK okunamadı");
+            info.applicationInfo.sourceDir = item.path;
+            info.applicationInfo.publicSourceDir = item.path;
+            String signer = "İmzasız veya okunamadı";
+            if (info.signingInfo != null) {
+                Signature[] sigs = info.signingInfo.getApkContentsSigners();
+                if (sigs != null && sigs.length > 0)
+                    signer = Engine.hex(MessageDigest.getInstance("SHA-256").digest(sigs[0].toByteArray())).substring(0, 16) + "…";
+            }
+            Object[] r = {info, String.valueOf(info.applicationInfo.loadLabel(pm)), info.applicationInfo.loadIcon(pm), signer};
+            return r;
+        }, r -> {
+            if (r == null) return;
+            PackageInfo info = (PackageInfo) r[0];
+            LinearLayout box = Ui.column(this);
+            LinearLayout head = Ui.row(this);
+            Ui.pad(head, 20, 18, 20, 4);
+            ImageView icon = new ImageView(this);
+            icon.setImageDrawable((Drawable) r[2]);
+            head.addView(icon, Ui.dp(this, 48), Ui.dp(this, 48));
+            LinearLayout names = Ui.column(this);
+            Ui.pad(names, 12, 0, 0, 0);
+            names.addView(Ui.text(this, (String) r[1], 19, Ui.tx(this)));
+            names.addView(Ui.text(this, String.valueOf(info.versionName), 13, Ui.mu(this)));
+            head.addView(names);
+            box.addView(head);
+            box.addView(Ui.pairs(this, "Paket ismi", info.packageName, "Sürüm kodu", String.valueOf(info.getLongVersionCode()),
+                    "Dosya boyutu", Ui.mt(item.size), "İmza (SHA-256)", (String) r[3],
+                    "Hedef SDK", "API " + info.applicationInfo.targetSdkVersion, "Minimum SDK", "API " + info.applicationInfo.minSdkVersion));
+            new AlertDialog.Builder(this).setView(box)
+                    .setNeutralButton("İşlev", (d, w) -> soon("APK araçları"))
+                    .setNegativeButton("Göster", (d, w) -> p.go(item.path))
+                    .setPositiveButton("Kur", (d, w) -> external(item.path, false)).show();
+        });
+    }
+
+    private void soon(String name) { Ui.message(this, name, "Bu özellik sonraki aşamada eklenecek."); }
+
+    // ---- dosya işlemleri ----
+
+    private boolean readOnly(Pane p) {
+        if (!p.archive) return false;
+        Ui.toast(this, "Arşiv içi salt okunur. Önce çıkart.");
+        return true;
+    }
+
+    /** İşi yapar, sonra seçimi temizleyip iki paneli tazeler. */
+    private void act(Ui.Job<String> job) {
+        Pane p = pane();
+        Ui.task(this, job, message -> {
+            if (message != null) Ui.toast(this, message);
+            p.sel.clear();
+            refresh();
+        });
+    }
+
+    private static List<File> files(Pane p, List<String> names) {
+        List<File> r = new ArrayList<>();
+        for (String n : names) r.add(new File(p.child(n)));
+        return r;
+    }
+
+    private void transfer(List<String> names, boolean move, boolean quick) {
+        Pane from = pane(), to = panes[1 - active];
+        if (names.isEmpty()) return;
+        if (to.archive) { Ui.toast(this, "Arşivin içine yazılamaz"); return; }
+        if (move && readOnly(from)) return;
+        List<File> sources = files(from, names);
+        File target = new File(to.path);
+        Runnable run = () -> act(() -> {
+            if (!target.isDirectory()) throw new java.io.IOException("Hedef bir klasör değil");
+            for (File f : sources) Engine.transfer(f, target, move);
+            return names.size() + " öğe " + (move ? "taşındı" : "kopyalandı");
+        });
+        if (quick) run.run();
+        else Ui.confirm(this, move ? "Taşı" : "Kopyala", TextUtils.join(", ", names) + "\n\nHedef: " + to.path, "Onayla", run);
+    }
+
+    private void remove(List<String> names) {
+        Pane p = pane();
+        if (readOnly(p)) return;
+        List<File> sources = files(p, names);
+        boolean inTrash = p.child("").startsWith(TRASH);
+        CheckBox soft = new CheckBox(this);
+        soft.setText("Geri dönüşüm kutusuna taşı");
+        soft.setChecked(true);
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(names.size() + " öğe silinsin mi?");
+        if (inTrash) b.setMessage("Kalıcı olarak silinecek.");
+        else b.setView(Ui.boxed(this, soft));
+        b.setNegativeButton("İptal", null).setPositiveButton("Sil", (d, w) -> {
+            boolean trash = !inTrash && soft.isChecked();
+            act(() -> {
+                int k = 0;
+                for (File f : sources) {
+                    if (!trash) { Engine.delete(f); continue; }
+                    File box = new File(TRASH, System.currentTimeMillis() + "_" + k++), data = new File(box, "data");
+                    if (!data.mkdirs()) throw new java.io.IOException("Geri dönüşüm kutusu oluşturulamadı");
+                    Engine.write(new File(box, "from.txt"), f.getParent(), false);
+                    Engine.transfer(f, data, true);
+                }
+                return trash ? "Kutuya taşındı" : "Silindi";
+            });
+        }).show();
+    }
+
+    private void bin() {
+        List<File> boxes = new ArrayList<>(), files = new ArrayList<>();
+        List<String> froms = new ArrayList<>(), labels = new ArrayList<>();
+        File[] all = new File(TRASH).listFiles();
+        if (all != null) for (File box : all) {
+            File[] data = new File(box, "data").listFiles();
+            if (data == null) continue;
+            String from;
+            try (FileInputStream in = new FileInputStream(new File(box, "from.txt"))) {
+                from = new String(Engine.readUpTo(in, 4096), StandardCharsets.UTF_8);
+            } catch (Exception e) { continue; }
+            for (File f : data) {
+                boxes.add(box);
+                files.add(f);
+                froms.add(from);
+                labels.add(f.getName() + "\n" + from);
+            }
+        }
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("Geri dönüşüm (" + files.size() + ") · dokun: geri yükle");
+        if (files.isEmpty()) b.setMessage("Kutu boş");
+        else b.setItems(labels.toArray(new String[0]), (d, i) -> act(() -> {
+            Engine.transfer(files.get(i), new File(froms.get(i)), true);
+            Engine.delete(boxes.get(i));
+            return "Geri yüklendi";
+        })).setNeutralButton("Kutuyu boşalt", (d, w) -> Ui.confirm(this, "Kalıcı olarak silinsin mi?", "", "Boşalt",
+                () -> act(() -> { Engine.delete(new File(TRASH)); return "Kutu boşaltıldı"; })));
+        b.setPositiveButton("Kapat", null).show();
+    }
+
+    private static boolean valid(String n) { return !n.isEmpty() && !n.contains("/") && !n.equals(".") && !n.equals(".."); }
+
+    private void create() {
+        Pane p = pane();
+        if (readOnly(p)) return;
+        EditText name = Ui.field(this, "", "Ad");
+        Consumer<Boolean> make = dir -> {
+            String n = name.getText().toString().trim();
+            if (!valid(n)) { Ui.toast(this, "Geçersiz ad"); return; }
+            act(() -> {
+                File f = new File(p.child(n));
+                if (f.exists() || !(dir ? f.mkdir() : f.createNewFile())) throw new java.io.IOException("Oluşturulamadı");
+                return null;
+            });
+        };
+        new AlertDialog.Builder(this).setTitle("Oluştur").setView(Ui.boxed(this, name))
+                .setNeutralButton("İptal", null)
+                .setNegativeButton("Dosya", (d, w) -> make.accept(false))
+                .setPositiveButton("Klasör", (d, w) -> make.accept(true)).show();
+    }
+
+    private void rename(String name) {
+        Pane p = pane();
+        if (readOnly(p)) return;
+        Ui.ask(this, "Yeniden adlandır", name, v -> {
+            if (v.equals(name)) return;
+            if (!valid(v)) { Ui.toast(this, "Geçersiz ad"); return; }
+            act(() -> {
+                File to = new File(p.child(v));
+                if (to.exists()) throw new java.io.IOException("Bu adda dosya zaten var");
+                if (!new File(p.child(name)).renameTo(to)) throw new java.io.IOException("Adlandırılamadı");
+                return null;
+            });
+        });
+    }
+
+    private void batch(List<String> names) {
+        Pane p = pane();
+        if (readOnly(p)) return;
+        Ui.ask(this, "Toplu adlandır  {n} {name} {ext}", "dosya_{n}{ext}", pattern -> {
+            List<String> news = new ArrayList<>();
+            for (int i = 0; i < names.size(); i++) {
+                String k = names.get(i), e = Pane.ext(k);
+                String base = e.isEmpty() ? k : k.substring(0, k.length() - e.length() - 1);
+                String v = pattern.replace("{n}", String.valueOf(i + 1)).replace("{name}", base)
+                        .replace("{ext}", e.isEmpty() ? "" : k.substring(base.length()));
+                if (!valid(v) || news.contains(v) || (new File(p.child(v)).exists() && !names.contains(v))) {
+                    Ui.toast(this, "Adlar çakışıyor veya geçersiz");
+                    return;
+                }
+                news.add(v);
+            }
+            act(() -> {
+                String tmp = ".dm" + System.currentTimeMillis() + "_";
+                for (int i = 0; i < names.size(); i++)
+                    if (!new File(p.child(names.get(i))).renameTo(new File(p.child(tmp + i)))) throw new java.io.IOException("Adlandırılamadı: " + names.get(i));
+                for (int i = 0; i < names.size(); i++)
+                    if (!new File(p.child(tmp + i)).renameTo(new File(p.child(news.get(i))))) throw new java.io.IOException("Adlandırılamadı: " + news.get(i));
+                return "Adlandırıldı";
+            });
+        });
+    }
+
+    private void compress(List<String> names) {
+        Pane from = pane(), to = panes[1 - active];
+        if (readOnly(from) || readOnly(to)) return;
+        List<File> sources = files(from, names);
+        Ui.ask(this, "Arşiv adı (diğer panele)", (names.size() == 1 ? names.get(0) : "arsiv") + ".zip", v -> {
+            if (!valid(v)) { Ui.toast(this, "Geçersiz ad"); return; }
+            act(() -> "Oluşturuldu: " + Engine.zipFiles(sources, new File(to.path), v));
+        });
+    }
+
+    private void extract(Engine.Item i) {
+        Pane to = panes[1 - active];
+        if (readOnly(to)) return;
+        act(() -> {
+            File dir = Engine.unique(new File(to.path), i.name.replaceAll("(?i)\\.(zip|apk|jar|apks)$", ""));
+            Engine.unzip(new File(i.path), dir);
+            return "Diğer panele çıkarıldı";
+        });
+    }
+
+    private void properties(Engine.Item i) {
+        String access = (i.r ? "okuma " : "") + (i.w ? "yazma " : "") + (i.x ? "çalıştırma" : "");
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("Özellik").setView(Ui.pairs(this,
+                "Adı", i.name, "Üstöğe", pane().path, "Tür", i.dir ? "Klasör" : "Dosya",
+                "Boyut", i.dir ? "-" : Ui.mt(i.size) + " (" + i.size + ")", "Değiştirilen", Ui.dateFormat(this).format(new Date(i.time)), "Erişim", access))
+                .setPositiveButton("Kapat", null);
+        if (!i.dir) b.setNeutralButton("Sağlama toplamı", (d, w) -> Ui.task(this, () -> Engine.hashes(new File(i.path)), h -> {
+            if (h == null) return;
+            List<String> kv = new ArrayList<>();
+            h.forEach((k, v) -> { kv.add(k); kv.add(v); });
+            new AlertDialog.Builder(this).setTitle("Sağlama değerleri").setView(Ui.pairs(this, kv.toArray(new String[0]))).setPositiveButton("Kapat", null).show();
+        }));
+        b.show();
+    }
+
+    private void tools(List<String> names) {
+        Pane p = pane();
+        Engine.Item one = names.size() == 1 ? p.find(names.get(0)) : null;
+        if (one != null && one.dir) one = null;
+        Engine.Item file = one;
+        List<String> labels = new ArrayList<>();
+        List<Runnable> runs = new ArrayList<>();
+        if (file != null && file.size > 1) {
+            labels.add("Dosyayı böl");
+            runs.add(() -> { if (!readOnly(p)) Ui.ask(this, "Kaç parça? (2-20)", "2", v -> {
+                int n;
+                try { n = Integer.parseInt(v); } catch (NumberFormatException e) { n = 2; }
+                int count = Math.max(2, Math.min(20, n));
+                act(() -> { Engine.split(new File(file.path), count); return "Bölündü"; });
+            }); });
+        }
+        if (names.size() > 1 && names.stream().allMatch(n -> n.matches(".*\\.\\d{3}"))) {
+            labels.add("Dosyaları birleştir");
+            runs.add(() -> { if (!readOnly(p)) act(() -> "Birleştirildi: " + Engine.merge(files(p, names))); });
+        }
+        if (file != null) {
+            boolean enc = file.name.endsWith(".enc");
+            labels.add(enc ? "Dosyanın şifresini çöz" : "Dosyayı şifrele");
+            runs.add(() -> {
+                if (readOnly(p)) return;
+                EditText pw = Ui.field(this, "", "Parola");
+                pw.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+                new AlertDialog.Builder(this).setTitle(enc ? "Şifreyi çöz" : "Dosyayı şifrele").setView(Ui.boxed(this, pw))
+                        .setNegativeButton("İptal", null).setPositiveButton("Tamam", (d, w) -> {
+                            char[] password = pw.getText().toString().toCharArray();
+                            if (password.length == 0) { Ui.toast(this, "Parola gerekli"); return; }
+                            act(() -> "Oluşturuldu: " + (enc ? Engine.decrypt(new File(file.path), password) : Engine.encrypt(new File(file.path), password)));
+                        }).show();
+            });
+        }
+        if (names.size() > 1) {
+            labels.add("Dosya adlarını değiştir");
+            runs.add(() -> batch(names));
+        }
+        if (names.size() == 2) {
+            labels.add("Metinleri karşılaştır");
+            runs.add(() -> diff(p, names));
+        }
+        labels.add("Dosya listesini dışa aktar");
+        runs.add(() -> { if (!readOnly(p)) act(() -> {
+            File out = Engine.unique(new File(p.path), "dosya_listesi.txt");
+            Engine.write(out, TextUtils.join("\n", names), false);
+            return out.getName() + " oluşturuldu";
+        }); });
+        Ui.list(this, "Araçlar", labels, i -> runs.get(i).run());
+    }
+
+    private void diff(Pane p, List<String> names) {
+        Ui.task(this, () -> {
+            String[][] t = new String[2][];
+            for (int i = 0; i < 2; i++) try (java.io.InputStream in = Engine.open(new File(p.child(names.get(i))))) {
+                t[i] = new String(Engine.readUpTo(in, 512 * 1024), StandardCharsets.UTF_8).split("\n", -1);
+            }
+            StringBuilder s = new StringBuilder();
+            for (int i = 0; i < Math.max(t[0].length, t[1].length); i++) {
+                String a = i < t[0].length ? t[0][i] : null, b = i < t[1].length ? t[1][i] : null;
+                if (a != null && a.equals(b)) s.append("  ").append(a).append('\n');
+                else {
+                    if (a != null) s.append("- ").append(a).append('\n');
+                    if (b != null) s.append("+ ").append(b).append('\n');
+                }
+            }
+            return s.toString();
+        }, s -> { if (s != null) mono(names.get(0) + " ↔ " + names.get(1), s); });
+    }
+
+    // ---- uzun basma menüsü ----
+
+    void menu(Pane p, Engine.Item i) {
+        List<String> names = p.sel.contains(i.name) ? new ArrayList<>(p.sel) : new ArrayList<>(Collections.singletonList(i.name));
+        boolean many = names.size() > 1, left = active == 0;
+        Dialog d = new Dialog(this);
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        GridLayout g = new GridLayout(this);
+        g.setColumnCount(2);
+        Ui.pad(g, 6, 8, 6, 8);
+        item(g, d, R.drawable.i_copy, left ? "Kopyala ->" : "<- Kopyala", () -> transfer(names, false, false), () -> transfer(names, false, true));
+        item(g, d, R.drawable.i_cut, left ? "Taşı ->" : "<- Taşı", () -> transfer(names, true, false), () -> transfer(names, true, true));
+        item(g, d, R.drawable.i_trash, "Sil", () -> remove(names), null);
+        item(g, d, R.drawable.i_pencil, "Adlandır", () -> { if (many) batch(names); else rename(i.name); }, null);
+        item(g, d, R.drawable.i_wrench, "Araçlar", () -> tools(names), null);
+        item(g, d, R.drawable.i_down, "Sıkıştır", () -> compress(names), null);
+        item(g, d, R.drawable.i_info, "Özellik", many ? null : () -> properties(i), null);
+        item(g, d, R.drawable.i_share, "Paylaş", many || i.dir || p.archive ? null : () -> external(i.path, true), null);
+        item(g, d, R.drawable.i_upl, "Çıkart...", !many && !i.dir && !p.archive && Engine.isArchiveName(i.name) ? () -> extract(i) : null, null);
+        item(g, d, R.drawable.i_key, "İmza dosyası", !many && !p.archive && Pane.ext(i.name).equals("apk") ? () -> soon("APK imzalama") : null, null);
+        item(g, d, R.drawable.i_check, "İle aç...", many || i.dir ? null : () -> openWith(p, i), null);
+        item(g, d, R.drawable.i_bmark, "Yer imi ekle", () -> mark(!many && i.dir ? i.path : p.path), null);
+        d.setContentView(g);
+        d.show();
+        d.getWindow().setLayout(Math.min(Ui.dp(this, 340), getResources().getDisplayMetrics().widthPixels - Ui.dp(this, 24)), -2);
+    }
+
+    private void item(GridLayout g, Dialog d, int icon, String label, Runnable run, Runnable quick) {
+        LinearLayout r = Ui.row(this);
+        Ui.pad(r, 10, 12, 4, 12);
+        Ui.ripple(r);
+        ImageView v = new ImageView(this);
+        v.setImageDrawable(Ui.icon(this, icon, Ui.tx(this)));
+        r.addView(v, Ui.dp(this, 20), Ui.dp(this, 20));
+        TextView t = Ui.text(this, quick == null ? label : label + " •", 14, Ui.tx(this));
+        Ui.pad(t, 10, 0, 0, 0);
+        r.addView(t);
+        if (run == null) r.setAlpha(0.3f);
+        else r.setOnClickListener(x -> { d.dismiss(); run.run(); });
+        if (quick != null) r.setOnLongClickListener(x -> { d.dismiss(); quick.run(); return true; });
+        GridLayout.LayoutParams lp = new GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f));
+        lp.width = 0;
+        g.addView(r, lp);
+    }
+
+    private void openWith(Pane p, Engine.Item i) {
+        Ui.list(this, "İle aç", Arrays.asList("Metin editörü", "Hex görüntüleyici", "Başka uygulama"), k -> {
+            if (k == 0) edit(i.path);
+            else if (k == 1) hex(i);
+            else if (p.archive) Ui.toast(this, "Önce arşivden çıkart");
+            else external(i.path, false);
+        });
+    }
+
+    // ---- yer imleri ----
+
+    private List<String> marks() {
+        String s = Ui.prefs(this).getString("marks", STORAGE + "/Download\n" + STORAGE + "/DCIM/Camera");
+        List<String> r = new ArrayList<>();
+        for (String x : s.split("\n")) if (!x.isEmpty()) r.add(x);
+        return r;
+    }
+
+    private void saveMarks(List<String> m) { Ui.prefs(this).edit().putString("marks", TextUtils.join("\n", m)).apply(); }
+
+    private void mark(String path) {
+        List<String> m = marks();
+        if (!m.contains(path)) m.add(path);
+        saveMarks(m);
+        Ui.toast(this, "Yer imi eklendi");
+    }
+
+    // ---- üç nokta menüsü ----
+
+    private void more() {
+        Pane p = pane();
+        SharedPreferences s = Ui.prefs(this);
+        LinearLayout l = Ui.column(this);
+        popItem(l, R.drawable.i_refresh, "Yinele", this::refresh);
+        popItem(l, R.drawable.i_search, "Ara", this::search);
+        popItem(l, R.drawable.i_selall, "Hepsini seç", this::selectAll);
+        popItem(l, R.drawable.i_filter, "Filtre", () -> Ui.ask(this, "Filtre (boş = tümü)", p.query, v -> { p.query = v; p.sel.clear(); p.arrange(); status(); }));
+        popItem(l, R.drawable.i_sort, "Sırala", () -> {
+            int cur = s.getInt("sort", 0);
+            boolean desc = s.getBoolean("desc", false);
+            String[] t = {"Ada göre", "Boyuta göre", "Tarihe göre", "Türe göre"};
+            List<String> labels = new ArrayList<>();
+            for (int i = 0; i < t.length; i++) labels.add((i == cur ? "● " : "○ ") + t[i]);
+            labels.add((desc ? "☑ " : "☐ ") + "Ters sıra");
+            Ui.list(this, "Sırala", labels, i -> {
+                if (i < 4) s.edit().putInt("sort", i).apply();
+                else s.edit().putBoolean("desc", !desc).apply();
+                for (Pane x : panes) x.arrange();
+            });
+        });
+        popItem(l, R.drawable.i_term, "Terminal aç", this::terminal);
+        popItem(l, R.drawable.i_eye, s.getBoolean("hidden", true) ? "Gizli dosyaları gizle" : "Gizli dosyaları göster", () -> {
+            s.edit().putBoolean("hidden", !s.getBoolean("hidden", true)).apply();
+            for (Pane x : panes) { x.sel.clear(); x.arrange(); }
+            status();
+        });
+        popItem(l, R.drawable.i_bmark, "Yer imi ekle", () -> mark(p.path));
+        popItem(l, R.drawable.i_home, "Anasayfa yap", () -> { s.edit().putString("home", p.path).apply(); Ui.toast(this, "Anasayfa: " + p.path); });
+        popItem(l, R.drawable.i_panes, "Pencereleri değiştir", () -> {
+            String a = panes[0].path, b = panes[1].path;
+            panes[0].go(b);
+            panes[1].go(a);
+        });
+        popItem(l, R.drawable.i_gear, "Tercihler", () -> startActivity(new Intent(this, PrefsActivity.class)));
+        popItem(l, R.drawable.i_exit, "Çıkış", this::finish);
+        showPopup(l);
+    }
+
+    private void popItem(LinearLayout l, int icon, String label, Runnable run) {
+        LinearLayout r = Ui.row(this);
+        Ui.pad(r, 16, 11, 16, 11);
+        Ui.ripple(r);
+        ImageView v = new ImageView(this);
+        v.setImageDrawable(Ui.icon(this, icon, Ui.tx(this)));
+        r.addView(v, Ui.dp(this, 20), Ui.dp(this, 20));
+        TextView t = Ui.text(this, label, 14, Ui.tx(this));
+        Ui.pad(t, 14, 0, 0, 0);
+        r.addView(t);
+        r.setOnClickListener(x -> { popup.dismiss(); run.run(); });
+        l.addView(r, -1, -2);
+    }
+
+    private void showPopup(LinearLayout l) {
+        ScrollView sv = new ScrollView(this);
+        sv.addView(l);
+        popup = new PopupWindow(sv, Ui.dp(this, 230), -2, true);
+        popup.setBackgroundDrawable(new ColorDrawable(Ui.card(this)));
+        popup.setElevation(Ui.dp(this, 16));
+        popup.showAtLocation(root, Gravity.TOP | Gravity.END, Ui.dp(this, 6), Ui.dp(this, 30));
+    }
+
+    private void search() {
+        String base = pane().path;
+        EditText q = Ui.field(this, "", "Dosya adı");
+        CheckBox content = new CheckBox(this);
+        content.setText("İçerikte de ara");
+        new AlertDialog.Builder(this).setTitle("Ara: " + base).setView(Ui.boxed(this, q, content))
+                .setNegativeButton("İptal", null).setPositiveButton("Ara", (d, w) -> {
+                    String text = q.getText().toString().trim().toLowerCase(new Locale("tr"));
+                    if (text.isEmpty()) return;
+                    boolean deep = content.isChecked();
+                    Ui.task(this, () -> {
+                        List<File> hits = new ArrayList<>();
+                        Engine.search(new File(base), text, deep, hits);
+                        return hits;
+                    }, hits -> {
+                        if (hits == null) return;
+                        if (hits.isEmpty()) { Ui.toast(this, "Sonuç yok"); return; }
+                        List<String> labels = new ArrayList<>();
+                        for (File f : hits) labels.add(f.getName() + "\n" + f.getParent());
+                        Ui.list(this, hits.size() + " sonuç", labels, i -> {
+                            Pane p = pane();
+                            p.go(hits.get(i).getParent());
+                            p.reload(() -> {
+                                p.sel.add(hits.get(i).getName());
+                                for (int k = 0; k < p.items.size(); k++)
+                                    if (p.items.get(k).name.equals(hits.get(i).getName())) p.view.setSelection(k + 1);
+                                p.notifyDataSetChanged();
+                            });
+                        });
+                    });
+                }).show();
+    }
+
+    private void analyze() {
+        String base = pane().path;
+        Ui.task(this, () -> {
+            File[] c = new File(base).listFiles();
+            List<Object[]> l = new ArrayList<>();
+            long total = 0;
+            if (c != null) for (File f : c) {
+                long n = Engine.size(f);
+                total += n;
+                l.add(new Object[]{f.getName(), n});
+            }
+            l.sort((a, b) -> Long.compare((Long) b[1], (Long) a[1]));
+            StringBuilder s = new StringBuilder(base + " · " + Ui.mt(total) + "\n\n");
+            for (Object[] o : l) {
+                double part = total == 0 ? 0 : (Long) o[1] * 100.0 / total;
+                s.append(o[0]).append(" — ").append(Ui.mt((Long) o[1])).append(String.format(" (%%%.1f)\n", part));
+                for (int i = 0; i < Math.round(part / 4); i++) s.append('▮');
+                s.append("\n");
+            }
+            return s.toString();
+        }, s -> { if (s != null) mono("Depolama analizi", s); });
+    }
+
+    private void terminal() {
+        startActivity(new Intent(this, MonoActivity.class).putExtra("title", "Terminal").putExtra("cwd", pane().path));
+    }
+
+    private void newText() {
+        Pane p = pane();
+        if (readOnly(p)) return;
+        Ui.ask(this, "Yeni metin dosyası", "adsiz.txt", v -> {
+            if (!valid(v)) { Ui.toast(this, "Geçersiz ad"); return; }
+            try {
+                File f = Engine.unique(new File(p.path), v);
+                if (!f.createNewFile()) throw new java.io.IOException("Oluşturulamadı");
+                edit(f.getPath());
+            } catch (Exception e) {
+                Ui.toast(this, Ui.error(e));
+            }
+        });
+    }
+
+    // ---- yan menü ----
+
+    private void drawer(boolean open) {
+        if (open) {
+            fillDrawer();
+            drawer.setVisibility(View.VISIBLE);
+            drawer.setTranslationX(-drawer.getLayoutParams().width);
+            drawer.animate().translationX(0).setDuration(160).withEndAction(null).start();
+            dim.setVisibility(View.VISIBLE);
+        } else {
+            dim.setVisibility(View.GONE);
+            drawer.animate().translationX(-drawer.getLayoutParams().width).setDuration(140)
+                    .withEndAction(() -> drawer.setVisibility(View.GONE)).start();
+        }
+    }
+
+    private void fillDrawer() {
+        int y = drawer.getScrollY(), on = Ui.onBar(this);
+        LinearLayout l = Ui.column(this);
+        LinearLayout head = Ui.row(this);
+        head.setBackgroundColor(Ui.bar(this));
+        LinearLayout who = Ui.row(this);
+        Ui.pad(who, 14, 8, 8, 8);
+        ImageView logo = new ImageView(this);
+        logo.setImageDrawable(Ui.icon(this, R.drawable.i_logo, on));
+        who.addView(logo, Ui.dp(this, 30), Ui.dp(this, 30));
+        LinearLayout names = Ui.column(this);
+        Ui.pad(names, 12, 0, 0, 0);
+        names.addView(Ui.text(this, "DM Manager", 18, on));
+        names.addView(Ui.text(this, Ui.prefs(this).getString("user0", "kullanici"), 11, (on & 0x00ffffff) | 0xbb000000));
+        who.addView(names);
+        Ui.ripple(who);
+        who.setOnClickListener(v -> { drawer(false); About.show(this); });
+        head.addView(who, new LinearLayout.LayoutParams(0, -2, 1));
+        head.addView(Ui.button(this, R.drawable.i_moon, on, "Tema", () -> {
+            Ui.prefs(this).edit().putInt("theme", Ui.dark(this) ? 1 : 2).apply();
+            recreate();
+        }), Ui.dp(this, 46), Ui.dp(this, 46));
+        head.addView(Ui.button(this, R.drawable.i_more, on, "Seçenekler", () -> { drawer(false); drawerMenu(); }), Ui.dp(this, 46), Ui.dp(this, 46));
+        l.addView(head, -1, Ui.dp(this, 62));
+
+        LinearLayout local = section(l, "Yerel");
+        place(local, R.drawable.i_phone, "Root Dizini", "/", true, () -> pane().go("/"), null);
+        place(local, R.drawable.i_card, "Depolama Dizini", STORAGE, true, () -> pane().go(STORAGE), null);
+        for (String m : marks()) {
+            String n = new File(m).getName();
+            place(local, R.drawable.i_folder, n.isEmpty() ? "/" : n, m, false, () -> pane().go(m),
+                    () -> Ui.confirm(this, "Yer imi silinsin mi?", m, "Sil", () -> { List<String> x = marks(); x.remove(m); saveMarks(x); }));
+        }
+        LinearLayout tools = section(l, "Araçlar");
+        place(tools, R.drawable.i_trash, "Geri dönüşüm Kutusu", null, false, this::bin, null);
+        place(tools, R.drawable.i_layers, "Yüklü Uygulamalar", null, false, () -> startActivity(new Intent(this, AppsActivity.class).putExtra("to", pane().path)), null);
+        place(tools, R.drawable.i_text, "Metin Editörü", null, false, this::newText, null);
+        place(tools, R.drawable.i_term, "Terminal Simülatörü", null, false, this::terminal, null);
+        place(tools, R.drawable.i_chart2, "Depolama Analizi", null, false, this::analyze, null);
+        place(tools, R.drawable.i_plugin, "Eklenti Yöneticisi", null, false, () -> soon("Eklenti Yöneticisi"), null);
+        place(tools, R.drawable.i_remote, "Uzak Yönetici", null, false, () -> soon("Uzak Yönetici"), null);
+        place(tools, R.drawable.i_send, "Hızlı aktarım", null, false, () -> soon("Hızlı aktarım"), null);
+        place(tools, R.drawable.i_link, "MCP Hizmeti", null, false, () -> soon("MCP Hizmeti"), null);
+        drawer.removeAllViews();
+        drawer.addView(l);
+        drawer.post(() -> drawer.scrollTo(0, y));
+    }
+
+    private LinearLayout section(LinearLayout l, String name) {
+        LinearLayout body = Ui.column(this);
+        LinearLayout h = Ui.row(this);
+        Ui.pad(h, 16, 12, 16, 6);
+        h.addView(Ui.bold(Ui.text(this, name, 13, Ui.mu(this))), new LinearLayout.LayoutParams(0, -2, 1));
+        ImageView chev = new ImageView(this);
+        chev.setImageDrawable(Ui.icon(this, R.drawable.i_chev, Ui.mu(this)));
+        h.addView(chev, Ui.dp(this, 18), Ui.dp(this, 18));
+        boolean shut = closed.contains(name);
+        body.setVisibility(shut ? View.GONE : View.VISIBLE);
+        chev.setRotation(shut ? 180 : 0);
+        Ui.ripple(h);
+        h.setOnClickListener(v -> {
+            boolean now = body.getVisibility() == View.VISIBLE;
+            if (now) closed.add(name); else closed.remove(name);
+            body.setVisibility(now ? View.GONE : View.VISIBLE);
+            chev.setRotation(now ? 180 : 0);
+        });
+        l.addView(h);
+        l.addView(body);
+        return body;
+    }
+
+    private void place(LinearLayout l, int icon, String name, String path, boolean usage, Runnable run, Runnable remove) {
+        LinearLayout r = Ui.row(this);
+        Ui.pad(r, 14, 8, 14, 8);
+        Ui.ripple(r);
+        ImageView v = new ImageView(this);
+        v.setImageDrawable(Ui.icon(this, icon, 0xffffffff));
+        v.setBackground(Ui.round(Ui.tileColor(this), Ui.dp(this, 20)));
+        Ui.pad(v, 7, 7, 7, 7);
+        r.addView(v, Ui.dp(this, 32), Ui.dp(this, 32));
+        LinearLayout col = Ui.column(this);
+        Ui.pad(col, 12, 0, 0, 0);
+        col.addView(Ui.bold(Ui.text(this, name, 14, Ui.tx(this))));
+        if (path != null) {
+            String info = path;
+            if (usage) {
+                try {
+                    StatFs s = new StatFs(path);
+                    long total = s.getTotalBytes(), free = s.getAvailableBytes();
+                    ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+                    bar.setProgress(total == 0 ? 0 : (int) ((total - free) * 100 / total));
+                    col.addView(bar, -1, Ui.dp(this, 8));
+                    info = Ui.mt(total - free) + " kullanıldı, " + Ui.mt(free) + " kullanılabilir";
+                } catch (Exception ignored) { }
+            }
+            col.addView(Ui.text(this, info, 10, Ui.mu(this)));
+        }
+        r.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
+        r.setOnClickListener(x -> { drawer(false); run.run(); });
+        if (remove != null) r.setOnLongClickListener(x -> { drawer(false); remove.run(); return true; });
+        l.addView(r);
+    }
+
+    private void drawerMenu() {
+        LinearLayout l = Ui.column(this);
+        boolean follow = Ui.prefs(this).getInt("theme", 1) == 0;
+        popItem(l, R.drawable.i_shirt, "Tema takip sistemi" + (follow ? "  ✓" : ""), () -> {
+            Ui.prefs(this).edit().putInt("theme", follow ? (Ui.dark(this) ? 2 : 1) : 0).apply();
+            recreate();
+        });
+        popItem(l, R.drawable.i_plus, "Ağ depolama alanı ekle", () -> soon("Ağ depolama"));
+        popItem(l, R.drawable.i_bmark, "Yerel depolama ekle", () -> mark(pane().path));
+        popItem(l, R.drawable.i_gear, "Tercihler", () -> startActivity(new Intent(this, PrefsActivity.class)));
+        showPopup(l);
     }
 }

@@ -1,0 +1,443 @@
+package com.darkneslord.dmmanager;
+
+import android.content.Context;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
+import android.system.StructStat;
+
+
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.*;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.zip.*;
+
+import javax.crypto.Cipher;
+import javax.crypto.CipherInputStream;
+import javax.crypto.CipherOutputStream;
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.PBEKeySpec;
+import javax.crypto.spec.SecretKeySpec;
+
+/** Gerçek dosya işlemleri. Uzun sürenler arka plan iş parçacığından çağrılır. */
+final class Engine {
+    private static final byte[] MAGIC = "DMENC1".getBytes(StandardCharsets.US_ASCII);
+
+    private Engine() { }
+
+    static final class Item {
+        String name, path;
+        boolean dir, archived, r = true, w, x;
+        long size, time;
+    }
+
+    static boolean isArchiveName(String n) {
+        String s = n.toLowerCase(Locale.ROOT);
+        return s.endsWith(".zip") || s.endsWith(".apk") || s.endsWith(".jar") || s.endsWith(".apks");
+    }
+
+    /** path bir arşivin içindeyse o arşiv dosyasını döndürür. */
+    static File archiveOf(String path) {
+        File f = new File(path);
+        if (f.isDirectory()) return null;
+        while (f != null && !f.exists()) f = f.getParentFile();
+        return f != null && f.isFile() && isArchiveName(f.getName()) ? f : null;
+    }
+
+    private static Item item(String parent, String name, boolean dir, long size, long time) {
+        Item i = new Item();
+        i.name = name;
+        i.path = (parent.endsWith("/") ? parent : parent + "/") + name;
+        i.dir = dir;
+        i.size = size;
+        i.time = time;
+        return i;
+    }
+
+    /** Klasör ya da arşiv içeriği; yol yoksa null. */
+    static List<Item> list(Context c, String path) {
+        File f = new File(path);
+        List<Item> items = new ArrayList<>();
+        if (f.isDirectory()) {
+            File[] children = f.listFiles();
+            if (children == null) {
+                // Android bazı üst klasörleri listelemeye izin vermez.
+                if (path.equals("/storage/emulated")) items.add(item(path, "0", true, 0, f.lastModified()));
+                if (path.equals("/storage")) {
+                    items.add(item(path, "emulated", true, 0, 0));
+                    for (File x : c.getExternalFilesDirs(null)) {
+                        if (x == null) continue;
+                        String[] p = x.getPath().split("/");
+                        if (p.length > 2 && !p[2].equals("emulated")) items.add(item(path, p[2], true, 0, 0));
+                    }
+                }
+                return items;
+            }
+            for (File x : children) {
+                try {
+                    StructStat s = Os.stat(x.getPath());
+                    boolean d = OsConstants.S_ISDIR(s.st_mode);
+                    Item i = item(path, x.getName(), d, d ? 0 : s.st_size, s.st_mtime * 1000L);
+                    i.r = (s.st_mode & 0400) != 0;
+                    i.w = (s.st_mode & 0200) != 0;
+                    i.x = (s.st_mode & 0100) != 0;
+                    items.add(i);
+                } catch (ErrnoException e) {
+                    items.add(item(path, x.getName(), false, 0, 0));
+                }
+            }
+            return items;
+        }
+        File archive = archiveOf(path);
+        if (archive == null) return null;
+        String inner = path.substring(archive.getPath().length()).replaceAll("^/+", "");
+        String prefix = inner.isEmpty() ? "" : inner + "/";
+        Map<String, Item> found = new LinkedHashMap<>();
+        try (ZipFile zip = new ZipFile(archive)) {
+            Enumeration<? extends ZipEntry> all = zip.entries();
+            while (all.hasMoreElements()) {
+                ZipEntry e = all.nextElement();
+                if (!e.getName().startsWith(prefix) || e.getName().length() == prefix.length()) continue;
+                String rest = e.getName().substring(prefix.length());
+                int slash = rest.indexOf('/');
+                String name = slash < 0 ? rest : rest.substring(0, slash);
+                if (name.isEmpty() || found.containsKey(name)) continue;
+                boolean dir = slash >= 0;
+                Item i = item(path, name, dir, dir ? 0 : e.getSize(), e.getTime());
+                i.archived = true;
+                found.put(name, i);
+            }
+        } catch (IOException e) {
+            return null;
+        }
+        if (found.isEmpty() && !prefix.isEmpty()) return null;
+        items.addAll(found.values());
+        return items;
+    }
+
+    /** Arşiv içindeki bir dosyayı da okuyabilen akış. */
+    static InputStream open(File f) throws IOException {
+        if (f.isFile()) return new FileInputStream(f);
+        File archive = f;
+        while (archive != null && !archive.exists()) archive = archive.getParentFile();
+        if (archive == null || !archive.isFile()) throw new FileNotFoundException(f.getPath());
+        ZipFile zip = new ZipFile(archive);
+        ZipEntry e = zip.getEntry(f.getPath().substring(archive.getPath().length() + 1));
+        if (e == null) { zip.close(); throw new FileNotFoundException(f.getPath()); }
+        return new FilterInputStream(zip.getInputStream(e)) {
+            @Override public void close() throws IOException { super.close(); zip.close(); }
+        };
+    }
+
+    static byte[] readUpTo(InputStream in, int limit) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] b = new byte[8192];
+        int n;
+        while (out.size() < limit && (n = in.read(b, 0, Math.min(b.length, limit - out.size()))) > 0) out.write(b, 0, n);
+        return out.toByteArray();
+    }
+
+    static void write(File file, String text, boolean backup) throws IOException {
+        File parent = file.getParentFile();
+        if (parent == null || !parent.isDirectory()) throw new IOException("Arşiv içindeki dosyalar salt okunur");
+        if (backup && file.isFile()) {
+            try (InputStream in = new FileInputStream(file); OutputStream out = new FileOutputStream(file.getPath() + ".bak")) { copyStream(in, out); }
+        }
+        File tmp = File.createTempFile(".dm", ".tmp", parent);
+        try {
+            try (OutputStream out = new FileOutputStream(tmp)) { out.write(text.getBytes(StandardCharsets.UTF_8)); }
+            if (!tmp.renameTo(file)) throw new IOException("Kaydedilemedi");
+        } finally {
+            tmp.delete();
+        }
+    }
+
+    static Map<String, String> hashes(File file) throws Exception {
+        Map<String, String> r = new LinkedHashMap<>();
+        for (String alg : new String[]{"MD5", "SHA-1", "SHA-256"}) {
+            MessageDigest d = MessageDigest.getInstance(alg);
+            try (InputStream in = open(file)) {
+                byte[] b = new byte[65536];
+                for (int n; (n = in.read(b)) > 0; ) d.update(b, 0, n);
+            }
+            r.put(alg, hex(d.digest()));
+        }
+        return r;
+    }
+
+    static String zipFiles(List<File> sources, File dir, String name) throws IOException {
+        File out = unique(dir, name);
+        try (ZipOutputStream zip = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(out)))) {
+            for (File f : sources) zip(zip, f, f.getName(), out);
+        } catch (IOException e) {
+            out.delete();
+            throw e;
+        }
+        return out.getName();
+    }
+
+    static File unique(File dir, String name) throws IOException {
+        if (name.isEmpty() || name.contains("/") || name.equals(".") || name.equals("..")) throw new IOException("Geçersiz ad");
+        File f = new File(dir, name);
+        int dot = name.lastIndexOf('.');
+        for (int i = 1; f.exists(); i++)
+            f = new File(dir, dot > 0 ? name.substring(0, dot) + " (" + i + ")" + name.substring(dot) : name + " (" + i + ")");
+        return f;
+    }
+
+    private static boolean isLink(File f) { return Files.isSymbolicLink(f.toPath()); }
+
+    private static void copyStream(InputStream in, OutputStream out) throws IOException {
+        byte[] b = new byte[65536];
+        for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
+    }
+
+    static void transfer(File src, File targetDir, boolean move) throws IOException {
+        String from = src.getCanonicalPath(), to = targetDir.getCanonicalPath();
+        if (src.isDirectory() && (to.equals(from) || to.startsWith(from + "/"))) throw new IOException("Klasör kendi içine aktarılamaz");
+        if (move && src.getParentFile() != null && src.getParentFile().getCanonicalPath().equals(to)) return;
+        File dst = unique(targetDir, src.getName());
+        if (move && src.exists() && src.renameTo(dst)) return;
+        try {
+            copy(src, dst);
+        } catch (IOException e) {
+            delete(dst); // yarım kalan kopyayı bırakma; kaynak yerinde kalır
+            throw e;
+        }
+        if (move) {
+            if (!src.exists()) throw new IOException("Arşivden taşınamaz, kopyalandı");
+            delete(src);
+        }
+    }
+
+    static void copy(File src, File dst) throws IOException {
+        if (isLink(src)) return;
+        if (src.isDirectory()) {
+            if (!dst.mkdir()) throw new IOException("Klasör oluşturulamadı: " + dst.getName());
+            File[] c = src.listFiles();
+            if (c == null) throw new IOException("Okunamadı: " + src.getName());
+            for (File f : c) copy(f, new File(dst, f.getName()));
+        } else {
+            try (InputStream in = open(src); OutputStream out = new FileOutputStream(dst)) { copyStream(in, out); }
+            if (src.exists()) dst.setLastModified(src.lastModified());
+        }
+    }
+
+    static void delete(File f) throws IOException {
+        if (!isLink(f) && f.isDirectory()) {
+            File[] c = f.listFiles();
+            if (c != null) for (File x : c) delete(x);
+        }
+        if ((f.exists() || isLink(f)) && !f.delete()) throw new IOException("Silinemedi: " + f.getName());
+    }
+
+    static void zip(ZipOutputStream zip, File f, String name, File self) throws IOException {
+        if (isLink(f) || f.equals(self)) return;
+        if (f.isDirectory()) {
+            zip.putNextEntry(new ZipEntry(name + "/"));
+            zip.closeEntry();
+            File[] c = f.listFiles();
+            if (c == null) throw new IOException("Okunamadı: " + f.getName());
+            for (File x : c) zip(zip, x, name + "/" + x.getName(), self);
+        } else {
+            zip.putNextEntry(new ZipEntry(name));
+            try (InputStream in = new FileInputStream(f)) { copyStream(in, zip); }
+            zip.closeEntry();
+        }
+    }
+
+    static void unzip(File archive, File dir) throws IOException {
+        if (!dir.mkdir()) throw new IOException("Klasör oluşturulamadı");
+        String root = dir.getCanonicalPath() + "/";
+        try (ZipFile zip = new ZipFile(archive)) {
+            Enumeration<? extends ZipEntry> all = zip.entries();
+            while (all.hasMoreElements()) {
+                ZipEntry e = all.nextElement();
+                File out = new File(dir, e.getName());
+                if (!(out.getCanonicalPath() + "/").startsWith(root)) throw new IOException("Arşivde güvensiz yol var");
+                if (e.isDirectory()) { out.mkdirs(); continue; }
+                out.getParentFile().mkdirs();
+                try (InputStream in = zip.getInputStream(e); OutputStream o = new FileOutputStream(out)) { copyStream(in, o); }
+            }
+        }
+    }
+
+    static String hex(byte[] d) {
+        StringBuilder s = new StringBuilder();
+        for (byte b : d) s.append(String.format("%02x", b & 0xff));
+        return s.toString();
+    }
+
+    static void search(File dir, String q, boolean content, List<File> hits) {
+        File[] c = dir.listFiles();
+        if (c == null) return;
+        Locale tr = new Locale("tr");
+        for (File f : c) {
+            if (hits.size() >= 500) return;
+            boolean hit = f.getName().toLowerCase(tr).contains(q);
+            if (!hit && content && f.isFile() && f.length() < 512 * 1024) {
+                try (InputStream in = new FileInputStream(f)) {
+                    hit = new String(readUpTo(in, 512 * 1024), StandardCharsets.UTF_8).toLowerCase(tr).contains(q);
+                } catch (IOException ignored) { }
+            }
+            if (hit) hits.add(f);
+            if (f.isDirectory() && !isLink(f)) search(f, q, content, hits);
+        }
+    }
+
+    static long size(File f) {
+        if (isLink(f)) return 0;
+        if (f.isFile()) return f.length();
+        long t = 0;
+        File[] c = f.listFiles();
+        if (c != null) for (File x : c) t += size(x);
+        return t;
+    }
+
+    static void split(File f, int count) throws IOException {
+        long total = f.length(), part = (total + count - 1) / count;
+        for (int i = 1; i <= count; i++)
+            if (new File(f.getPath() + String.format(".%03d", i)).exists()) throw new IOException("Parça dosyaları zaten var");
+        try (InputStream in = new FileInputStream(f)) {
+            byte[] b = new byte[65536];
+            for (int i = 1; i <= count; i++) {
+                try (OutputStream out = new FileOutputStream(f.getPath() + String.format(".%03d", i))) {
+                    for (long left = part; left > 0; ) {
+                        int n = in.read(b, 0, (int) Math.min(b.length, left));
+                        if (n < 0) break;
+                        out.write(b, 0, n);
+                        left -= n;
+                    }
+                }
+            }
+        }
+    }
+
+    static String merge(List<File> parts) throws IOException {
+        Collections.sort(parts);
+        String base = parts.get(0).getName().replaceAll("\\.\\d{3}$", "");
+        for (int i = 0; i < parts.size(); i++)
+            if (!parts.get(i).getName().equals(base + String.format(".%03d", i + 1))) throw new IOException("Parçalar eksik: tümünü seç");
+        File out = unique(parts.get(0).getParentFile(), base);
+        try (OutputStream o = new FileOutputStream(out)) {
+            for (File p : parts) try (InputStream in = new FileInputStream(p)) { copyStream(in, o); }
+        }
+        return out.getName();
+    }
+
+    // ---- şifreleme: DMENC1 | salt(16) | iv(12) | AES-256-GCM ----
+
+    private static Cipher cipher(int mode, char[] password, byte[] salt, byte[] iv) throws Exception {
+        byte[] key = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                .generateSecret(new PBEKeySpec(password, salt, 120000, 256)).getEncoded();
+        Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+        c.init(mode, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, iv));
+        return c;
+    }
+
+    static String encrypt(File f, char[] password) throws Exception {
+        byte[] salt = new byte[16], iv = new byte[12];
+        new SecureRandom().nextBytes(salt);
+        new SecureRandom().nextBytes(iv);
+        File out = unique(f.getParentFile(), f.getName() + ".enc");
+        Cipher c = cipher(Cipher.ENCRYPT_MODE, password, salt, iv);
+        try (InputStream in = new FileInputStream(f); OutputStream o = new FileOutputStream(out)) {
+            o.write(MAGIC); o.write(salt); o.write(iv);
+            try (CipherOutputStream enc = new CipherOutputStream(o, c)) { copyStream(in, enc); }
+        }
+        return out.getName();
+    }
+
+    static String decrypt(File f, char[] password) throws Exception {
+        File out = unique(f.getParentFile(), f.getName().replaceAll("\\.enc$", ""));
+        try (DataInputStream in = new DataInputStream(new FileInputStream(f))) {
+            byte[] magic = new byte[MAGIC.length], salt = new byte[16], iv = new byte[12];
+            in.readFully(magic); in.readFully(salt); in.readFully(iv);
+            if (!Arrays.equals(magic, MAGIC)) throw new IOException("Bu dosya DM Manager ile şifrelenmemiş");
+            Cipher c = cipher(Cipher.DECRYPT_MODE, password, salt, iv);
+            try (OutputStream o = new FileOutputStream(out); InputStream dec = new CipherInputStream(in, c)) { copyStream(dec, o); }
+            catch (IOException e) { out.delete(); throw new IOException("Parola yanlış veya dosya bozuk"); }
+        }
+        return out.getName();
+    }
+
+    // ---- uygulamalar ----
+
+    static final class App {
+        String name, pkg, ver;
+        long size, time;
+        boolean system, split;
+    }
+
+    static List<App> apps(Context c) {
+        PackageManager pm = c.getPackageManager();
+        List<App> list = new ArrayList<>();
+        for (PackageInfo p : pm.getInstalledPackages(0)) {
+            ApplicationInfo a = p.applicationInfo;
+            if (a == null) continue;
+            App x = new App();
+            for (File f : apkFiles(a)) x.size += f.length();
+            x.name = String.valueOf(a.loadLabel(pm));
+            x.pkg = p.packageName;
+            x.ver = String.valueOf(p.versionName);
+            x.time = p.lastUpdateTime;
+            x.split = apkFiles(a).size() > 1;
+            x.system = (a.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
+            list.add(x);
+        }
+        return list;
+    }
+
+    private static List<File> apkFiles(ApplicationInfo a) {
+        List<File> r = new ArrayList<>();
+        r.add(new File(a.sourceDir));
+        if (a.splitSourceDirs != null) for (String s : a.splitSourceDirs) r.add(new File(s));
+        return r;
+    }
+
+    /** Tek parçalı uygulama .apk, bölünmüş uygulama .apks olarak çıkarılır. */
+    static String extract(Context c, String pkg, File dir) throws Exception {
+        if (!dir.isDirectory()) throw new IOException("Hedef bir klasör değil");
+        PackageManager pm = c.getPackageManager();
+        PackageInfo p = pm.getPackageInfo(pkg, 0);
+        List<File> parts = apkFiles(p.applicationInfo);
+        String base = (p.applicationInfo.loadLabel(pm) + "_" + p.versionName).replaceAll("[\\\\/:*?\"<>|]", "_");
+        File out = unique(dir, base + (parts.size() > 1 ? ".apks" : ".apk"));
+        try {
+            if (parts.size() == 1) {
+                try (InputStream in = new FileInputStream(parts.get(0)); OutputStream o = new FileOutputStream(out)) { copyStream(in, o); }
+            } else {
+                try (ZipOutputStream zip = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(out)))) {
+                    for (File f : parts) zip(zip, f, f.getName(), out);
+                }
+            }
+        } catch (IOException e) {
+            out.delete();
+            throw e;
+        }
+        return out.getName();
+    }
+
+    static String shell(Context c, String command, File cwd) throws Exception {
+        File out = File.createTempFile("sh", ".txt", c.getCacheDir());
+        Process p = new ProcessBuilder("sh", "-c", command).directory(cwd.isDirectory() ? cwd : c.getFilesDir())
+                .redirectErrorStream(true).redirectOutput(out).start();
+        boolean finished = p.waitFor(15, TimeUnit.SECONDS);
+        if (!finished) p.destroyForcibly();
+        try (InputStream in = new FileInputStream(out)) {
+            return new String(readUpTo(in, 64 * 1024), StandardCharsets.UTF_8) + (finished ? "" : "\n[15 sn sonunda durduruldu]");
+        } finally {
+            out.delete();
+        }
+    }
+}

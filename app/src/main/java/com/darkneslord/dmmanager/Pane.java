@@ -1,0 +1,235 @@
+package com.darkneslord.dmmanager;
+
+import android.app.*;
+import android.content.*;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.os.*;
+import android.text.*;
+import android.view.*;
+import android.widget.*;
+import java.io.File;
+import java.util.*;
+import java.text.Collator;
+import java.text.SimpleDateFormat;
+
+/** Bir dosya paneli: yol, geçmiş, seçim ve geri dönüştürülen satırlar. */
+final class Pane extends BaseAdapter {
+    final MainActivity app;
+    final ListView view;
+    final FrameLayout frame;
+    String path, query = "";
+    final ArrayDeque<String> back = new ArrayDeque<>(), forward = new ArrayDeque<>();
+    final LinkedHashSet<String> sel = new LinkedHashSet<>();
+    List<Engine.Item> items = new ArrayList<>();
+    private List<Engine.Item> all = new ArrayList<>();
+    boolean archive;
+    private int generation;
+    private SimpleDateFormat date;
+    private int downX, downY, downPos;
+    private boolean swiping;
+
+    Pane(MainActivity app, String path) {
+        this.app = app;
+        this.path = path;
+        date = Ui.dateFormat(app);
+        frame = new FrameLayout(app);
+        view = new ListView(app);
+        view.setDivider(null);
+        view.setFastScrollEnabled(true);
+        view.setVerticalScrollBarEnabled(true);
+        view.setAdapter(this);
+        frame.addView(view);
+        view.setOnItemClickListener((p, v, pos, id) -> {
+            app.activate(this);
+            if (pos == 0) up();
+            else if (!sel.isEmpty()) toggle(items.get(pos - 1).name);
+            else app.open(this, items.get(pos - 1));
+        });
+        view.setOnItemLongClickListener((p, v, pos, id) -> {
+            app.activate(this);
+            if (pos > 0) app.menu(this, items.get(pos - 1));
+            return true;
+        });
+        // Satırı yana kaydırmak seçer.
+        view.setOnTouchListener((v, e) -> {
+            int x = (int) e.getX(), y = (int) e.getY();
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    app.activate(this);
+                    downX = x;
+                    downY = y;
+                    downPos = view.pointToPosition(x, y);
+                    swiping = false;
+                    break;
+                case MotionEvent.ACTION_MOVE:
+                    if (!swiping && downPos > 0 && Math.abs(x - downX) > Ui.dp(app, 24) && Math.abs(x - downX) > 2 * Math.abs(y - downY)) {
+                        swiping = true;
+                        MotionEvent cancel = MotionEvent.obtain(e);
+                        cancel.setAction(MotionEvent.ACTION_CANCEL);
+                        view.onTouchEvent(cancel);
+                        cancel.recycle();
+                    }
+                    if (swiping) return true;
+                    break;
+                case MotionEvent.ACTION_UP:
+                    if (swiping) {
+                        if (Math.abs(x - downX) > Ui.dp(app, 40) && downPos - 1 < items.size()) toggle(items.get(downPos - 1).name);
+                        swiping = false;
+                        return true;
+                    }
+                    break;
+                case MotionEvent.ACTION_CANCEL:
+                    swiping = false;
+                    break;
+                default:
+                    break;
+            }
+            return false;
+        });
+    }
+
+    String parent() {
+        File p = new File(path).getParentFile();
+        return p == null ? "/" : p.getPath();
+    }
+
+    String child(String name) { return (path.endsWith("/") ? path : path + "/") + name; }
+
+    void up() { if (!path.equals("/")) go(parent()); }
+
+    void go(String to) {
+        if (to.equals(path)) { reload(null); return; }
+        back.push(path);
+        forward.clear();
+        move(to);
+    }
+
+    void history(boolean backwards) {
+        ArrayDeque<String> from = backwards ? back : forward, to = backwards ? forward : back;
+        if (from.isEmpty()) return;
+        to.push(path);
+        move(from.pop());
+    }
+
+    private void move(String to) {
+        path = to;
+        query = "";
+        sel.clear();
+        all = new ArrayList<>();
+        items = new ArrayList<>();
+        notifyDataSetChanged();
+        reload(() -> view.setSelection(0));
+    }
+
+    /** Klasörü arka planda yeniden okur. */
+    void reload(Runnable after) {
+        int g = ++generation;
+        String p = path;
+        date = Ui.dateFormat(app);
+        Ui.IO.execute(() -> {
+            List<Engine.Item> list = Engine.list(app, p);
+            boolean inArchive = Engine.archiveOf(p) != null;
+            Ui.MAIN.post(() -> {
+                if (g != generation) return;
+                if (list == null) {
+                    if (!p.equals("/")) { path = parent(); reload(after); }
+                    return;
+                }
+                all = list;
+                archive = inArchive;
+                Set<String> names = new HashSet<>();
+                for (Engine.Item i : list) names.add(i.name);
+                sel.retainAll(names);
+                arrange();
+                if (after != null) after.run();
+                app.status();
+            });
+        });
+    }
+
+    /** Sıralar ve süzer (diske dokunmaz). */
+    void arrange() {
+        SharedPreferences s = Ui.prefs(app);
+        boolean hidden = s.getBoolean("hidden", true), desc = s.getBoolean("desc", false);
+        int sort = s.getInt("sort", 0);
+        Locale tr = new Locale("tr");
+        Collator collator = Collator.getInstance(tr);
+        Comparator<Engine.Item> by = (a, b) -> collator.compare(a.name, b.name);
+        if (sort == 1) by = Comparator.<Engine.Item>comparingLong(a -> a.size).thenComparing(by);
+        if (sort == 2) by = Comparator.<Engine.Item>comparingLong(a -> a.time).thenComparing(by);
+        if (sort == 3) by = Comparator.<Engine.Item, String>comparing(a -> ext(a.name)).thenComparing(by);
+        if (desc) by = by.reversed();
+        String q = query.toLowerCase(tr);
+        List<Engine.Item> r = new ArrayList<>();
+        for (Engine.Item i : all)
+            if ((hidden || !i.name.startsWith(".")) && (q.isEmpty() || i.name.toLowerCase(tr).contains(q))) r.add(i);
+        Comparator<Engine.Item> order = by;
+        r.sort((a, b) -> a.dir != b.dir ? (a.dir ? -1 : 1) : order.compare(a, b));
+        items = r;
+        notifyDataSetChanged();
+    }
+
+    void toggle(String name) {
+        if (!sel.remove(name)) sel.add(name);
+        notifyDataSetChanged();
+        app.status();
+    }
+
+    static String ext(String n) {
+        int d = n.lastIndexOf('.');
+        return d < 0 ? "" : n.substring(d + 1).toLowerCase(Locale.ROOT);
+    }
+
+    Engine.Item find(String name) {
+        for (Engine.Item i : items) if (i.name.equals(name)) return i;
+        return null;
+    }
+
+    @Override public int getCount() { return items.size() + 1; }
+    @Override public Object getItem(int i) { return i; }
+    @Override public long getItemId(int i) { return i; }
+
+    private static final class Row {
+        TextView name, info;
+        Tile tile;
+    }
+
+    @Override public View getView(int position, View convert, ViewGroup parent) {
+        Row h;
+        if (convert == null) {
+            h = new Row();
+            LinearLayout r = Ui.row(app);
+            Ui.pad(r, 5, 4, 3, 2);
+            r.setMinimumHeight(Ui.dp(app, 40));
+            h.tile = new Tile(app, 28);
+            r.addView(h.tile, Ui.dp(app, 28), Ui.dp(app, 28));
+            LinearLayout col = Ui.column(app);
+            Ui.pad(col, 4, 0, 0, 0);
+            h.name = Ui.bold(Ui.text(app, "", 13.5f, Ui.tx(app)));
+            h.name.setMaxLines(2);
+            h.name.setEllipsize(TextUtils.TruncateAt.END);
+            h.info = Ui.text(app, "", 10, Ui.mu(app));
+            h.info.setSingleLine(true);
+            col.addView(h.name);
+            col.addView(h.info);
+            r.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
+            r.setTag(h);
+            convert = r;
+        } else h = (Row) convert.getTag();
+        if (position == 0) {
+            h.name.setText("..");
+            h.info.setVisibility(View.GONE);
+            h.tile.folder();
+            convert.setBackgroundColor(0);
+            return convert;
+        }
+        Engine.Item i = items.get(position - 1);
+        h.name.setText(i.name);
+        h.info.setVisibility(View.VISIBLE);
+        h.info.setText(date.format(new Date(i.time)) + (i.dir ? "" : "  " + Ui.mt(i.size)));
+        h.tile.show(i);
+        convert.setBackgroundColor(sel.contains(i.name) ? Ui.sel(app) : 0);
+        return convert;
+    }
+}
