@@ -46,6 +46,7 @@ public class MainActivity extends BaseActivity {
         panes[0] = new Pane(this, state != null ? state.getString("p0", home) : home);
         panes[1] = new Pane(this, state != null ? state.getString("p1", STORAGE + "/Download") : STORAGE + "/Download");
         build();
+        if (state != null && state.getBoolean("drawer")) drawer(true);
         if (!allowed()) askPermission();
     }
 
@@ -53,6 +54,7 @@ public class MainActivity extends BaseActivity {
         super.onSaveInstanceState(out);
         out.putString("p0", panes[0].path);
         out.putString("p1", panes[1].path);
+        out.putBoolean("drawer", drawer.getVisibility() == View.VISIBLE);
     }
 
     @Override protected void onResume() {
@@ -269,9 +271,19 @@ public class MainActivity extends BaseActivity {
     }
 
     private void bookmarks() {
-        List<String> m = marks();
-        if (m.isEmpty()) Ui.toast(this, "Yer imi yok");
-        else Ui.list(this, "Yer imleri", m, i -> pane().go(m.get(i)));
+        Sheet.show(this, new Sheet.Source() {
+            @Override public List<String> list(boolean history) { return history ? Pane.visited(MainActivity.this) : marks(); }
+            @Override public void open(String path) { pane().go(path); }
+            @Override public void remove(boolean history, String path) {
+                List<String> x = list(history);
+                x.remove(path);
+                if (history) Pane.saveVisited(MainActivity.this, x); else saveMarks(x);
+            }
+            @Override public void clear(boolean history) {
+                if (history) Pane.saveVisited(MainActivity.this, new ArrayList<>()); else saveMarks(new ArrayList<>());
+            }
+            @Override public void addCurrent() { mark(pane().path); }
+        });
     }
 
     /** Seçili dosyalarla aynı uzantıdaki tüm dosyaları seçer. */
@@ -1084,7 +1096,7 @@ public class MainActivity extends BaseActivity {
             Ui.prefs(this).edit().putInt("theme", Ui.dark(this) ? 1 : 2).apply();
             recreate();
         }), Ui.dp(this, 46), Ui.dp(this, 46));
-        head.addView(Ui.button(this, R.drawable.i_more, on, "Seçenekler", () -> { drawer(false); drawerMenu(); }), Ui.dp(this, 46), Ui.dp(this, 46));
+        head.addView(Ui.button(this, R.drawable.i_more, on, "Çekmece seçenekleri", this::drawerMenu), Ui.dp(this, 46), Ui.dp(this, 46));
         l.addView(head, -1, Ui.dp(this, 62));
 
         LinearLayout local = section(l, "Yerel");
@@ -1134,6 +1146,7 @@ public class MainActivity extends BaseActivity {
     }
 
     private void place(LinearLayout l, int icon, String name, String path, boolean usage, Runnable run, Runnable remove) {
+        if (path == null && Ui.prefs(this).getStringSet("hiddenTools", new HashSet<>()).contains(name)) return;
         LinearLayout r = Ui.row(this);
         Ui.pad(r, 14, 8, 14, 8);
         Ui.ripple(r);
@@ -1166,16 +1179,62 @@ public class MainActivity extends BaseActivity {
         l.addView(r);
     }
 
+    /** Çekmece açık kalır, menü üstünde durur. */
     private void drawerMenu() {
         LinearLayout l = Ui.column(this);
         boolean follow = Ui.prefs(this).getInt("theme", 1) == 0;
-        popItem(l, R.drawable.i_shirt, "Tema takip sistemi" + (follow ? "  ✓" : ""), () -> {
+        CheckBox box = new CheckBox(this);
+        box.setChecked(follow);
+        box.setClickable(false);
+        box.setButtonTintList(android.content.res.ColorStateList.valueOf(Ui.accent(this)));
+        drawerItem(l, R.drawable.i_shirt, "Tema takip sistemi", box, () -> {
             Ui.prefs(this).edit().putInt("theme", follow ? (Ui.dark(this) ? 2 : 1) : 0).apply();
             recreate();
         });
-        popItem(l, R.drawable.i_plus, "Ağ depolama alanı ekle", () -> soon("Ağ depolama"));
-        popItem(l, R.drawable.i_bmark, "Yerel depolama ekle", () -> mark(pane().path));
-        popItem(l, R.drawable.i_gear, "Tercihler", () -> startActivity(new Intent(this, PrefsActivity.class)));
-        showPopup(l);
+        drawerItem(l, R.drawable.g_add, "Ağ depolama alanı ekle", Ui.text(this, "▸", 14, Ui.mu(this)), () -> soon("Ağ depolama"));
+        drawerItem(l, R.drawable.g_add, "Yerel depolama ekle", null, () -> { mark(pane().path); fillDrawer(); });
+        drawerItem(l, R.drawable.i_folder, "Ağ grubu ekle", null, () -> soon("Ağ grubu"));
+        drawerItem(l, R.drawable.g_build, "Araçlar grubunu yönet", null, this::manageTools);
+        drawerItem(l, R.drawable.g_settings, "Tercihler", null, () -> startActivity(new Intent(this, PrefsActivity.class)));
+        ScrollView sv = new ScrollView(this);
+        sv.addView(l);
+        popup = new PopupWindow(sv, Ui.dp(this, 264), -2, true);
+        popup.setBackgroundDrawable(Ui.round(Ui.card(this), Ui.dp(this, 2)));
+        popup.setElevation(Ui.dp(this, 16));
+        popup.showAtLocation(root, Gravity.TOP | Gravity.END, 0, Ui.dp(this, 39));
+    }
+
+    private void drawerItem(LinearLayout l, int icon, String label, View end, Runnable run) {
+        LinearLayout r = Ui.row(this);
+        Ui.pad(r, 10, 0, 12, 0);
+        Ui.ripple(r);
+        ImageView v = new ImageView(this);
+        v.setImageDrawable(Ui.icon(this, icon, Ui.tx(this)));
+        r.addView(v, Ui.dp(this, 20), Ui.dp(this, 20));
+        TextView t = Ui.text(this, label, 16, Ui.tx(this));
+        t.setSingleLine(true);
+        Ui.pad(t, 10, 0, 0, 0);
+        r.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        if (end != null) r.addView(end);
+        r.setOnClickListener(x -> { popup.dismiss(); run.run(); });
+        l.addView(r, -1, Ui.dp(this, 48));
+    }
+
+    private static final String[] TOOLS = {"Geri dönüşüm Kutusu", "Yüklü Uygulamalar", "Metin Editörü", "Terminal Simülatörü",
+            "Depolama Analizi", "Eklenti Yöneticisi", "Uzak Yönetici", "Hızlı aktarım", "MCP Hizmeti"};
+
+    private void manageTools() {
+        Set<String> hidden = new HashSet<>(Ui.prefs(this).getStringSet("hiddenTools", new HashSet<>()));
+        boolean[] on = new boolean[TOOLS.length];
+        for (int i = 0; i < TOOLS.length; i++) on[i] = !hidden.contains(TOOLS[i]);
+        new AlertDialog.Builder(this).setTitle("Araçlar grubunu yönet")
+                .setMultiChoiceItems(TOOLS, on, (d, i, checked) -> {
+                    if (checked) hidden.remove(TOOLS[i]); else hidden.add(TOOLS[i]);
+                })
+                .setNegativeButton("İptal", null)
+                .setPositiveButton("Tamam", (d, w) -> {
+                    Ui.prefs(this).edit().putStringSet("hiddenTools", hidden).apply();
+                    fillDrawer();
+                }).show();
     }
 }

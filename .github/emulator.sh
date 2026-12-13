@@ -89,6 +89,16 @@ adb pull "/sdcard/Download/deneme_mod (2)_mod.apk" y.apk && mkdir -p y && unzip 
 adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5
 tap "Download/"; tap "Download"
 tap "deneme.apk"; tap "İşlev"; tap "DEX düzenle (smali)"; tap "Dex2Smali"; sleep 25; shot 50-dex2smali; tap "Kapat"
+# çekmece menüsü ve yer imi paneli
+adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5
+tap "Menü"; tap "Çekmece seçenekleri"; shot 57-cekmece-menu; tap "Araçlar grubunu yönet"; shot 58-araclar; tap "Tamam"
+adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5
+read W H <<< $(adb shell wm size | grep -o "[0-9]*x[0-9]*" | tr x " ")
+tap "Download/"; tap "Download"
+D=$(adb shell wm density | grep -o "[0-9]*$" | tail -1)
+Y=$((H - 76 * D / 160))
+adb shell input swipe $((W / 2)) $Y $((W / 2)) $((Y - H / 4)) 200; sleep 2; shot 59-yerimleri; tap "Geçmiş"; shot 60-gecmis
+adb shell input keyevent 4
 # hızlı düzenleme ve klonlama
 adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5
 tap "Download/"; tap "Download"

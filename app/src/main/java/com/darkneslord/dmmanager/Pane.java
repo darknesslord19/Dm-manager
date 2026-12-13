@@ -102,7 +102,22 @@ final class Pane extends BaseAdapter {
         if (to.equals(path)) { reload(null); return; }
         back.push(path);
         forward.clear();
+        List<String> v = visited(app);
+        v.remove(to);
+        v.add(0, to);
+        saveVisited(app, v.size() > 50 ? v.subList(0, 50) : v);
         move(to);
+    }
+
+    /** Gezilen klasörler, en yenisi başta. */
+    static List<String> visited(android.content.Context c) {
+        List<String> r = new ArrayList<>();
+        for (String x : Ui.prefs(c).getString("visited", "").split("\n")) if (!x.isEmpty()) r.add(x);
+        return r;
+    }
+
+    static void saveVisited(android.content.Context c, List<String> v) {
+        Ui.prefs(c).edit().putString("visited", android.text.TextUtils.join("\n", v)).apply();
     }
 
     void history(boolean backwards) {
