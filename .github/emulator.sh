@@ -134,6 +134,7 @@ adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5
 adb shell dumpsys gfxinfo $P reset >/dev/null
 for i in 1 2 3 4 5 6; do adb shell input swipe 200 1200 200 300 120; done
 adb shell dumpsys gfxinfo $P | grep -E "Total frames|Janky|percentile" > shots/akicilik.txt
+. .github/yeni.sh
 adb logcat -d -b crash > shots/cokme.txt
 adb logcat -d | grep -E "AndroidRuntime|$P" | tail -100 >> shots/cokme.txt
 # Düzenlenip imzalanan APK'lar gerçekten okunuyor ve kuruluyor mu?

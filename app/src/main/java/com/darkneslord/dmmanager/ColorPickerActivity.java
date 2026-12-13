@@ -27,7 +27,11 @@ public class ColorPickerActivity extends Activity {
             return;
         }
         asked = true;
-        startActivityForResult(getSystemService(MediaProjectionManager.class).createScreenCaptureIntent(), 1);
+        MediaProjectionManager m = getSystemService(MediaProjectionManager.class);
+        // Android 14+: tek uygulama değil tüm ekran paylaşılmalı.
+        startActivityForResult(Build.VERSION.SDK_INT >= 34
+                ? m.createScreenCaptureIntent(android.media.projection.MediaProjectionConfig.createConfigForDefaultDisplay())
+                : m.createScreenCaptureIntent(), 1);
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {

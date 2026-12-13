@@ -110,6 +110,9 @@ public class ServerService extends Service {
         FtpServerFactory factory = new FtpServerFactory();
         ListenerFactory listener = new ListenerFactory();
         listener.setPort(FTP_PORT);
+        org.apache.ftpserver.DataConnectionConfigurationFactory data = new org.apache.ftpserver.DataConnectionConfigurationFactory();
+        data.setPassivePorts("2300-2309");
+        listener.setDataConnectionConfiguration(data.createDataConnectionConfiguration());
         factory.addListener("default", listener.createListener());
         factory.setUserManager(new org.apache.ftpserver.ftplet.UserManager() {
             @Override public User getUserByName(String n) { return name.equals(n) ? user : null; }
