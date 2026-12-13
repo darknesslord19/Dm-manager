@@ -59,7 +59,7 @@ public class DexActivity extends BaseActivity {
         TextView t = Ui.text(this, title == null ? "Dex Editör" : title, 20, on);
         t.setSingleLine(true);
         names.addView(t);
-        subtitle = Ui.text(this, source.getName(), 12, on);
+        subtitle = Ui.text(this, "Geçici proje", 12, on);
         subtitle.setSingleLine(true);
         subtitle.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         names.addView(subtitle);
@@ -115,7 +115,6 @@ public class DexActivity extends BaseActivity {
         dex = s;
         pool = null;
         found = null;
-        subtitle.setText(s.dexNames());
         fill();
     }
 
