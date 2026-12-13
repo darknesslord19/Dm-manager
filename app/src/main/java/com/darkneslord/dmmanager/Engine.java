@@ -375,7 +375,7 @@ final class Engine {
 
     static final class App {
         String name, pkg, ver;
-        long size, time;
+        long size, splitSize, time;
         boolean system, split;
     }
 
@@ -387,6 +387,7 @@ final class Engine {
             if (a == null) continue;
             App x = new App();
             for (File f : apkFiles(a)) x.size += f.length();
+            x.splitSize = x.size - new File(a.sourceDir).length();
             x.name = String.valueOf(a.loadLabel(pm));
             x.pkg = p.packageName;
             x.ver = String.valueOf(p.versionName);

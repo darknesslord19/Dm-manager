@@ -164,9 +164,12 @@ public class MainActivity extends BaseActivity {
         sync.setOnLongClickListener(v -> { filter(); return true; });
         ImageView up = Ui.button(this, R.drawable.i_up, fc, "Üst klasör", () -> pane().up());
         up.setOnLongClickListener(v -> { jump(); return true; });
-        for (ImageView b : new ImageView[]{backButton, forwardButton,
-                Ui.button(this, R.drawable.i_plus, fc, "Yeni", this::create), sync, up}) {
-            Ui.pad(b, 0, 15, 0, 15);
+        ImageView[] buttons = {backButton, forwardButton, Ui.button(this, R.drawable.i_plus, fc, "Yeni", this::create), sync, up};
+        // İkon boyları orijinaldeki gibi: her simge için ayrı iç boşluk.
+        int[] inset = {18, 18, 18, 16, 17};
+        for (int i = 0; i < buttons.length; i++) {
+            ImageView b = buttons[i];
+            Ui.pad(b, 0, inset[i], 0, inset[i]);
             footer.addView(b, new LinearLayout.LayoutParams(0, -1, 1));
         }
         main.addView(footer, -1, Ui.dp(this, 56));
