@@ -22,6 +22,20 @@ tap "Seçenekler"; tap "Tercihler"; tap "Tema rengi"; shot 09-tema-rengi; adb sh
 tap "Projeler/"; tap "Projeler"; shot 10-800-dosya
 tap "Seçenekler"; tap "Tercihler"; tap "Tema rengi"; tap "#6E57B0"; adb shell input keyevent 4; shot 11-renkli
 tap "Menü"; tap "DM Manager"; tap "Kullanıcı Bilgisi"; shot 12-kullanici; adb shell input keyevent 4
+# APK imzalama: önce test anahtarı, sonra dosyadan (tek kullanımlık) anahtar
+openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj "/CN=Deneme" -keyout k.pem -out deneme.x509.pem
+openssl pkcs8 -topk8 -nocrypt -in k.pem -outform DER -out deneme.pk8
+adb push deneme.pk8 deneme.x509.pem /sdcard/Download/
+APKSIGNER=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/apksigner
+adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5
+tap "Download/"; tap "Download"
+tap "deneme.apk"; tap "İşlev"; tap "APK imzala"; shot 13-imzala
+tap "Tamam"; sleep 5; shot 14-test-imzali; tap "Kapat"
+adb pull /sdcard/Download/deneme_sign.apk s1.apk && $APKSIGNER verify -v --print-certs s1.apk | head -12 > shots/imza.txt
+tap "deneme.apk"; tap "İşlev"; tap "APK imzala"; tap "Anahtar: Test anahtarı  ▾"; tap "pk8 + x509.pem seç"; shot 15-anahtar
+tap "deneme.pk8"; tap "deneme.x509.pem"; tap "Tamam"; sleep 5; shot 16-pk8-imzali; tap "Kapat"
+adb pull "/sdcard/Download/deneme_sign (1).apk" s2.apk || adb shell ls /sdcard/Download >> shots/imza.txt
+$APKSIGNER verify -v --print-certs s2.apk | head -12 >> shots/imza.txt
 adb shell dumpsys gfxinfo $P reset >/dev/null
 for i in 1 2 3 4 5 6; do adb shell input swipe 200 1200 200 300 120; done
 adb shell dumpsys gfxinfo $P | grep -E "Total frames|Janky|percentile" > shots/akicilik.txt

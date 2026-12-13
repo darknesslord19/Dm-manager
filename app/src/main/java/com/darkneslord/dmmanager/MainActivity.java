@@ -360,11 +360,21 @@ public class MainActivity extends BaseActivity {
                     "Dosya boyutu", Ui.mt(item.size), "İmza (SHA-256)", (String) r[3],
                     "Hedef SDK", "API " + info.applicationInfo.targetSdkVersion, "Minimum SDK", "API " + info.applicationInfo.minSdkVersion));
             new AlertDialog.Builder(this).setView(box)
-                    .setNeutralButton("İşlev", (d, w) -> soon("APK araçları"))
+                    .setNeutralButton("İşlev", (d, w) -> apkActions(p, item))
                     .setNegativeButton("Göster", (d, w) -> p.go(item.path))
                     .setPositiveButton("Kur", (d, w) -> external(item.path, false)).show();
         });
     }
+
+    private void apkActions(Pane p, Engine.Item item) {
+        Ui.list(this, "İşlev", Arrays.asList("APK imzala", "İmzayı doğrula", "Arşiv olarak aç"), k -> {
+            if (k == 0) sign(item.path);
+            else if (k == 1) Ui.task(this, () -> Signer.verify(new File(item.path)), r -> { if (r != null) Ui.message(this, "İmza", r); });
+            else p.go(item.path);
+        });
+    }
+
+    private void sign(String path) { SignDialog.open(this, new File(path), this::refresh); }
 
     private void soon(String name) { Ui.message(this, name, "Bu özellik sonraki aşamada eklenecek."); }
 
@@ -652,7 +662,7 @@ public class MainActivity extends BaseActivity {
         item(g, d, R.drawable.i_info, "Özellik", many ? null : () -> properties(i), null);
         item(g, d, R.drawable.i_share, "Paylaş", many || i.dir || p.archive ? null : () -> external(i.path, true), null);
         item(g, d, R.drawable.i_upl, "Çıkart...", !many && !i.dir && !p.archive && Engine.isArchiveName(i.name) ? () -> extract(i) : null, null);
-        item(g, d, R.drawable.i_key, "İmza dosyası", !many && !p.archive && Pane.ext(i.name).equals("apk") ? () -> soon("APK imzalama") : null, null);
+        item(g, d, R.drawable.i_key, "İmza dosyası", !many && !p.archive && Pane.ext(i.name).equals("apk") ? () -> sign(i.path) : null, null);
         item(g, d, R.drawable.i_check, "İle aç...", many || i.dir ? null : () -> openWith(p, i), null);
         item(g, d, R.drawable.i_bmark, "Yer imi ekle", () -> mark(!many && i.dir ? i.path : p.path), null);
         d.setContentView(g);
