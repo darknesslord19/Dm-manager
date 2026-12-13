@@ -15,7 +15,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Satır numaralı, görünen kısmı renklendirilen kod alanı. */
-final class CodeView extends EditText {
+class CodeView extends EditText {
     private static final Pattern TOKENS = Pattern.compile(
             "(<!--.*?-->|/\\*.*?\\*/|//[^\\n]*|(?m:^\\s*#[^\\n]*))|(\"(?:[^\"\\\\\\n]|\\\\.)*\")|(</?[\\w:.\\-]+|/?>)"
             + "|\\b(abstract|boolean|break|case|catch|class|const|continue|default|do|double|else|extends|false|final|finally|float|for|function|if|implements|import|int|interface|let|long|new|null|package|private|protected|public|return|static|super|switch|this|throw|throws|true|try|var|void|while)\\b|\\b(\\d+)\\b", Pattern.DOTALL);
