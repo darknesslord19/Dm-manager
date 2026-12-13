@@ -241,7 +241,7 @@ public class DexActivity extends BaseActivity {
                 box.addView(line, -1, 1);
                 v = box;
             }
-            ((TextView) ((ViewGroup) v).getChildAt(0)).setText(r.text.length() > 500 ? r.text.substring(0, 500) : r.text);
+            ((TextView) ((ViewGroup) v).getChildAt(0)).setText((r.text.length() > 500 ? r.text.substring(0, 500) : r.text).replaceAll("[\\p{Cc}&&[^\\n\\t]]", "·"));
         } else if (r.kind == ACTION) {
             if (v == null) {
                 LinearLayout line = Ui.row(this);

@@ -1,5 +1,6 @@
 set -x
 P=com.darkneslord.dmmanager
+AAPT2=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/aapt2
 mkdir -p shots
 adb install -g app/build/outputs/apk/debug/app-debug.apk
 adb shell appops set $P MANAGE_EXTERNAL_STORAGE allow
@@ -88,6 +89,20 @@ adb pull "/sdcard/Download/deneme_mod (2)_mod.apk" y.apk && mkdir -p y && unzip 
 adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5
 tap "Download/"; tap "Download"
 tap "deneme.apk"; tap "İşlev"; tap "DEX düzenle (smali)"; tap "Dex2Smali"; sleep 25; shot 50-dex2smali; tap "Kapat"
+# hızlı düzenleme ve klonlama
+adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5
+tap "Download/"; tap "Download"
+tap "deneme.apk"; shot 51-apk-bilgi; tap "Göster"; sleep 2; shot 52-apk-icerik
+adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5
+tap "Download/"; tap "Download"
+tap "deneme.apk"; tap "İşlev"; tap "Hızlı düzenleme (klonla)"; sleep 4; shot 53-hizli
+tap "Yeni paket adı"; shot 54-klon; tap "Kaydet"; sleep 10; tap "Tamam"; sleep 10; shot 55-klon-imzali; tap "Kapat"
+adb pull /sdcard/Download/deneme_klon_sign.apk k.apk && $AAPT2 dump badging k.apk | grep -E "^package" > shots/klon.txt
+echo "kurulum: $(adb install k.apk 2>&1 | tail -1)" >> shots/klon.txt
+adb shell am start -W -n $P.clone1/$P.MainActivity | grep Status >> shots/klon.txt; sleep 4
+echo "pid: $(adb shell pidof $P.clone1)" >> shots/klon.txt; shot 56-klon-acik
+adb uninstall $P.clone1
+adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5
 adb shell dumpsys gfxinfo $P reset >/dev/null
 for i in 1 2 3 4 5 6; do adb shell input swipe 200 1200 200 300 120; done
 adb shell dumpsys gfxinfo $P | grep -E "Total frames|Janky|percentile" > shots/akicilik.txt

@@ -155,7 +155,13 @@ final class Pane extends BaseAdapter {
         int sort = s.getInt("sort", 0);
         Locale tr = new Locale("tr");
         Collator collator = Collator.getInstance(tr);
-        Comparator<Engine.Item> by = (a, b) -> natural(collator, a.name, b.name);
+        // Önce uzantısız ad: classes.dex, classes2.dex'ten önce gelir.
+        Comparator<Engine.Item> by = (a, b) -> {
+            int c = natural(collator, stem(a.name), stem(b.name));
+            return c != 0 ? c : natural(collator, a.name, b.name);
+        };
+        // APK içinde manifest, dex ve arsc dosyaları başta durur.
+        if (sort == 0 && archive) by = Comparator.<Engine.Item>comparingInt(a -> apkRank(a.name)).thenComparing(by);
         if (sort == 1) by = Comparator.<Engine.Item>comparingLong(a -> a.size).thenComparing(by);
         if (sort == 2) by = Comparator.<Engine.Item>comparingLong(a -> a.time).thenComparing(by);
         if (sort == 3) by = Comparator.<Engine.Item, String>comparing(a -> ext(a.name)).thenComparing(by);
@@ -168,6 +174,17 @@ final class Pane extends BaseAdapter {
         r.sort((a, b) -> a.dir != b.dir ? (a.dir ? -1 : 1) : order.compare(a, b));
         items = r;
         notifyDataSetChanged();
+    }
+
+    private static String stem(String n) {
+        int dot = n.lastIndexOf('.');
+        return dot > 0 ? n.substring(0, dot) : n;
+    }
+
+    private static int apkRank(String n) {
+        if (n.equals("AndroidManifest.xml")) return 0;
+        if (n.matches("classes\\d*\\.dex")) return 1;
+        return n.equals("resources.arsc") ? 2 : 3;
     }
 
     /** "metin", "!metin" (içermeyen), "/regex" ve "!/regex" süzgeçleri. */
@@ -266,7 +283,7 @@ final class Pane extends BaseAdapter {
         Engine.Item i = items.get(position - 1);
         h.name.setText(i.name);
         h.info.setVisibility(View.VISIBLE);
-        h.info.setText(date.format(new Date(i.time)) + (i.dir ? "" : "  " + Ui.mt(i.size)));
+        h.info.setText(date.format(new Date(i.time)) + (i.dir && !i.archived ? "" : "  " + Ui.mt(i.size)));
         h.tile.show(i);
         convert.setBackgroundColor(sel.contains(i.name) ? Ui.sel(app) : 0);
         return convert;

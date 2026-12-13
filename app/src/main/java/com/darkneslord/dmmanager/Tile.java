@@ -43,6 +43,9 @@ final class Tile extends FrameLayout {
         icon.setTag(null);
         icon.setImageDrawable(Ui.icon(getContext(), res, Color.WHITE));
         label.setText("");
+        label.setTextColor(Color.WHITE);
+        label.setTextSize(10);
+        label.setPadding(0, 0, 0, 0);
     }
 
     private void picture() {
@@ -92,6 +95,7 @@ final class Tile extends FrameLayout {
         else if (isImage(i.name)) glyph(R.drawable.i_image, 0xffff9800);
         else if (isAudio(i.name)) glyph(R.drawable.i_music, 0xffe53935);
         else if (isVideo(i.name)) glyph(R.drawable.i_video, 0xffb23b5e);
+        else if (i.name.equals("AndroidManifest.xml")) paper("<>", 0xff3961ac);
         else if (e.matches("java|kt|smali|xml|js|c|cpp|h")) glyph(R.drawable.i_code, 0xff673ab7);
         else if (e.matches("html?")) glyph(R.drawable.i_globe, 0xff2185bd);
         else if (e.matches("txt|md|csv|json|log|m3u|css|properties|prop")) glyph(R.drawable.i_text, 0xff314d9d);
@@ -99,8 +103,17 @@ final class Tile extends FrameLayout {
         else if (e.equals("sh")) glyph(R.drawable.i_term, 0xff455a64);
         else if (e.equals("arsc")) glyph(R.drawable.i_layers, 0xffd9a033);
         else if (e.equals("bak")) glyph(R.drawable.i_file, 0xff607d8b);
-        else if (e.equals("dex")) { glyph(R.drawable.i_file, 0xff5f9ea0); icon.setImageDrawable(null); label.setText("01"); }
+        else if (e.equals("dex")) paper("01", 0xff5f9ea0);
         else if (e.equals("py")) { glyph(R.drawable.i_file, 0xff3961ac); icon.setImageDrawable(null); label.setText("Py"); }
-        else glyph(R.drawable.i_file, 0xff6d4c41);
+        else glyph(R.drawable.i_file, 0xff607d8b);
+    }
+
+    /** Beyaz kâğıt üstünde kısa yazı: dex "01", manifest "<>". */
+    private void paper(String text, int color) {
+        glyph(R.drawable.g_file, color);
+        label.setText(text);
+        label.setTextColor(color);
+        label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size * 0.24f);
+        label.setPadding(0, size / 5, 0, 0);
     }
 }

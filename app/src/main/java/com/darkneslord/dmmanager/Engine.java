@@ -111,9 +111,14 @@ final class Engine {
                 String rest = e.getName().substring(prefix.length());
                 int slash = rest.indexOf('/');
                 String name = slash < 0 ? rest : rest.substring(0, slash);
-                if (name.isEmpty() || found.containsKey(name)) continue;
+                if (name.isEmpty()) continue;
+                Item known = found.get(name);
+                if (known != null) {
+                    if (known.dir) known.size += Math.max(0, e.getSize());
+                    continue;
+                }
                 boolean dir = slash >= 0;
-                Item i = item(path, name, dir, dir ? 0 : e.getSize(), e.getTime());
+                Item i = item(path, name, dir, Math.max(0, e.getSize()), e.getTime());
                 i.archived = true;
                 found.put(name, i);
             }

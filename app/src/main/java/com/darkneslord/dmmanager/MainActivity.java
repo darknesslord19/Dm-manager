@@ -397,37 +397,66 @@ public class MainActivity extends BaseActivity {
             if (info.signingInfo != null) {
                 Signature[] sigs = info.signingInfo.getApkContentsSigners();
                 if (sigs != null && sigs.length > 0)
-                    signer = Engine.hex(MessageDigest.getInstance("SHA-256").digest(sigs[0].toByteArray())).substring(0, 16) + "…";
+                    signer = Engine.hex(MessageDigest.getInstance("SHA-256").digest(sigs[0].toByteArray()));
             }
-            Object[] r = {info, String.valueOf(info.applicationInfo.loadLabel(pm)), info.applicationInfo.loadIcon(pm), signer};
+            File file = new File(item.path);
+            Object[] r = {info, String.valueOf(info.applicationInfo.loadLabel(pm)), info.applicationInfo.loadIcon(pm), signer,
+                    ApkInfo.schemes(file), ApkInfo.protection(file)};
             return r;
         }, r -> {
             if (r == null) return;
             PackageInfo info = (PackageInfo) r[0];
             LinearLayout box = Ui.column(this);
             LinearLayout head = Ui.row(this);
-            Ui.pad(head, 20, 18, 20, 4);
+            Ui.pad(head, 18, 18, 18, 8);
             ImageView icon = new ImageView(this);
             icon.setImageDrawable((Drawable) r[2]);
             head.addView(icon, Ui.dp(this, 48), Ui.dp(this, 48));
             LinearLayout names = Ui.column(this);
             Ui.pad(names, 12, 0, 0, 0);
-            names.addView(Ui.text(this, (String) r[1], 19, Ui.tx(this)));
-            names.addView(Ui.text(this, String.valueOf(info.versionName), 13, Ui.mu(this)));
+            TextView title = Ui.text(this, (String) r[1], 21, Ui.tx(this));
+            title.setOnClickListener(v -> copy("Uygulama adı", (String) r[1]));
+            names.addView(title);
+            TextView version = Ui.text(this, String.valueOf(info.versionName), 13, Ui.mu(this));
+            version.setOnClickListener(v -> copy("Sürüm", String.valueOf(info.versionName)));
+            names.addView(version);
             head.addView(names);
             box.addView(head);
-            box.addView(Ui.pairs(this, "Paket ismi", info.packageName, "Sürüm kodu", String.valueOf(info.getLongVersionCode()),
-                    "Dosya boyutu", Ui.mt(item.size), "İmza (SHA-256)", (String) r[3],
-                    "Hedef SDK", "API " + info.applicationInfo.targetSdkVersion, "Minimum SDK", "API " + info.applicationInfo.minSdkVersion));
-            new AlertDialog.Builder(this).setView(box)
+            String[] rows = {"Paket ismi", info.packageName, "Sürüm kodu", String.valueOf(info.getLongVersionCode()),
+                    "Dosya boyutu", Ui.mt(item.size), "İmzalandı", (String) r[4], "Koruma", (String) r[5], "İmza (SHA-256)", (String) r[3],
+                    "Yol", item.path, "Hedef SDK", ApkInfo.android(info.applicationInfo.targetSdkVersion),
+                    "Minimum SDK", ApkInfo.android(info.applicationInfo.minSdkVersion)};
+            for (int i = 0; i < rows.length; i += 2) {
+                String key = rows[i], value = rows[i + 1];
+                LinearLayout line = Ui.row(this);
+                Ui.pad(line, 18, 3, 18, 3);
+                Ui.ripple(line);
+                line.addView(Ui.text(this, key, 15, Ui.tx(this)), Ui.dp(this, 118), -2);
+                TextView v = Ui.text(this, value, 15, Ui.mu(this));
+                v.setSingleLine(true);
+                v.setEllipsize(key.equals("Yol") ? android.text.TextUtils.TruncateAt.START : android.text.TextUtils.TruncateAt.END);
+                line.addView(v, new LinearLayout.LayoutParams(0, -2, 1));
+                line.setOnClickListener(x -> copy(key, value));
+                box.addView(line);
+            }
+            ScrollView scroll = new ScrollView(this);
+            scroll.addView(box);
+            new AlertDialog.Builder(this).setView(scroll)
                     .setNeutralButton("İşlev", (d, w) -> apkActions(p, item))
                     .setNegativeButton("Göster", (d, w) -> p.go(item.path))
                     .setPositiveButton("Kur", (d, w) -> external(item.path, false)).show();
         });
     }
 
+    private void copy(String what, String value) {
+        getSystemService(android.content.ClipboardManager.class).setPrimaryClip(android.content.ClipData.newPlainText(what, value));
+        Ui.toast(this, what + " kopyalandı");
+    }
+
     private void apkActions(Pane p, Engine.Item item) {
-        Ui.list(this, "İşlev", Arrays.asList("APK imzala", "İmzayı doğrula", "Arşiv olarak aç", "Manifest düzenle", "Metinleri düzenle (ARSC)", "DEX düzenle (smali)"), k -> {
+        Ui.list(this, "İşlev", Arrays.asList("Hızlı düzenleme (klonla)", "APK imzala", "İmzayı doğrula", "Arşiv olarak aç", "Manifest düzenle", "Metinleri düzenle (ARSC)", "DEX düzenle (smali)"), k0 -> {
+            if (k0 == 0) { QuickEdit.open(this, new File(item.path), this::refresh); return; }
+            int k = k0 - 1;
             if (k == 5) { openWith(new File(item.path), "classes.dex"); return; }
             if (k == 0) sign(item.path);
             else if (k == 3) editManifest(new File(item.path));
@@ -798,19 +827,32 @@ public class MainActivity extends BaseActivity {
         GridLayout g = new GridLayout(this);
         g.setColumnCount(2);
         Ui.pad(g, 6, 8, 6, 8);
-        item(g, d, R.drawable.i_copy, left ? "Kopyala ->" : "<- Kopyala", () -> transfer(names, false, false), () -> transfer(names, false, true));
-        item(g, d, R.drawable.i_cut, left ? "Taşı ->" : "<- Taşı", () -> transfer(names, true, false), () -> transfer(names, true, true));
-        item(g, d, R.drawable.i_trash, "Sil", () -> remove(names), null);
-        item(g, d, R.drawable.i_pencil, "Adlandır", () -> { if (many) batch(names); else rename(i.name); }, null);
-        item(g, d, R.drawable.i_wrench, "Araçlar", () -> tools(names), null);
-        item(g, d, R.drawable.i_down, "Sıkıştır", () -> compress(names), null);
-        item(g, d, R.drawable.i_info, "Özellik", many ? null : () -> properties(i), null);
-        item(g, d, R.drawable.i_share, "Paylaş", many || i.dir || p.archive ? null : () -> external(i.path, true), null);
-        item(g, d, R.drawable.i_upl, "Çıkart...", !many && !i.dir && !p.archive && Engine.isArchiveName(i.name) ? () -> extract(i) : null, null);
+        item(g, d, R.drawable.g_copy, left ? "Kopyala ->" : "<- Kopyala", () -> transfer(names, false, false), () -> transfer(names, false, true));
+        item(g, d, R.drawable.g_cut, left ? "Taşı ->" : "<- Taşı", () -> transfer(names, true, false), () -> transfer(names, true, true));
+        item(g, d, R.drawable.g_delete, "Sil", () -> remove(names), null);
+        item(g, d, R.drawable.g_edit, "Adlandır", () -> { if (many) batch(names); else rename(i.name); }, null);
+        item(g, d, R.drawable.g_build, "Araçlar", () -> tools(names), null);
+        item(g, d, R.drawable.g_download, "Sıkıştır", () -> compress(names), null);
+        item(g, d, R.drawable.g_info, "Özellik", many ? null : () -> properties(i), null);
+        item(g, d, R.drawable.g_share, "Paylaş", many || i.dir || p.archive ? null : () -> external(i.path, true), () -> copy("Yol", i.path));
+        item(g, d, R.drawable.g_upload, "Çıkart...", !many && !i.dir && !p.archive && Engine.isArchiveName(i.name) ? () -> extract(i) : null, null);
         item(g, d, R.drawable.i_key, "İmza dosyası", !many && !p.archive && Pane.ext(i.name).equals("apk") ? () -> sign(i.path) : null, null);
-        item(g, d, R.drawable.i_check, "İle aç...", many || i.dir ? null : () -> openWith(p, i), null);
-        item(g, d, R.drawable.i_bmark, "Yer imi ekle", () -> mark(!many && i.dir ? i.path : p.path), null);
-        d.setContentView(g);
+        item(g, d, R.drawable.g_done, "İle aç...", many || i.dir ? null : () -> openWith(p, i), null);
+        item(g, d, R.drawable.g_bookmarks, "Yer imi ekle", () -> mark(!many && i.dir ? i.path : p.path), null);
+        LinearLayout box = Ui.column(this);
+        LinearLayout top = Ui.row(this);
+        Ui.pad(top, 14, 10, 6, 8);
+        android.text.SpannableString hint = new android.text.SpannableString("Ek özellikleri etkinleştirmek için • ile işaretlenen menülere uzun basın");
+        int dot = hint.toString().indexOf('•');
+        hint.setSpan(new android.text.style.ForegroundColorSpan(0xff42a5f5), dot, dot + 1, 0);
+        top.addView(Ui.text(this, hint, 13, Ui.mu(this)), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView close = Ui.text(this, "✕", 15, Ui.mu(this));
+        Ui.pad(close, 12, 6, 12, 6);
+        close.setOnClickListener(x -> { Ui.prefs(this).edit().putBoolean("menuHint", false).apply(); top.setVisibility(View.GONE); });
+        top.addView(close);
+        if (Ui.prefs(this).getBoolean("menuHint", true)) box.addView(top);
+        box.addView(g);
+        d.setContentView(box);
         d.show();
         d.getWindow().setLayout(Math.min(Ui.dp(this, 340), getResources().getDisplayMetrics().widthPixels - Ui.dp(this, 24)), -2);
     }
@@ -821,8 +863,10 @@ public class MainActivity extends BaseActivity {
         Ui.ripple(r);
         ImageView v = new ImageView(this);
         v.setImageDrawable(Ui.icon(this, icon, Ui.tx(this)));
-        r.addView(v, Ui.dp(this, 20), Ui.dp(this, 20));
-        TextView t = Ui.text(this, quick == null ? label : label + " •", 14, Ui.tx(this));
+        r.addView(v, Ui.dp(this, 22), Ui.dp(this, 22));
+        android.text.SpannableString name = new android.text.SpannableString(quick == null ? label : label + " •");
+        if (quick != null) name.setSpan(new android.text.style.ForegroundColorSpan(0xff42a5f5), name.length() - 1, name.length(), 0);
+        TextView t = Ui.text(this, name, 15, Ui.tx(this));
         Ui.pad(t, 10, 0, 0, 0);
         r.addView(t);
         if (run == null) r.setAlpha(0.3f);

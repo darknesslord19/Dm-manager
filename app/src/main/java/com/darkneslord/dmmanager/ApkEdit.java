@@ -3,7 +3,10 @@ package com.darkneslord.dmmanager;
 import com.reandroid.apk.ApkModule;
 import com.reandroid.archive.ByteInputSource;
 import com.reandroid.archive.InputSource;
+import com.reandroid.arsc.chunk.PackageBlock;
 import com.reandroid.arsc.chunk.TableBlock;
+import com.reandroid.arsc.chunk.xml.ResXmlAttribute;
+import com.reandroid.arsc.chunk.xml.ResXmlElement;
 import com.reandroid.arsc.chunk.xml.AndroidManifestBlock;
 import com.reandroid.arsc.chunk.xml.ResXmlDocument;
 import com.reandroid.arsc.model.ResourceEntry;
@@ -129,6 +132,94 @@ final class ApkEdit {
         } finally {
             tmp.delete();
         }
+    }
+
+    static final class Quick {
+        /** null olan alanlar değiştirilmez. */
+        String label, packageName, versionName;
+        Integer versionCode, minSdk, targetSdk, installLocation;
+    }
+
+    static void quickEdit(File apk, Quick q, File out) throws Exception {
+        try (ApkModule m = ApkModule.loadApkFile(apk)) {
+            TableBlock table = m.getTableBlock();
+            AndroidManifestBlock manifest = m.getAndroidManifest();
+            if (manifest == null) throw new IOException("Manifest bulunamadı");
+            ResXmlElement root = manifest.getManifestElement();
+            if (q.versionCode != null) manifest.setVersionCode(q.versionCode);
+            if (q.versionName != null) manifest.setVersionName(q.versionName);
+            if (q.minSdk != null) manifest.setMinSdkVersion(q.minSdk);
+            if (q.targetSdk != null) manifest.setTargetSdkVersion(q.targetSdk);
+            if (q.installLocation != null)
+                root.getOrCreateAndroidAttribute("installLocation", android.R.attr.installLocation)
+                        .setTypeAndData(ValueType.DEC, q.installLocation);
+            if (q.label != null) {
+                manifest.setApplicationLabel(q.label);
+                // Başlatıcıdaki ad etkinliğin kendi etiketinden gelebilir.
+                for (ResXmlElement a : manifest.listActivities()) {
+                    ResXmlAttribute label = a.searchAttributeByResourceId(android.R.attr.label);
+                    if (label != null && launcher(a)) label.setValueAsString(q.label);
+                }
+            }
+            String old = manifest.getPackageName();
+            boolean renamed = q.packageName != null && !q.packageName.equals(old);
+            if (renamed) rename(manifest, root, old, q.packageName);
+            manifest.refreshFull();
+            replace(m, MANIFEST, manifest.getBytes());
+            if (renamed && table != null) {
+                boolean changed = false;
+                for (PackageBlock p : table.listPackages())
+                    if (old.equals(p.getName())) { p.setName(q.packageName); changed = true; }
+                if (changed) {
+                    table.refresh();
+                    replace(m, TABLE, table.getBytes());
+                }
+            }
+            write(m, out);
+        }
+    }
+
+    private static boolean launcher(ResXmlElement activity) {
+        for (Iterator<ResXmlAttribute> i = activity.recursiveAttributes(); i.hasNext(); )
+            if ("android.intent.category.LAUNCHER".equals(i.next().getValueAsString())) return true;
+        return false;
+    }
+
+    /**
+     * Paket adını değiştirir; kod aynı kaldığı için göreli sınıf adları tam ada çevrilir,
+     * başka uygulamayla çakışacak izin ve sağlayıcı adları da yeni pakete taşınır.
+     */
+    private static void rename(AndroidManifestBlock manifest, ResXmlElement root, String old, String now) {
+        Set<String> declared = new HashSet<>();
+        List<ResXmlAttribute> all = new ArrayList<>();
+        for (Iterator<ResXmlAttribute> i = root.recursiveAttributes(); i.hasNext(); ) all.add(i.next());
+        for (ResXmlAttribute a : all) {
+            String tag = a.getParentElement().getName(), value = a.getValueAsString();
+            if (value != null && "name".equals(a.getName()) && tag.startsWith("permission") && value.startsWith(old + "."))
+                declared.add(value);
+        }
+        for (ResXmlAttribute a : all) {
+            if (a.getValueType() != ValueType.STRING) continue;
+            String tag = a.getParentElement().getName(), name = a.getName(), value = a.getValueAsString();
+            if (value == null || value.isEmpty()) continue;
+            boolean component = tag.equals("application") || tag.startsWith("activity") || tag.equals("service")
+                    || tag.equals("receiver") || tag.equals("provider") || tag.equals("instrumentation");
+            if (declared.contains(value)) a.setValueAsString(now + value.substring(old.length()));
+            else if (component && (name.equals("name") || name.equals("targetActivity") || name.equals("backupAgent")
+                    || name.equals("manageSpaceActivity") || name.equals("parentActivityName") || name.equals("appComponentFactory"))) {
+                if (value.startsWith(".")) a.setValueAsString(old + value);
+                else if (value.indexOf('.') < 0) a.setValueAsString(old + "." + value);
+            } else if (tag.equals("provider") && name.equals("authorities")) {
+                StringBuilder b = new StringBuilder();
+                for (String s : value.split(";")) {
+                    if (b.length() > 0) b.append(';');
+                    b.append(s.equals(old) || s.startsWith(old + ".") ? now + s.substring(old.length()) : now + "." + s);
+                }
+                a.setValueAsString(b.toString());
+            } else if ((name.equals("process") || name.equals("taskAffinity")) && value.startsWith(old))
+                a.setValueAsString(now + value.substring(old.length()));
+        }
+        manifest.setPackageName(now);
     }
 
     static File target(File apk) throws IOException {
