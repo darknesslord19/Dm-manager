@@ -27,7 +27,8 @@ final class Pane extends BaseAdapter {
     private int generation;
     private SimpleDateFormat date;
     private int downX, downY, downPos;
-    private boolean swiping;
+    private boolean swiping, atTop, pulling;
+    private final Balloon balloon;
     /** Klasör -> {ilk satır, üstten boşluk}: geri dönünce aynı yerde durulur. */
     private final Map<String, int[]> positions = new HashMap<>();
     /** Geri dönünce, çıkılan satır kısa süre gri gösterilir. */
@@ -42,6 +43,8 @@ final class Pane extends BaseAdapter {
         view.setDivider(null);
         view.setAdapter(this);
         frame.addView(view);
+        balloon = new Balloon(app);
+        frame.addView(balloon, new FrameLayout.LayoutParams(-1, Ui.dp(app, 72)));
         view.setOnItemClickListener((p, v, pos, id) -> {
             app.activate(this);
             if (pos == 0) up();
@@ -63,8 +66,23 @@ final class Pane extends BaseAdapter {
                     downY = y;
                     downPos = view.pointToPosition(x, y);
                     swiping = false;
+                    pulling = false;
+                    View first = view.getChildAt(0);
+                    atTop = view.getFirstVisiblePosition() == 0 && first != null && first.getTop() >= 0;
                     break;
                 case MotionEvent.ACTION_MOVE:
+                    // En üstteyken aşağı çekmek balonu sarkıtır; bırakınca yenilenir.
+                    if (!pulling && !swiping && atTop && y - downY > Ui.dp(app, 20) && y - downY > 2 * Math.abs(x - downX)) {
+                        pulling = true;
+                        MotionEvent stop = MotionEvent.obtain(e);
+                        stop.setAction(MotionEvent.ACTION_CANCEL);
+                        view.onTouchEvent(stop);
+                        stop.recycle();
+                    }
+                    if (pulling) {
+                        balloon.pull(y - downY, x);
+                        return true;
+                    }
                     if (!swiping && downPos > 0 && Math.abs(x - downX) > Ui.dp(app, 24) && Math.abs(x - downX) > 2 * Math.abs(y - downY)) {
                         swiping = true;
                         MotionEvent cancel = MotionEvent.obtain(e);
@@ -75,6 +93,12 @@ final class Pane extends BaseAdapter {
                     if (swiping) return true;
                     break;
                 case MotionEvent.ACTION_UP:
+                    if (pulling) {
+                        pulling = false;
+                        if (balloon.full()) reload(null);
+                        balloon.release();
+                        return true;
+                    }
                     if (swiping) {
                         if (Math.abs(x - downX) > Ui.dp(app, 40) && downPos - 1 < items.size()) toggle(items.get(downPos - 1).name);
                         swiping = false;
@@ -83,6 +107,7 @@ final class Pane extends BaseAdapter {
                     break;
                 case MotionEvent.ACTION_CANCEL:
                     swiping = false;
+                    // Kendi gönderdiğimiz iptal olayı çekmeyi bitirmesin.
                     break;
                 default:
                     break;

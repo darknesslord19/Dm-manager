@@ -125,6 +125,12 @@ final class ApkEdit {
         }
     }
 
+    /** Açık modülün bellekteki kaynak tablosunu yeni APK'ya yazar. */
+    static void saveTable(ApkModule m, File out) throws IOException {
+        replace(m, TABLE, m.getTableBlock().getBytes());
+        write(m, out);
+    }
+
     /** Verilen girdileri (classes.dex gibi) değiştirip yeni APK yazar. */
     static void saveEntries(File apk, Map<String, byte[]> entries, File out) throws Exception {
         try (ApkModule m = ApkModule.loadApkFile(apk)) {

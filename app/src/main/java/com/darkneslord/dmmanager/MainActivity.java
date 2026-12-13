@@ -581,7 +581,12 @@ public class MainActivity extends BaseActivity {
         startActivity(new Intent(this, DexActivity.class).putExtra("source", source.getPath()).putStringArrayListExtra("dexes", pick).putExtra("title", title));
     }
 
-    private void strings(File apk) { startActivity(new Intent(this, ArscActivity.class).putExtra("apk", apk.getPath())); }
+    private void strings(File apk) {
+        new AlertDialog.Builder(this).setTitle("İle aç…").setSingleChoiceItems(ArscActivity.MODES, -1, (d, k) -> {
+            d.dismiss();
+            startActivity(new Intent(this, ArscActivity.class).putExtra("apk", apk.getPath()).putExtra("mode", ArscActivity.KEYS[k]));
+        }).show();
+    }
 
     private void sign(String path) { SignDialog.open(this, new File(path), this::refresh); }
 

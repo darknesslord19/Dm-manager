@@ -377,25 +377,23 @@ public class EditorActivity extends BaseActivity {
         DexEdit dex = DexEdit.current;
         if (dexType == null || dex == null) { Ui.list(this, title(), Collections.singletonList("Dosyayı kapat"), i -> onBackPressed()); return; }
         List<String> types = new ArrayList<>(dex.opened);
-        List<String> labels = new ArrayList<>();
-        for (String t : types) labels.add((t.equals(dexType) ? "● " : "○ ") + t.substring(1, t.length() - 1).replace('/', '.'));
-        labels.add("Sınıf listesine dön");
-        Ui.list(this, "Açık sınıflar", labels, i -> {
-            if (i == types.size()) { onBackPressed(); return; }
-            String type = types.get(i);
-            if (type.equals(dexType)) return;
-            if (dirty()) { Ui.toast(this, "Önce kaydet"); return; }
-            Ui.task(this, () -> {
-                File out = new File(file.getParentFile(), "acik.smali");
-                Engine.write(out, dex.smali(type), false);
-                return out;
-            }, out -> {
-                if (out == null) return;
-                file = out;
-                dexType = type;
-                load();
-            });
-        });
+        File source = dex.source;
+        Project.show(this, this::onBackPressed, source.getName().endsWith(".apk")
+                ? () -> startActivity(new Intent(this, ArscActivity.class).putExtra("apk", source.getPath())) : null,
+                types, dexType, type -> {
+                    if (type.equals(dexType)) return;
+                    if (dirty()) { Ui.toast(this, "Önce kaydet"); return; }
+                    Ui.task(this, () -> {
+                        File out = new File(file.getParentFile(), "acik.smali");
+                        Engine.write(out, dex.smali(type), false);
+                        return out;
+                    }, out -> {
+                        if (out == null) return;
+                        file = out;
+                        dexType = type;
+                        load();
+                    });
+                }, this::onBackPressed);
     }
 
     private static final String[] TOOLS = {"Satırı kopyala", "Satırı kes", "Satırı sil", "Boş satır", "Satırı değiştir", "Satırı yinele",

@@ -6,111 +6,706 @@ import android.text.InputType;
 import android.text.TextUtils;
 import android.view.*;
 import android.widget.*;
-import java.io.File;
+import com.reandroid.arsc.chunk.PackageBlock;
+import com.reandroid.arsc.item.StringItem;
+import com.reandroid.arsc.model.ResourceEntry;
+import java.io.*;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
-/** resources.arsc içindeki metinler: ara, değiştir, yeni APK olarak kaydet. */
+/** resources.arsc düzenleyici: "plus" (sekmeli ağaç), "simple" (liste), "translate" (çeviri), "query". */
 public class ArscActivity extends BaseActivity {
-    private File apk;
-    private List<ApkEdit.Text> all = new ArrayList<>(), shown = new ArrayList<>();
-    private String query = "";
-    private TextView title;
+    static final String[] MODES = {"Arsc Editör plus", "Arsc Editör", "Çeviri modu", "Kaynak sorgulayıcı"};
+    static final String[] KEYS = {"plus", "simple", "translate", "query"};
+    private static final String[] TABS = {"GEZGİN", "GEÇMİŞ", "ARA", "DİZE"};
+    private static final int LIMIT = 2000;
+
+    /** Listede tek satır. */
+    private static final class Row {
+        int depth, icon;
+        boolean section, folder, opened, two;
+        String text, small, right;
+        Runnable run, hold;
+    }
+
+    private Arsc arsc;
+    private String mode;
+    private int tab;
+    private final List<Row> rows = new ArrayList<>();
+    private final Set<String> open = new HashSet<>();
+    private final LinkedHashMap<Integer, ResourceEntry> history = new LinkedHashMap<>();
+    private final TextView[] tabs = new TextView[4];
+    private final View[] lines = new View[4];
+    /** Basit kipte iç içe sayfalar. */
+    private final ArrayDeque<Page> pages = new ArrayDeque<>();
+    private String filter = "", query = "", lang = "-rTR";
+    private int queryKind;
+    private List<ResourceEntry> hits;
+    private final Set<Integer> picked = new HashSet<>();
+    private TextView title, subtitle;
+    private ListView list;
     private BaseAdapter adapter;
+
+    private static final class Page {
+        final String title;
+        final Runnable fill;
+        Page(String title, Runnable fill) {
+            this.title = title;
+            this.fill = fill;
+        }
+    }
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        apk = new File(getIntent().getStringExtra("apk"));
+        File apk = new File(getIntent().getStringExtra("apk"));
+        mode = getIntent().getStringExtra("mode");
+        if (mode == null) mode = "plus";
         LinearLayout root = Ui.column(this);
-        LinearLayout h = header("Metinler");
-        title = h.findViewById(android.R.id.title);
-        action(h, R.drawable.i_search, "Ara", () -> Ui.ask(this, "Ara", query, v -> { query = v; filter(); }));
-        action(h, R.drawable.i_save, "Kaydet", this::save);
+        LinearLayout h = Ui.row(this);
+        h.setBackgroundColor(Ui.bar(this));
+        h.setElevation(Ui.dp(this, 3));
+        h.addView(Ui.button(this, R.drawable.i_left, Ui.onBar(this), "Geri", this::onBackPressed), Ui.dp(this, 54), Ui.dp(this, 56));
+        LinearLayout names = Ui.column(this);
+        title = Ui.text(this, MODES[Math.max(0, Arrays.asList(KEYS).indexOf(mode))], 20, Ui.onBar(this));
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        subtitle = Ui.text(this, "resources.arsc", 12, Ui.onBar(this));
+        names.addView(title);
+        names.addView(subtitle);
+        h.addView(names, new LinearLayout.LayoutParams(0, -2, 1));
+        if (mode.equals("plus")) action(h, R.drawable.e_hammer, "Oluştur", this::save);
+        action(h, R.drawable.i_more, "Seçenekler", this::more);
         root.addView(h);
-        ListView list = new ThumbList(this);
-        adapter = new BaseAdapter() {
-            @Override public int getCount() { return shown.size(); }
-            @Override public Object getItem(int i) { return shown.get(i); }
-            @Override public long getItemId(int i) { return i; }
-            @Override public View getView(int i, View v, ViewGroup parent) {
-                if (v == null) {
-                    LinearLayout r = Ui.column(ArscActivity.this);
-                    Ui.pad(r, 14, 8, 14, 8);
-                    r.addView(Ui.text(ArscActivity.this, "", 12, Ui.mu(ArscActivity.this)));
-                    TextView value = Ui.text(ArscActivity.this, "", 16, Ui.tx(ArscActivity.this));
-                    value.setMaxLines(3);
-                    value.setEllipsize(TextUtils.TruncateAt.END);
-                    r.addView(value);
-                    v = r;
-                }
-                ApkEdit.Text t = shown.get(i);
-                ViewGroup r = (ViewGroup) v;
-                ((TextView) r.getChildAt(0)).setText(t.name + (t.changed == null ? "" : "  •"));
-                ((TextView) r.getChildAt(1)).setText(t.changed == null ? t.value : t.changed);
-                return v;
+        if (mode.equals("plus")) {
+            LinearLayout bar = Ui.row(this);
+            for (int i = 0; i < TABS.length; i++) {
+                int k = i;
+                LinearLayout col = Ui.column(this);
+                Ui.ripple(col);
+                tabs[i] = Ui.text(this, TABS[i], 14, Ui.mu(this));
+                tabs[i].setGravity(Gravity.CENTER);
+                col.addView(tabs[i], new LinearLayout.LayoutParams(-1, 0, 1));
+                lines[i] = new View(this);
+                col.addView(lines[i], -1, Ui.dp(this, 2));
+                col.setOnClickListener(v -> select(k));
+                bar.addView(col, new LinearLayout.LayoutParams(0, -1, 1));
             }
+            root.addView(bar, -1, Ui.dp(this, 46));
+        }
+        list = new ThumbList(this);
+        list.setDivider(mode.equals("plus") ? null : new android.graphics.drawable.ColorDrawable(Ui.line(this)));
+        if (!mode.equals("plus")) list.setDividerHeight(1);
+        adapter = new BaseAdapter() {
+            @Override public int getCount() { return rows.size(); }
+            @Override public Object getItem(int i) { return rows.get(i); }
+            @Override public long getItemId(int i) { return i; }
+            @Override public View getView(int i, View v, ViewGroup parent) { return view(rows.get(i)); }
         };
         list.setAdapter(adapter);
-        list.setOnItemClickListener((p, v, i, id) -> edit(shown.get(i)));
+        list.setOnItemClickListener((p, v, i, id) -> { if (rows.get(i).run != null) rows.get(i).run.run(); });
+        list.setOnItemLongClickListener((p, v, i, id) -> {
+            if (rows.get(i).hold == null) return false;
+            rows.get(i).hold.run();
+            return true;
+        });
         root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+        if (mode.equals("translate")) root.addView(bottom());
         setContentView(root);
-        Ui.task(this, () -> ApkEdit.strings(apk), l -> {
-            if (l == null) { finish(); return; }
-            all = l;
-            filter();
+        Ui.task(this, () -> new Arsc(apk), a -> {
+            if (a == null) { finish(); return; }
+            arsc = a;
+            start();
         });
     }
 
-    private void filter() {
-        Locale tr = new Locale("tr");
-        String q = query.toLowerCase(tr);
-        List<ApkEdit.Text> r = new ArrayList<>();
-        for (ApkEdit.Text t : all)
-            if (t.name.toLowerCase(tr).contains(q) || (t.changed == null ? t.value : t.changed).toLowerCase(tr).contains(q)) r.add(t);
-        shown = r;
-        title.setText("Metinler (" + r.size() + ")");
-        adapter.notifyDataSetChanged();
+    @Override protected void onDestroy() {
+        super.onDestroy();
+        if (arsc != null) arsc.close();
     }
 
-    private void edit(ApkEdit.Text t) {
-        EditText e = Ui.field(this, t.changed == null ? t.value : t.changed, "Metin");
-        e.setSingleLine(false);
-        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(t.name).setView(Ui.boxed(this, e))
-                .setNegativeButton("İptal", null).setPositiveButton("Tamam", (d, w) -> {
-                    String v = e.getText().toString();
-                    t.changed = v.equals(t.value) ? null : v;
-                    filter();
-                }).create();
-        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
-        dialog.show();
-        e.requestFocus();
-        e.setSelection(e.length());
+    private void start() {
+        if (mode.equals("plus")) {
+            for (PackageBlock p : arsc.packages()) open.add("p" + p.getId());
+            select(0);
+        } else if (mode.equals("simple")) push("Arsc Editör", this::simpleHome);
+        else if (mode.equals("translate")) fill();
+        else {
+            fill();
+            resourceQuery();
+        }
     }
 
-    private Map<Integer, String> changes() {
-        Map<Integer, String> r = new HashMap<>();
-        for (ApkEdit.Text t : all) if (t.changed != null) r.put(t.id, t.changed);
+    // ---- satırlar ----
+
+    private Row row(String text) {
+        Row r = new Row();
+        r.text = text;
+        rows.add(r);
         return r;
     }
 
-    private void save() {
-        Map<Integer, String> changes = changes();
-        if (changes.isEmpty()) { Ui.toast(this, "Değişiklik yok"); return; }
-        Ui.task(this, () -> {
-            File out = ApkEdit.target(apk);
-            ApkEdit.saveStrings(apk, changes, out);
-            return out;
-        }, out -> {
-            if (out == null) return;
-            for (ApkEdit.Text t : all) if (t.changed != null) { t.value = t.changed; t.changed = null; }
-            apk = out;
-            filter();
-            SignDialog.offer(this, out);
+    private Row row(String text, Runnable run) {
+        Row r = row(text);
+        r.run = run;
+        return r;
+    }
+
+    private void section(String text) { row(text).section = true; }
+
+    private View view(Row r) {
+        LinearLayout l = Ui.row(this);
+        l.setMinimumHeight(Ui.dp(this, r.section ? 32 : 47));
+        if (r.section) l.setBackgroundColor(Ui.sel(this) & 0x11ffffff | 0x11000000);
+        Ui.pad(l, 10 + r.depth * 24, 4, 10, 4);
+        if (r.folder) {
+            ImageView arrow = new ImageView(this);
+            arrow.setImageDrawable(Ui.icon(this, R.drawable.i_chev, Ui.tx(this)));
+            arrow.setRotation(r.opened ? 90 : 0);
+            l.addView(arrow, Ui.dp(this, 14), Ui.dp(this, 14));
+        }
+        if (r.icon != 0) {
+            ImageView tile = new ImageView(this);
+            tile.setImageDrawable(Ui.icon(this, r.icon, r.folder ? 0xffffffff : Ui.tx(this)));
+            if (r.folder) {
+                tile.setBackground(Ui.round(Ui.tileColor(this), Ui.dp(this, 5)));
+                Ui.pad(tile, 5, 5, 5, 5);
+            }
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(Ui.dp(this, r.folder ? 26 : 22), Ui.dp(this, r.folder ? 26 : 22));
+            p.leftMargin = Ui.dp(this, 8);
+            l.addView(tile, p);
+        }
+        if (r.two) {
+            boolean on = r.right != null;
+            TextView a = Ui.text(this, r.text, 14, Ui.tx(this)), b = Ui.text(this, on ? r.right : "", 14, Ui.tx(this));
+            a.setMaxLines(3);
+            b.setMaxLines(3);
+            Ui.pad(b, 8, 0, 0, 0);
+            l.addView(a, new LinearLayout.LayoutParams(0, -2, 1));
+            l.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
+            if (r.opened) l.setBackgroundColor(Ui.sel(this));
+            return l;
+        }
+        LinearLayout col = Ui.column(this);
+        Ui.pad(col, r.folder || r.icon != 0 ? 10 : 2, 0, 0, 0);
+        TextView t = Ui.text(this, r.text, r.section ? 14 : 15, r.section ? Ui.mu(this) : Ui.tx(this));
+        t.setMaxLines(3);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        if (r.small != null && r.folder) t.setText(r.text + "  [" + r.small + "]");
+        col.addView(t);
+        if (r.small != null && !r.folder) col.addView(Ui.text(this, r.small, 11, Ui.mu(this)));
+        l.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
+        return l;
+    }
+
+    private void fill() {
+        if (arsc == null) return;
+        int at = list.getFirstVisiblePosition();
+        View top = list.getChildAt(0);
+        int y = top == null ? 0 : top.getTop();
+        rows.clear();
+        if (mode.equals("plus")) {
+            if (tab == 0) tree();
+            else if (tab == 1) historyRows();
+            else if (tab == 2) searchRows();
+            else poolRows();
+        } else if (mode.equals("simple")) {
+            if (!pages.isEmpty()) pages.peek().fill.run();
+        } else if (mode.equals("translate")) translateRows();
+        else queryRows();
+        adapter.notifyDataSetChanged();
+        list.setSelectionFromTop(at, y);
+    }
+
+    private void select(int k) {
+        tab = k;
+        for (int i = 0; i < TABS.length; i++) {
+            tabs[i].setTextColor(i == k ? Ui.tx(this) : Ui.mu(this));
+            lines[i].setBackgroundColor(i == k ? Ui.accent(this) : 0);
+        }
+        fill();
+        list.setSelection(0);
+    }
+
+    private void toggle(String key) {
+        if (!open.remove(key)) open.add(key);
+        fill();
+    }
+
+    private Row folder(int depth, String text, String small, String key) {
+        Row r = row(text, () -> toggle(key));
+        r.depth = depth;
+        r.folder = true;
+        r.opened = open.contains(key);
+        r.small = small;
+        r.icon = R.drawable.i_folder;
+        return r;
+    }
+
+    private void tree() {
+        for (PackageBlock p : arsc.packages()) {
+            String pk = "p" + p.getId();
+            if (!folder(0, p.getName(), String.format(Locale.US, "%02X", p.getId()), pk).opened) continue;
+            for (Map.Entry<String, List<ResourceEntry>> type : arsc.types(p).entrySet()) {
+                String tk = pk + "/" + type.getKey();
+                int id = (type.getValue().get(0).getResourceId() >> 16) & 0xff;
+                if (!folder(1, type.getKey(), String.format(Locale.US, "%02X", id), tk).opened) continue;
+                for (ResourceEntry re : type.getValue()) resourceRow(re, 2);
+            }
+            Row info = row("package-info", () -> Ui.message(this, "package-info", "Ad: " + p.getName()
+                    + "\nKimlik: 0x" + Integer.toHexString(p.getId()) + "\nTür sayısı: " + arsc.types(p).size()));
+            info.depth = 1;
+            info.icon = R.drawable.i_code;
+        }
+    }
+
+    private void resourceRow(ResourceEntry re, int depth) {
+        Row r = row(re.getName(), () -> openResource(re));
+        r.depth = depth;
+        r.small = Arsc.hex(re.getResourceId());
+    }
+
+    private void openResource(ResourceEntry re) {
+        history.remove(re.getResourceId());
+        history.put(re.getResourceId(), re);
+        List<Arsc.Value> values = Arsc.values(re);
+        List<String> labels = new ArrayList<>();
+        for (Arsc.Value v : values) labels.add((v.qualifiers.isEmpty() ? "(varsayılan)" : v.qualifiers.substring(1)) + "\n" + v.text);
+        String name = re.getType() + "/" + re.getName() + "  " + Arsc.hex(re.getResourceId());
+        if (values.size() == 1) edit(name, values.get(0));
+        else if (values.isEmpty()) Ui.message(this, name, "Değer yok");
+        else Ui.list(this, name, labels, i -> edit(name, values.get(i)));
+    }
+
+    private void edit(String name, Arsc.Value v) {
+        if (!v.editable) { Ui.message(this, name, "Bu karmaşık bir kaynak (style, array ya da plurals); henüz düzenlenemiyor."); return; }
+        editor(name, v.text, now -> {
+            try {
+                arsc.set(v, now);
+                fill();
+            } catch (Exception e) {
+                Ui.toast(this, Ui.error(e));
+            }
         });
     }
 
+    private void editor(String name, String old, java.util.function.Consumer<String> done) {
+        EditText e = Ui.field(this, old, null);
+        e.setSingleLine(false);
+        e.setMaxLines(8);
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        new AlertDialog.Builder(this).setTitle(name).setView(Ui.boxed(this, e))
+                .setNeutralButton("Kopyala", (d, w) -> Dialogs.copy(this, name, e.getText()))
+                .setNegativeButton("İptal", null)
+                .setPositiveButton("Tamam", (d, w) -> {
+                    String now = e.getText().toString();
+                    if (!now.equals(old)) done.accept(now);
+                }).show();
+    }
+
+    private void historyRows() {
+        section("İşlev");
+        row("Geçmişi temizle", () -> { history.clear(); fill(); }).icon = R.drawable.e_delete;
+        section("Açılan kaynaklar");
+        List<ResourceEntry> l = new ArrayList<>(history.values());
+        Collections.reverse(l);
+        for (ResourceEntry re : l) resourceRow(re, 0);
+    }
+
+    private void searchRows() {
+        section("İşlev");
+        row("Yeni bir arama başlat", this::valueSearch).icon = R.drawable.i_search;
+        if (hits == null) return;
+        section("Sonuçlar: " + hits.size() + "  (" + query + ")");
+        for (ResourceEntry re : hits) {
+            if (rows.size() > LIMIT) break;
+            resourceRow(re, 0);
+        }
+    }
+
+    private void poolRows() {
+        section("İşlev");
+        row("Tekrar yükle", () -> { filter = ""; fill(); }).icon = R.drawable.m_refresh;
+        row(filter.isEmpty() ? "Filtre" : "Filtre: " + filter, this::askFilter).icon = R.drawable.i_filter;
+        row("Değiştir", this::replaceAll).icon = R.drawable.e_replace;
+        section("Dize Havuzu");
+        poolItems();
+    }
+
+    private void poolItems() {
+        String q = filter.toLowerCase(Locale.ROOT);
+        for (StringItem item : arsc.pool()) {
+            String s = item.get();
+            if (s == null || !s.toLowerCase(Locale.ROOT).contains(q)) continue;
+            if (rows.size() > LIMIT) { section("İlk " + LIMIT + " satır gösteriliyor; filtre kullan"); break; }
+            row(s, () -> editor("Dize", s, now -> { arsc.set(item, now); fill(); }));
+        }
+    }
+
+    private void askFilter() { Ui.ask(this, "Filtre", filter, q -> { filter = q; fill(); }); }
+
+    private void replaceAll() {
+        EditText a = Ui.field(this, filter, "Bul"), b = Ui.field(this, "", "Yeni metin");
+        new AlertDialog.Builder(this).setTitle("Değiştir").setView(Ui.boxed(this, a, b))
+                .setNegativeButton("İptal", null)
+                .setPositiveButton("Tamam", (d, w) -> {
+                    String from = a.getText().toString(), to = b.getText().toString();
+                    if (from.isEmpty()) return;
+                    int n = 0;
+                    for (StringItem item : arsc.pool()) {
+                        String s = item.get();
+                        // Dosya yolları kaynakların kendisini gösterir; bozulmasın.
+                        if (s == null || !s.contains(from) || s.startsWith("res/")) continue;
+                        arsc.set(item, s.replace(from, to));
+                        n++;
+                    }
+                    fill();
+                    Ui.toast(this, n + " dize değişti");
+                }).show();
+    }
+
+    private void valueSearch() {
+        EditText e = Ui.field(this, query, "İçerik");
+        RadioGroup kinds = new RadioGroup(this);
+        kinds.setOrientation(LinearLayout.HORIZONTAL);
+        String[] names = {"Dize", "Tamsayı", "Hex"};
+        for (int i = 0; i < 3; i++) {
+            RadioButton r = new RadioButton(this);
+            r.setText(names[i]);
+            r.setId(100 + i);
+            kinds.addView(r, new RadioGroup.LayoutParams(0, -2, 1));
+        }
+        kinds.check(100 + queryKind);
+        new AlertDialog.Builder(this).setTitle("Resource değerini ara")
+                .setView(Ui.boxed(this, Ui.text(this, "İçerik", 14, Ui.tx(this)), e, Ui.text(this, "Arama Tipi", 14, Ui.tx(this)), kinds))
+                .setNegativeButton("İptal", null)
+                .setPositiveButton("Tamam", (d, w) -> {
+                    query = e.getText().toString();
+                    queryKind = kinds.getCheckedRadioButtonId() - 100;
+                    if (!query.isEmpty()) search();
+                }).show();
+    }
+
+    private void search() {
+        String want = query.trim().toLowerCase(Locale.ROOT);
+        int kind = queryKind;
+        Ui.task(this, () -> {
+            String text = want;
+            if (kind == 1) text = String.valueOf(Integer.parseInt(want));
+            if (kind == 2) text = String.format(Locale.US, "%08x", (int) Long.parseLong(want.replaceFirst("^0x", ""), 16));
+            List<ResourceEntry> r = new ArrayList<>();
+            for (ResourceEntry re : arsc.all())
+                for (Arsc.Value v : Arsc.values(re)) {
+                    String s = v.text.toLowerCase(Locale.ROOT);
+                    com.reandroid.arsc.value.ResValue raw = v.entry.getResValue();
+                    boolean hit = kind == 0 ? s.contains(text)
+                            : raw != null && (kind == 1 ? String.valueOf(raw.getData()).equals(text)
+                            : String.format(Locale.US, "%08x", raw.getData()).equals(text));
+                    if (hit) { r.add(re); break; }
+                }
+            return r;
+        }, r -> {
+            if (r == null) return;
+            hits = r;
+            if (mode.equals("simple")) push("Sonuçlar (" + r.size() + ")", () -> { for (ResourceEntry re : hits) resourceRow(re, 0); });
+            else fill();
+        });
+    }
+
+    private void idSearch() {
+        Ui.ask(this, "Kimliğe göre ara", "", s -> {
+            try {
+                ResourceEntry re = arsc.byId((int) Long.parseLong(s.replaceFirst("^@?0[xX]", ""), 16));
+                if (re == null) Ui.toast(this, "Bulunamadı");
+                else openResource(re);
+            } catch (NumberFormatException e) {
+                Ui.toast(this, "Onaltılık kimlik yaz (ör. 7F110001)");
+            }
+        });
+    }
+
+    // ---- basit kip ----
+
+    private void push(String name, Runnable fill) {
+        pages.push(new Page(name, fill));
+        title.setText(name);
+        this.fill();
+        list.setSelection(0);
+    }
+
+    private void simpleHome() {
+        row("Dize Havuzu", () -> push("Dize Havuzu", this::poolItems));
+        row("Resource değerini ara", this::valueSearch);
+        row("Kimliğe göre ara", this::idSearch);
+        for (PackageBlock p : arsc.packages())
+            row(p.getName(), () -> push(p.getName(), () -> {
+                for (Map.Entry<String, List<ResourceEntry>> type : arsc.types(p).entrySet()) {
+                    int id = type.getValue().get(0).getResourceId() >>> 16;
+                    row(String.format(Locale.US, "%04X  %s", id, type.getKey()),
+                            () -> push(type.getKey(), () -> { for (ResourceEntry re : type.getValue()) resourceRow(re, 0); }));
+                }
+            }));
+    }
+
+    // ---- kaynak sorgulayıcı ----
+
+    private void queryRows() {
+        row("Ada ya da kimliğe göre sorgula", this::resourceQuery).icon = R.drawable.i_search;
+        if (hits == null) return;
+        section("Sonuçlar: " + hits.size());
+        for (ResourceEntry re : hits) {
+            if (rows.size() > LIMIT) break;
+            Row r = row("@" + re.getType() + "/" + re.getName(), () -> openResource(re));
+            List<Arsc.Value> v = Arsc.values(re);
+            r.small = "0x" + Arsc.hex(re.getResourceId()).toLowerCase(Locale.ROOT) + (v.isEmpty() ? "" : "  =  " + v.get(0).text);
+            r.hold = () -> Dialogs.copy(this, "Kimlik", "0x" + Arsc.hex(re.getResourceId()).toLowerCase(Locale.ROOT));
+        }
+    }
+
+    private void resourceQuery() {
+        Ui.ask(this, "Kaynak sorgulayıcı (ad ya da 0x kimlik)", query, q -> {
+            query = q;
+            String want = q.toLowerCase(Locale.ROOT).replaceFirst("^@?0x", "");
+            List<ResourceEntry> r = new ArrayList<>();
+            for (ResourceEntry re : arsc.all())
+                if (re.getName().toLowerCase(Locale.ROOT).contains(want) || Arsc.hex(re.getResourceId()).toLowerCase(Locale.ROOT).equals(want)) r.add(re);
+            hits = r;
+            if (mode.equals("plus")) { tab = 2; select(2); }
+            else if (mode.equals("simple")) push("Sonuçlar (" + r.size() + ")", () -> { for (ResourceEntry re : hits) resourceRow(re, 0); });
+            else fill();
+        });
+    }
+
+    // ---- çeviri modu ----
+
+    private List<ResourceEntry> strings() {
+        List<ResourceEntry> r = new ArrayList<>();
+        for (ResourceEntry re : arsc.all()) if (re.getType().equals("string") && Arsc.string(re, "") != null) r.add(re);
+        r.sort(Comparator.comparing((ResourceEntry re) -> Arsc.string(re, "")));
+        return r;
+    }
+
+    private List<ResourceEntry> source;
+
+    private void translateRows() {
+        if (source == null) source = strings();
+        String q = filter.toLowerCase(Locale.ROOT);
+        int done = 0;
+        for (ResourceEntry re : source) {
+            String from = Arsc.string(re, ""), to = Arsc.string(re, lang);
+            if (to != null) done++;
+            if (!q.isEmpty() && !from.toLowerCase(Locale.ROOT).contains(q) && (to == null || !to.toLowerCase(Locale.ROOT).contains(q))) continue;
+            Row r = row(from);
+            r.two = true;
+            r.right = to;
+            r.opened = picked.contains(re.getResourceId());
+            r.run = () -> {
+                if (!picked.isEmpty()) { pick(re); return; }
+                editor(re.getName() + "  " + lang.substring(1), to == null ? "" : to, now -> { arsc.translate(re, lang, now); fill(); });
+            };
+            r.hold = () -> pick(re);
+        }
+        subtitle.setText(done + "/" + source.size() + "  •  " + lang.substring(1));
+    }
+
+    private void pick(ResourceEntry re) {
+        if (!picked.remove(re.getResourceId())) picked.add(re.getResourceId());
+        fill();
+    }
+
+    private View bottom() {
+        LinearLayout b = Ui.row(this);
+        b.setBackgroundColor(Ui.card(this));
+        b.setElevation(Ui.dp(this, 4));
+        int[] icons = {R.drawable.i_selall, R.drawable.i_swap, R.drawable.i_plus, R.drawable.i_globe, R.drawable.i_sort};
+        String[] names = {"Hepsini seç", "Seçimi ters çevir", "Dil ekle", "Otomatik çeviri", "Diller"};
+        Runnable[] runs = {() -> { for (ResourceEntry re : source) picked.add(re.getResourceId()); fill(); },
+                () -> {
+                    for (ResourceEntry re : source) if (!picked.remove(re.getResourceId())) picked.add(re.getResourceId());
+                    fill();
+                }, this::addLanguage, this::autoTranslate, this::languages};
+        for (int i = 0; i < icons.length; i++) {
+            ImageView v = Ui.button(this, icons[i], Ui.tx(this), names[i], runs[i]);
+            Ui.pad(v, 0, 14, 0, 14);
+            b.addView(v, new LinearLayout.LayoutParams(0, Ui.dp(this, 48), 1));
+        }
+        return b;
+    }
+
+    private void addLanguage() {
+        if (arsc == null) return;
+        Ui.ask(this, "Dil kodu (ör. tr, en, ar, pt-BR)", "tr", s -> {
+            if (!s.matches("[a-z]{2}(-[A-Z]{2})?")) { Ui.toast(this, "Geçersiz dil kodu"); return; }
+            lang = "-" + s.replace("-", "-r");
+            fill();
+        });
+    }
+
+    private void languages() {
+        if (arsc == null) return;
+        List<String> l = arsc.languages();
+        l.remove("");
+        if (l.isEmpty()) { addLanguage(); return; }
+        List<String> labels = new ArrayList<>();
+        for (String s : l) labels.add(s.substring(1));
+        Ui.list(this, "Diller", labels, i -> { lang = l.get(i); fill(); });
+    }
+
+    private static final String[] TARGETS = {"tr", "en", "de", "fr", "es", "ru", "ar", "pt", "it", "fa", "id", "zh-CN", "ja", "ko"};
+    private static final String[] TARGET_NAMES = {"Türkçe", "İngilizce", "Almanca", "Fransızca", "İspanyolca", "Rusça", "Arapça",
+            "Portekizce", "İtalyanca", "Farsça", "Endonezce", "Çince", "Japonca", "Korece"};
+
+    private void autoTranslate() {
+        if (arsc == null || source == null) return;
+        Spinner target = new Spinner(this);
+        target.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, TARGET_NAMES));
+        CheckBox skip = new CheckBox(this);
+        skip.setText("Çevrilen ögeleri atla");
+        skip.setChecked(true);
+        new AlertDialog.Builder(this).setTitle("Otomatik çeviri")
+                .setView(Ui.boxed(this, Ui.text(this, "Sağlayıcı: Google (gayriresmî uç; metinler Google'a gönderilir)", 13, Ui.mu(this)),
+                        Ui.text(this, "Hedef", 15, Ui.tx(this)), target, skip))
+                .setNegativeButton("İptal", null)
+                .setPositiveButton("Tamam", (d, w) -> {
+                    String code = TARGETS[target.getSelectedItemPosition()];
+                    lang = "-" + code.replace("-", "-r");
+                    List<ResourceEntry> todo = new ArrayList<>();
+                    for (ResourceEntry re : source)
+                        if ((picked.isEmpty() || picked.contains(re.getResourceId())) && (!skip.isChecked() || Arsc.string(re, lang) == null)) todo.add(re);
+                    translate(todo, code);
+                }).show();
+    }
+
+    private void translate(List<ResourceEntry> todo, String code) {
+        List<String> from = new ArrayList<>();
+        for (ResourceEntry re : todo) from.add(Arsc.string(re, ""));
+        String[] result = new String[from.size()];
+        String[] failed = {null};
+        Ui.task(this, () -> {
+            for (int i = 0; i < from.size(); i++) {
+                try {
+                    result[i] = google(from.get(i), code);
+                } catch (Exception e) {
+                    // O ana kadar çevrilenler korunur.
+                    failed[0] = Ui.error(e);
+                    break;
+                }
+            }
+            return true;
+        }, ok -> {
+            int n = 0;
+            for (int i = 0; i < todo.size(); i++)
+                if (result[i] != null) { arsc.translate(todo.get(i), lang, result[i]); n++; }
+            picked.clear();
+            fill();
+            Ui.message(this, "Otomatik çeviri", n + " metin çevrildi" + (failed[0] == null ? "" : "\nDurdu: " + failed[0]));
+        });
+    }
+
+    private static String google(String text, String to) throws Exception {
+        if (text.trim().isEmpty()) return text;
+        HttpURLConnection c = (HttpURLConnection) new URL("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&dt=t&tl="
+                + to + "&q=" + URLEncoder.encode(text, "UTF-8")).openConnection();
+        c.setConnectTimeout(8000);
+        c.setReadTimeout(8000);
+        try (InputStream in = c.getInputStream()) {
+            JSONArray parts = new JSONArray(new String(Engine.readUpTo(in, 1 << 20), StandardCharsets.UTF_8)).getJSONArray(0);
+            StringBuilder r = new StringBuilder();
+            for (int i = 0; i < parts.length(); i++) r.append(parts.getJSONArray(i).getString(0));
+            return r.toString();
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    // ---- menü, dışa/içe aktarma, kaydetme ----
+
+    private void more() {
+        if (arsc == null) return;
+        List<String> l = new ArrayList<>(Arrays.asList("Kaydet", "Kaynak sorgulayıcı", "Toplu dışa aktarma", "Toplu içe aktarma", "Yedekle"));
+        if (mode.equals("translate")) l.addAll(Arrays.asList("Filtre", "Diller"));
+        if (mode.equals("simple")) l.addAll(Arrays.asList("Filtre", "Değiştir"));
+        l.addAll(Arrays.asList("Tercihler", "Çıkış"));
+        Ui.list(this, null, l, i -> {
+            String s = l.get(i);
+            if (s.equals("Kaydet")) save();
+            else if (s.equals("Kaynak sorgulayıcı")) resourceQuery();
+            else if (s.equals("Toplu dışa aktarma")) exportStrings();
+            else if (s.equals("Toplu içe aktarma")) importStrings();
+            else if (s.equals("Yedekle")) backup();
+            else if (s.equals("Filtre")) askFilter();
+            else if (s.equals("Değiştir")) replaceAll();
+            else if (s.equals("Diller")) languages();
+            else if (s.equals("Tercihler")) startActivity(new android.content.Intent(this, PrefsActivity.class));
+            else close();
+        });
+    }
+
+    private void exportStrings() {
+        String q = mode.equals("translate") ? lang : "";
+        Ui.task(this, () -> {
+            JSONObject o = new JSONObject();
+            for (ResourceEntry re : strings()) {
+                String s = Arsc.string(re, q);
+                o.put(re.getName(), s == null ? Arsc.string(re, "") : s);
+            }
+            File out = Engine.unique(arsc.apk.getParentFile(), "strings" + q + ".json");
+            Engine.write(out, o.toString(2), false);
+            return out;
+        }, out -> { if (out != null) Ui.message(this, "Dışa aktarıldı", out.getPath()); });
+    }
+
+    private void importStrings() {
+        String q = mode.equals("translate") ? lang : "";
+        Chooser.pick(this, arsc.apk.getParentFile(), "JSON seç", f -> f.getName().endsWith(".json"), f -> Ui.task(this, () -> {
+            try (InputStream in = new FileInputStream(f)) {
+                return new JSONObject(new String(Engine.readUpTo(in, 8 << 20), StandardCharsets.UTF_8));
+            }
+        }, o -> {
+            if (o == null) return;
+            int n = 0;
+            for (ResourceEntry re : strings()) {
+                String s = o.optString(re.getName(), null), old = Arsc.string(re, q);
+                if (s == null || s.equals(old)) continue;
+                arsc.translate(re, q, s);
+                n++;
+            }
+            fill();
+            Ui.toast(this, n + " metin içe aktarıldı");
+        }));
+    }
+
+    private void backup() {
+        Ui.task(this, () -> {
+            File out = Engine.unique(arsc.apk.getParentFile(), arsc.apk.getName() + ".bak");
+            Engine.copy(arsc.apk, out);
+            return out;
+        }, out -> { if (out != null) Ui.message(this, "Yedeklendi", out.getPath()); });
+    }
+
+    private void save() {
+        if (arsc == null || !arsc.changed) { Ui.toast(this, "Değişiklik yok"); return; }
+        Ui.task(this, arsc::save, out -> {
+            if (out != null) SignDialog.offer(this, out);
+        });
+    }
+
+    private void close() {
+        if (arsc != null && arsc.changed) Ui.confirm(this, "Kaydedilmemiş değişiklik var", "Çıkılsın mı?", "Çık", this::finish);
+        else finish();
+    }
+
     @Override public void onBackPressed() {
-        if (changes().isEmpty()) super.onBackPressed();
-        else Ui.confirm(this, "Kaydedilmemiş değişiklik var", "Çıkılsın mı?", "Çık", this::finish);
+        if (!picked.isEmpty()) { picked.clear(); fill(); }
+        else if (pages.size() > 1) {
+            pages.pop();
+            title.setText(pages.peek().title);
+            fill();
+        } else if (mode.equals("plus") && tab != 0) select(0);
+        else close();
     }
 }

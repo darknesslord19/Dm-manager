@@ -688,11 +688,12 @@ public class DexActivity extends BaseActivity {
     }
 
     private void drawer() {
-        List<String> labels = new ArrayList<>(Arrays.asList("Gezgin", "Geçmiş", "Ara", "Dize", "Kapat"));
-        Ui.list(this, null, labels, i -> {
-            if (i < 4) select(i);
-            else close();
-        });
+        if (dex == null) return;
+        List<String> classes = new ArrayList<>(dex.opened);
+        File source = dex.source;
+        Project.show(this, () -> select(0), source.getName().endsWith(".apk")
+                        ? () -> startActivity(new Intent(this, ArscActivity.class).putExtra("apk", source.getPath())) : null,
+                classes, null, type -> openClass(type, 0), this::close);
     }
 
     private void more() {
