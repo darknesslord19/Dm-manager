@@ -13,13 +13,11 @@ shot(){ sleep 3; adb exec-out screencap -p > shots/$1.png; }
 tap(){ sleep 1; python3 .github/tap.py "$1"; }
 restart(){ adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5; }
 arsc(){ restart; tap "Download/"; tap "Download"; tap "deneme.apk"; tap "Göster"; sleep 2; tap "resources.arsc"; tap "$1"; sleep 4; }
-arsc "Arsc Editör plus"; shot a4-gezgin
-tap "ARA"; tap "Yeni bir arama başlat"; sleep 1; adb shell input text DM; shot a7-arama-kutu; tap "Tamam"; shot a8-sonuc
 arsc "Çeviri modu"; tap "DM Manager"; sleep 2; adb shell input text Yonetici; tap "Tamam"; shot b7-liste
 tap "Seçenekler"; tap "Kaydet"; sleep 8; shot b8-kayit
 AAPT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/aapt2
 adb pull /sdcard/Download/deneme_mod.apk mod.apk
 $AAPT dump resources mod.apk | grep -A3 app_name > shots/ceviri.txt 2>&1
 restart; tap "Download/"; tap "Download"; tap "deneme.apk"; tap "Göster"; sleep 2; tap "classes4.dex"; tap "Dex Editör plus"; sleep 2; tap "Hepsini seç"; tap "Tamam"; sleep 15; shot c1-dex
-tap "com"; tap "darkneslord"; tap "dmmanager"; tap "About"; sleep 8; shot c2-smali; tap "Menü"; shot c3-proje
+tap "com"; tap "darkneslord.dmmanager"; tap "About"; sleep 8; shot c2-smali; tap "Menü"; shot c3-proje
 adb logcat -d -b crash > shots/cokme.txt

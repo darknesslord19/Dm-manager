@@ -43,7 +43,7 @@ public class ArscActivity extends BaseActivity {
     private final View[] lines = new View[4];
     /** Basit kipte iç içe sayfalar. */
     private final ArrayDeque<Page> pages = new ArrayDeque<>();
-    private String filter = "", query = "", lang = "-rTR";
+    private String filter = "", query = "", lang = "-tr";
     private int queryKind;
     private List<ResourceEntry> hits;
     private final Set<Integer> picked = new HashSet<>();
