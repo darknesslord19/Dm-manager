@@ -186,9 +186,8 @@ final class LogoView extends View {
         for (double[][] e : sides) polygon(c, new double[][]{e[0], e[1], e[2], e[3]}, lit(s.color, normal(e[4][0], e[4][1], 0)));
         face(c, area(f) > 0, f, s, s.z1, s.front, 1);
         face(c, area(b) < 0, b, s, s.z0, s.back, -1);
-        // Ön ve arka kapağın alt köşesinde imza.
-        if (s == front && area(f) > 0) sign(c, s.z1, 1);
-        if (s == back && area(b) < 0) sign(c, s.z0, -1);
+        // Yalnızca arka kapağın alt köşesinde imza.
+        if (s == back && area(b) < 0) sign(c, s.z0);
     }
 
     private void face(Canvas c, boolean seen, double[][] q, Slab s, double z, Decal d, int dir) {
@@ -203,7 +202,7 @@ final class LogoView extends View {
     }
 
     /** Kapağın düzlemine yazı: düzlemin dört köşesi ekrana izdüşürülür. Arkadan da düz okunur. */
-    private void sign(Canvas c, double z, int dir) {
+    private void sign(Canvas c, double z) {
         for (double[][] g : signature.polys) {
             double[][] p = new double[g.length][];
             for (int i = 0; i < g.length; i++) p[i] = project(g[i][0], g[i][1], z);
@@ -211,7 +210,7 @@ final class LogoView extends View {
         }
         float[] flat = {-340, 200, 340, 200, 340, 300, -340, 300}, screen = new float[8];
         for (int i = 0; i < 4; i++) {
-            double[] q = project(dir * flat[2 * i] / 10.0, flat[2 * i + 1] / 10.0, z);
+            double[] q = project(-flat[2 * i] / 10.0, flat[2 * i + 1] / 10.0, z);
             screen[2 * i] = (float) q[0];
             screen[2 * i + 1] = (float) q[1];
         }
