@@ -84,6 +84,96 @@ final class DexEdit {
         }
     }
 
+    /** Açık dex'lerin metin havuzu; yinelenenler bir kez, dex sırasıyla. */
+    List<String> pool() {
+        LinkedHashSet<String> all = new LinkedHashSet<>();
+        for (DexBackedDexFile dex : files.values())
+            for (int i = 0, n = dex.getStringSection().size(); i < n; i++) all.add(dex.getStringSection().get(i));
+        return new ArrayList<>(all);
+    }
+
+    String dexNames() { return String.join(", ", files.keySet()); }
+
+    /** Üyelerin adlarında arar (metot ya da alan). */
+    boolean member(String type, boolean method, java.util.function.Predicate<String> match) {
+        ClassDef c = changed.containsKey(type) ? changed.get(type) : original.get(type);
+        if (method) { for (Method m : c.getMethods()) if (match.test(m.getName())) return true; }
+        else for (com.android.tools.smali.dexlib2.iface.Field x : c.getFields()) if (match.test(x.getName())) return true;
+        return false;
+    }
+
+    /** Sınıfın kodundaki metin sabitleri. */
+    List<String> constants(String type) {
+        List<String> r = new ArrayList<>();
+        ClassDef c = changed.containsKey(type) ? changed.get(type) : original.get(type);
+        for (Method m : c.getMethods()) {
+            MethodImplementation code = m.getImplementation();
+            if (code == null) continue;
+            for (Instruction i : code.getInstructions())
+                if (i instanceof ReferenceInstruction && ((ReferenceInstruction) i).getReference() instanceof StringReference)
+                    r.add(((StringReference) ((ReferenceInstruction) i).getReference()).getString());
+        }
+        return r;
+    }
+
+    private static final java.util.regex.Pattern CONSTANT =
+            java.util.regex.Pattern.compile("(?m)^([ \\t]*const-string(?:/jumbo)? [vp]\\d+, )\"((?:[^\"\\\\\\n]++|\\\\.)*+)\"");
+
+    /**
+     * Koddaki metin sabitlerini değiştirir. whole: yalnız tamamı eşleşen sabit.
+     * Dönen sayı değişen sınıf sayısıdır.
+     */
+    int replace(String from, String to, boolean whole, File dir) throws Exception {
+        int count = 0;
+        for (String type : where.keySet()) {
+            boolean hit = false;
+            for (String s : constants(type)) if (whole ? s.equals(from) : s.contains(from)) { hit = true; break; }
+            if (!hit) continue;
+            java.util.regex.Matcher m = CONSTANT.matcher(smali(type));
+            StringBuffer out = new StringBuffer();
+            while (m.find()) {
+                String s = unescape(m.group(2));
+                String now = whole ? (s.equals(from) ? to : s) : s.replace(from, to);
+                m.appendReplacement(out, java.util.regex.Matcher.quoteReplacement(m.group(1) + "\"" + escape(now) + "\""));
+            }
+            m.appendTail(out);
+            compile(type, out.toString(), dir);
+            count++;
+        }
+        return count;
+    }
+
+    static String unescape(String s) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c != '\\' || i + 1 == s.length()) { b.append(c); continue; }
+            char n = s.charAt(++i);
+            if (n == 'n') b.append('\n');
+            else if (n == 'r') b.append('\r');
+            else if (n == 't') b.append('\t');
+            else if (n == 'b') b.append('\b');
+            else if (n == 'f') b.append('\f');
+            else if (n == 'u' && i + 4 < s.length()) { b.append((char) Integer.parseInt(s.substring(i + 1, i + 5), 16)); i += 4; }
+            else b.append(n);
+        }
+        return b.toString();
+    }
+
+    static String escape(String s) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '\n') b.append("\\n");
+            else if (c == '\r') b.append("\\r");
+            else if (c == '\t') b.append("\\t");
+            else if (c == '"' || c == '\'' || c == '\\') b.append('\\').append(c);
+            else if (c < 32 || c >= 127) b.append(String.format("\\u%04x", (int) c));
+            else b.append(c);
+        }
+        return b.toString();
+    }
+
     boolean isChanged(String type) { return changed.containsKey(type); }
 
     int changes() { return changed.size(); }

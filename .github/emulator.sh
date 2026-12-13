@@ -72,14 +72,20 @@ tap "deneme.apk"; tap "İşlev"; tap "DEX düzenle (smali)"; sleep 2; shot 41a-i
 tap "Dex mülkiyeti"; sleep 3; shot 41b-mulkiyet; tap "Kapat"
 tap "deneme.apk"; tap "İşlev"; tap "DEX düzenle (smali)"; tap "Dex Editör"; sleep 3; shot 41c-multidex
 tap "Hepsini seç"; tap "Tamam"; sleep 8; shot 41-dex
-tap "com"; tap "darkneslord"; tap "dmmanager"; shot 42-siniflar
-tap "Ara"; tap "Koddaki metin"; sleep 1; adb shell input text "Jiagu"; tap "Tamam"; sleep 6; shot 43-arama
-tap "ApkInfo"; sleep 4; shot 44-smali
+tap "com"; shot 42-agac; tap "darkneslord.dmmanager"; shot 42-siniflar
+tap "ARA"; shot 43a-ara; tap "Yeni bir arama başlat"; shot 43b-pencere; tap "Smali"; tap "Metin"; tap "Tamam"; sleep 1
+tap "Yeni bir arama başlat"; adb shell input keyevent KEYCODE_MOVE_END; for i in $(seq 20); do adb shell input keyevent 67; done; adb shell input text "Jiagu"; tap "Tamam"; sleep 8; shot 43-arama
+tap "com.darkneslord.dmmanager.ApkInfo"; sleep 4; shot 44-smali
 tap "Seçenekler"; shot 44a-menu; tap "Talimat sorgusu"; shot 44b-talimat; tap "Kapat"
 tap "Gezgin"; shot 44c-gezgin; adb shell input keyevent 4
 tap "Seçenekler"; tap "Ara"; tap "Bul"; adb shell input text "Jiagu"; tap "Değiştir"; adb shell input text "Zzzz"; shot 45-degistir; tap "Tümünü değiştir"; sleep 2; shot 45a-degisti
 tap "Kaydet"; sleep 5; shot 46-derlendi; adb shell input keyevent 4; sleep 2; shot 47-isaretli
-tap "Kaydet"; sleep 15; shot 48-dex-kaydedildi; tap "İmzala"; tap "Tamam"; sleep 12; shot 49-dex-imzali; tap "Kapat"
+tap "Oluştur"; sleep 15; shot 48-dex-kaydedildi; tap "İmzala"; tap "Tamam"; sleep 12; shot 49-dex-imzali; tap "Kapat"
+tap "GEÇMİŞ"; shot 49a-gecmis; tap "DİZE"; sleep 5; shot 49b-dize
+tap "Filtre"; adb shell input text "Zzzz"; tap "Tamam"; sleep 4; shot 49c-filtre
+tap "Değiştir"; tap "Yeni metin"; adb shell input text "Yyyy"; tap "Tamam"; sleep 15; shot 49d-degisti; tap "Kapat"
+tap "Oluştur"; sleep 15; tap "Sonra"
+adb pull "/sdcard/Download/deneme_mod (2)_mod.apk" y.apk && mkdir -p y && unzip -oq y.apk "classes*.dex" -d y && echo "dize değişikliği: $(cat y/*.dex | grep -ac "Yyyy")" > shots/dize.txt
 adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5
 tap "Download/"; tap "Download"
 tap "deneme.apk"; tap "İşlev"; tap "DEX düzenle (smali)"; tap "Dex2Smali"; sleep 25; shot 50-dex2smali; tap "Kapat"

@@ -53,8 +53,13 @@ final class Format {
         a.region(name.end(), t.length());
         while (a.find()) attributes.add(a.group());
         out.append(name.group());
+        // Orijinaldeki gibi: ad alanları önce gelir, ilki etiketle aynı satırdadır.
+        attributes.sort((x, y) -> Boolean.compare(!x.startsWith("xmlns:"), !y.startsWith("xmlns:")));
+        boolean first = true;
         for (String s : attributes) {
-            if (attributes.size() > 1) {
+            boolean inline = first && s.startsWith("xmlns:");
+            first = false;
+            if (attributes.size() > 1 && !inline) {
                 out.append('\n');
                 indent(out, depth + 1);
             } else out.append(' ');

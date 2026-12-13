@@ -470,7 +470,7 @@ public class MainActivity extends BaseActivity {
                 "Dex dizelerinin şifresini çöz", "Çeviri modu"};
         new AlertDialog.Builder(this).setTitle("İle aç…").setSingleChoiceItems(tools, -1, (d, k) -> {
             d.dismiss();
-            if (k <= 1) multiDex(source, entry);
+            if (k <= 1) multiDex(source, entry, tools[k]);
             else if (k == 2) Ui.task(this, () -> DexTools.repair(source, entry), out -> {
                 if (out == null) return;
                 refresh();
@@ -486,11 +486,11 @@ public class MainActivity extends BaseActivity {
         }).show();
     }
 
-    private void multiDex(File source, String entry) {
-        if (entry == null) { dex(source, null); return; }
+    private void multiDex(File source, String entry, String title) {
+        if (entry == null) { dex(source, null, title); return; }
         Ui.task(this, () -> DexEdit.names(source), names -> {
             if (names == null) return;
-            if (names.size() < 2) { dex(source, null); return; }
+            if (names.size() < 2) { dex(source, null, title); return; }
             String[] labels = names.toArray(new String[0]);
             boolean[] on = new boolean[labels.length];
             on[Math.max(0, names.indexOf(entry))] = true;
@@ -501,7 +501,7 @@ public class MainActivity extends BaseActivity {
                     .setPositiveButton("Tamam", (x, w) -> {
                         ArrayList<String> pick = new ArrayList<>();
                         for (int i = 0; i < labels.length; i++) if (on[i]) pick.add(labels[i]);
-                        if (!pick.isEmpty()) dex(source, pick);
+                        if (!pick.isEmpty()) dex(source, pick, title);
                     }).show();
             // Bu düğme pencereyi kapatmaz.
             d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
@@ -513,8 +513,8 @@ public class MainActivity extends BaseActivity {
         });
     }
 
-    private void dex(File source, ArrayList<String> pick) {
-        startActivity(new Intent(this, DexActivity.class).putExtra("source", source.getPath()).putStringArrayListExtra("dexes", pick));
+    private void dex(File source, ArrayList<String> pick, String title) {
+        startActivity(new Intent(this, DexActivity.class).putExtra("source", source.getPath()).putStringArrayListExtra("dexes", pick).putExtra("title", title));
     }
 
     private void strings(File apk) { startActivity(new Intent(this, ArscActivity.class).putExtra("apk", apk.getPath())); }
