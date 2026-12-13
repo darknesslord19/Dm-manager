@@ -111,7 +111,7 @@ public class ServerService extends Service {
         ListenerFactory listener = new ListenerFactory();
         listener.setPort(FTP_PORT);
         factory.addListener("default", listener.createListener());
-        factory.setUserManager(new UserManager() {
+        factory.setUserManager(new org.apache.ftpserver.ftplet.UserManager() {
             @Override public User getUserByName(String n) { return name.equals(n) ? user : null; }
             @Override public String[] getAllUserNames() { return new String[]{name}; }
             @Override public void delete(String n) { }
