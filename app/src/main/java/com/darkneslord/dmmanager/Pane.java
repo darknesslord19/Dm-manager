@@ -188,7 +188,7 @@ final class Pane extends BaseAdapter {
             boolean inArchive = Engine.archiveOf(p) != null;
             Ui.MAIN.post(() -> {
                 if (g != generation) return;
-                if (Restricted.is(p) && !Restricted.granted() && (list == null || list.isEmpty())) Restricted.ask(app);
+                if (Restricted.is(p) && !Restricted.granted() && (list == null || list.size() < 2)) Restricted.ask(app);
                 if (list == null) {
                     if (!p.equals("/")) { path = parent(); reload(after); }
                     return;
