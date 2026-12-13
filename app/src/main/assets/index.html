@@ -131,6 +131,51 @@ svg.i{stroke-width:2.2}
 .cx b,.tip b{color:var(--ac)}button:disabled{opacity:.3;cursor:default}
 .acts.col{flex-direction:column;align-items:flex-end}.acts.col .btn:first-child{margin-right:0}
 .rd{display:flex;align-items:center;gap:18px;width:100%;text-align:left;padding:12px 8px;font-size:15px}.rd i{width:19px;height:19px;border:2px solid var(--mu);border-radius:50%;flex:none}.rd:active{background:var(--sel)}
+
+#modal{z-index:12}#pop{z-index:13}#toast{z-index:14}
+/* HM Manager ölçüleri */
+.row{padding:4px 5px 0;gap:4px;min-height:40px}.ic{width:28px;height:28px;border-radius:5px;font-size:16px}
+.nm b{font-size:13.5px;font-weight:500}.nm span{font-size:10px}
+.apkh .ic{width:48px;height:48px}footer{height:60px}#drawer{width:min(320px,86vw);max-width:320px}
+#full .tools{color:#fff}#full .ib[aria-label=Seçenekler] path{stroke-width:3}
+/* kod ekranı */
+#full.editor{background:#1e1e1e;color:#d4d4d4;--mu:#858585}
+#full.editor header h1{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#full.editor header+*{background:var(--bar)}
+#full.editor .tools{position:absolute;right:2px;top:0;height:54px;z-index:3;background:none;overflow:visible;color:#fff;align-items:center}
+#full.editor .tools button{padding:0;width:40px}
+#full.editor header{padding-right:164px}
+#full.editor #fbody{background:#1e1e1e;padding:0;overflow:auto}
+.ebar{display:flex;justify-content:space-between;align-items:center;height:22px;padding:0 8px;font-size:12px;background:var(--bar);color:#ddd;border-top:1px solid #d9d6d64d;position:sticky;top:0;left:0;z-index:2}
+.ebar span span{margin-left:12px}
+.editor .ed{font:var(--fs,12px)/1.5 monospace;min-height:calc(100% - 22px);display:flex}
+.editor .code{flex:1;position:relative;min-width:max-content;counter-reset:ln}
+.editor .wrap .code,.editor .wrap{min-width:0}
+.editor .code pre,.editor .code textarea{font:var(--fs,12px)/1.5 monospace;margin:0;padding:6px 8px 40px calc(var(--gw) + 8px);white-space:pre;tab-size:2;letter-spacing:0}
+.editor .code pre>div{position:relative;counter-increment:ln;min-height:1.5em}
+.editor .code pre>div::before{content:counter(ln);position:absolute;right:calc(100% + 8px);color:#858585}
+.editor .code textarea{color:transparent;caret-color:#fff}
+.editor .wrap .code pre,.editor .wrap .code textarea{white-space:pre-wrap;overflow-wrap:anywhere}
+.editor .k{color:#569cd6}.editor .s{color:#ce9178}.editor .c{color:#6a9955}.editor .n{color:#b5cea8}.editor .tg{color:#4ec9b0}
+/* yüklü uygulamalar */
+.tabs{display:flex;background:var(--bar);color:#fff;position:sticky;top:0;z-index:2}
+.tabs button{flex:1;padding:11px;border-bottom:2px solid transparent;opacity:.65;font-weight:600}
+.tabs button[aria-selected=true]{opacity:1;border-bottom-color:#fff}
+.app{display:flex;gap:10px;align-items:center;width:calc(100% - 8px);margin:4px 4px 0;padding:8px;text-align:left;background:var(--card);border-radius:8px;box-shadow:0 1px 3px #0003}
+.app img{width:48px;height:48px;flex:none}.app div{min-width:0;flex:1}.app b{display:block;font-size:16px;font-weight:500}
+.app small{display:block;font-size:12px;color:var(--mu);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* resim görüntüleyici ve müzik çalar */
+#full.viewer{background:#000;color:#fff}#full.viewer header,#full.viewer .tools,#full.viewer header+*{background:#111}
+#full.viewer #fbody{padding:0;display:flex;flex-direction:column;overflow:hidden;background:#000}
+.stage{flex:1;min-height:0;display:flex;touch-action:none}.stage img{width:100%;height:100%;object-fit:contain}
+.vbar{height:56px;display:flex;align-items:center;justify-content:space-around;background:#111}
+.pl{text-align:center;padding:10px}.pl h2{font-size:22px;font-weight:400;margin:8px 0 4px;word-break:break-all}.pl p{font-size:14px;color:var(--mu);margin:0}
+.disc{width:220px;height:220px;margin:20px auto;border-radius:50%;display:grid;place-items:center;font-size:80px;color:#fff;background:conic-gradient(#333,#777,#333,#777,#333)}
+.disc.on{animation:spin 8s linear infinite}@keyframes spin{to{rotate:360deg}}
+.pl input[type=range]{width:100%}.pl .tm{display:flex;justify-content:space-between;font-size:12px;padding:0 4px}
+.pl .btns{display:flex;justify-content:center;align-items:center;gap:8px;margin-top:20px}.pl .btns button{width:50px;height:50px;font-size:24px;border-radius:50%}
+.pl .btns .main{width:60px;height:60px;font-size:30px}.pl .btns .off{opacity:.35}
+.swatches{display:grid;grid-template-columns:repeat(5,44px);gap:10px;justify-content:center;padding:8px}.swatches button{height:44px;border-radius:50%}
 </style></head><body>
 <div id="app">
 <header><button class="ib" data-a="drawer" aria-label="Menü"></button><h1><span id="title"></span><small id="stat"></small></h1><button class="ib" data-a="more" aria-label="Diğer"></button></header>
@@ -148,7 +193,7 @@ const APPS=[['#1e40ff','<path fill="#fff" opacity=".35" d="M8 8l12-4 12 4v12c0 8
 ['#00897b','<rect x="11" y="8" width="26" height="32" rx="4" fill="#fff"/><path d="M16 14h16v6H16zM16 25h4v4h-4zM22 25h4v4h-4zM28 25h4v11h-4zM16 32h4v4h-4zM22 32h4v4h-4z" fill="#00897b"/>'],
 ['#d81b60','<path fill="#fff" d="M8 15h8l3-5h10l3 5h8v23H8z"/><circle cx="24" cy="26" r="8" fill="#d81b60"/><circle cx="24" cy="26" r="4" fill="#fff"/>']];
 const apkIcon=i=>{const[c,g]=APPS[i]||APPS[0];return`<svg class="ai" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" fill="${c}"/>${g}</svg>`};
-const G={menu:'M4 6h16M4 12h16M4 18h16',more:'M12 5h.01M12 12h.01M12 19h.01',left:'M15 5l-7 7 7 7',right:'M9 5l7 7-7 7',plus:'M12 4v16M4 12h16',swap:'M8 8h12M16 4l4 4-4 4M16 16H4M8 12l-4 4 4 4',up:'M12 20V5M5 12l7-7 7 7',chev:'M6 15l6-6 6 6',
+const G={undo:'M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3',redo:'M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3',save:'M5 3h12l4 4v14H3V3zM7 3v6h9V3M7 21v-7h10v7',play:'<path class="f" d="M7 4l13 8-13 8z"/>',pause:'<path class="f" d="M6 4h4v16H6zM14 4h4v16h-4z"/>',prev:'<path class="f" d="M6 5h2v14H6zM19 5v14L9 12z"/>',next:'<path class="f" d="M16 5h2v14h-2zM5 5l10 7-10 7z"/>',repeat:'M17 3l4 4-4 4M3 11V7h18M7 21l-4-4 4-4M21 13v4H3',menu:'M4 6h16M4 12h16M4 18h16',more:'M12 5h.01M12 12h.01M12 19h.01',left:'M15 5l-7 7 7 7',right:'M9 5l7 7-7 7',plus:'M12 4v16M4 12h16',swap:'M8 8h12M16 4l4 4-4 4M16 16H4M8 12l-4 4 4 4',up:'M12 20V5M5 12l7-7 7 7',chev:'M6 15l6-6 6 6',
 folder:'<path class="f" d="M3 6.5C3 5.7 3.7 5 4.5 5H10l2 2.5h7.500c.8 0 1.500.7 1.500 1.500v8.500c0 .8-.7 1.500-1.500 1.500h-15c-.8 0-1.500-.7-1.500-1.500z"/>',
 file:'M6 3h8l5 5v13H6zM14 3v5h5',text:'M6 3h8l5 5v13H6zM14 3v5h5M9 13h7M9 17h7',code:'M8 7l-5 5 5 5M16 7l5 5-5 5M14 5l-4 14',
 globe:'M12 3a9 9 0 100 18 9 9 0 000-18M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',zip:'M5 3h14v18H5zM12 3v2M12 7v2M12 11v2M10.500 15h3v3h-3z',
@@ -330,17 +375,34 @@ function apkTools(k,n){const sim=t=>[t,()=>toast(t+' (simülasyon)')];
 opts('',[['APK İmzala',()=>{n.apk.signed=true;toast('İmzalandı (simülasyon)')}],...['APK Klonlama','APK Optimize','Dex Yeniden Böl','Dex Anti-Karıştırma','Dex dizeleri şifre çözme','Kaynakları Karıştırın','Kaynakları Anti-Karıştırma','Kaynak Küçültme','Xml Toplu Değiştirme','Xml Çeviri Modu','Veri yeniden kullanım için optimizasyon','Doküman sağlayıcıyı yerleştirin','Günlük Ekleme'].map(sim),['Dosya işlemleri…',()=>menu(k)]]);$('#modal h3').remove()}
 
 /* full screen tools */
-function full(title,tools,html){const f=$('#full');f.innerHTML=`<header><button class="ib" aria-label="Kapat">${I('left')}</button><h1></h1></header><div class="tools"></div><div id="fbody">${html}</div>`;f.querySelector('h1').textContent=title;f.querySelector('.ib').onclick=()=>f.back?f.back():shut();f.back=null;
+function full(title,tools,html){const f=$('#full');clearInterval(f.tm);f.className='';f.back=null;f.innerHTML=`<header><button class="ib" aria-label="Kapat">${I('left')}</button><h1></h1></header><div class="tools"></div><div id="fbody">${html}</div>`;f.querySelector('h1').textContent=title;f.querySelector('.ib').onclick=()=>f.back?f.back():shut();f.back=null;
 tools.forEach(([t,fn])=>{const b=document.createElement('button');b.textContent=t;b.onclick=fn;f.querySelector('.tools').append(b)});f.style.display='flex';return f}
 function shut(){const f=$('#full');f.style.display='none';f.innerHTML='';clearInterval(f.tm);if(window.ac){ac.close();window.ac=null}render()}
 function paint(src,e){const re=/(<!--[\s\S]*?-->|\/\/[^\n]*|^\s*#[^\n]*)|("(?:[^"\\\n]|\\.)*")|(<\/?[\w:.-]+|\/?>)|\b(public|private|protected|static|void|class|new|return|function|const|let|var|if|else|for|true|false|null|import)\b|(\.(?:class|super|method|end|registers)\b|invoke-[\w/]+|const-string|return-void)|\b(\d+)\b/gm;
 let out='',last=0;for(const m of src.matchAll(re)){const c=m[1]?'c':m[2]?'s':m[3]?'tg':m[4]||m[5]?'k':'n';out+=esc(src.slice(last,m.index))+`<span class="${c}">${esc(m[0])}</span>`;last=m.index+m[0].length}return out+esc(src.slice(last))+'\n '}
 function editor(k,n){if(n.t!=='f')return;if(!n.c&&n.size)return hex(k,n);
-let dirty=false;const save=()=>{n.c=ta.value;n.size=new Blob([n.c]).size;n.m=Date.now();dirty=false;const a=node(cur().p);if(a&&a.apk)a.apk.signed=false;else{const i=cur().p.findIndex((_,i)=>node(cur().p.slice(0,i+1)).apk);if(i>=0)node(cur().p.slice(0,i+1)).apk.signed=false}toast('Kaydedildi')};
-const f=full(k,[['Kaydet',save],['↶',()=>{ta.focus();document.execCommand('undo')}],['↷',()=>{ta.focus();document.execCommand('redo')}],['Bul/Değiştir',()=>{const m=dlg('Bul ve değiştir','<input class="fld" placeholder="Bul"><input class="fld" placeholder="Değiştir">',[['İptal'],['Tümünü değiştir',()=>{const[a,b]=[...m.querySelectorAll('input')].map(x=>x.value);if(!a)return false;const c=ta.value.split(a).length-1;ta.value=ta.value.split(a).join(b);if(c)dirty=true;up();toast(c+' eşleşme')}]])}],['Satıra git',()=>ask('Satır no','1',v=>{$('#fbody').scrollTop=(Math.max(1,+v||1)-1)*18})],['A+/A−',()=>{const e=$('#fbody .ed');e.style.zoom=e.style.zoom==='1.25'?'1':'1.25'}]],'<div class="ed"><div class="gut"></div><div class="code"><pre></pre><textarea spellcheck="false" autocapitalize="off" wrap="off"></textarea></div></div>');
-const ta=f.querySelector('textarea'),up=()=>{f.querySelector('pre').innerHTML=paint(ta.value);f.querySelector('.gut').textContent=ta.value.split('\n').map((_,i)=>i+1).join('\n')};
-ta.value=n.c;ta.oninput=()=>{dirty=true;up()};up();
-f.back=()=>dirty?dlg('Değişiklikler kaydedilsin mi?','',[['Vazgeç'],['Kaydetme',shut],['Kaydet',()=>{save();shut()}]]):shut()}
+let dirty=false,saved=n.c,wrap=false,fs=12;
+try{wrap=localStorage.getItem('dm-wrap')==='1';fs=+localStorage.getItem('dm-font')||12}catch{}
+const f=full(k,[],'<div class="ebar"><span class="en"></span><span><span class="ep">1:1</span><span>UTF-8</span></span></div><div class="ed"><div class="code"><pre></pre><textarea spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Kod"></textarea></div></div>');
+f.classList.add('editor');const ta=f.querySelector('textarea'),pre=f.querySelector('pre'),ed=f.querySelector('.ed');
+const state=()=>{f.querySelector('h1').textContent=k;f.querySelector('.en').textContent=(dirty?'*':'')+k};
+const pos=()=>{const before=ta.value.slice(0,ta.selectionStart).split('\n');f.querySelector('.ep').textContent=before.length+':'+(before.at(-1).length+1)};
+let queued=false;const draw=()=>{queued=false;const t=ta.value,h=t.length<120000?paint(t).replace(/\n $/,''):esc(t);
+/* her satır ayrı kutu: numara, satır kaydırma açıkken de hizalı kalır. Çok satırlı renk etiketleri satır başında yeniden açılır. */
+let open='';pre.innerHTML=h.split('\n').map(l=>{const line=open+l;const m=line.match(/<span class="\w+">|<\/span>/g)||[];const st=[];m.forEach(x=>x==='</span>'?st.pop():st.push(x));open=st.join('');return'<div>'+line+'</span>'.repeat(st.length)+'\u200b</div>'}).join('');
+ed.style.setProperty('--gw',(String(t.split('\n').length).length+1.5)+'ch')};
+const up=()=>{dirty=ta.value!==saved;state();pos();if(!queued){queued=true;requestAnimationFrame(draw)}};
+const save=()=>{try{n.c=ta.value}catch{return false}saved=ta.value;n.size=new Blob([saved]).size;n.m=Date.now();up();toast('Kaydedildi');return true};
+const look=()=>{ed.classList.toggle('wrap',wrap);ta.wrap=wrap?'soft':'off';ed.style.setProperty('--fs',fs+'px');try{localStorage.setItem('dm-wrap',wrap?'1':'0');localStorage.setItem('dm-font',fs)}catch{}};
+const replace=()=>{const m=dlg('Bul ve değiştir','<input class="fld" placeholder="Bul"><input class="fld" placeholder="Değiştir">',[['İptal'],['Sonrakini bul',()=>{const a=m.querySelector('input').value;if(!a)return false;let at=ta.value.indexOf(a,ta.selectionEnd);if(at<0)at=ta.value.indexOf(a);if(at<0){toast('Bulunamadı');return false}setTimeout(()=>{ta.focus();ta.setSelectionRange(at,at+a.length);$('#fbody').scrollTop=(ta.value.slice(0,at).split('\n').length-3)*fs*1.5;pos()})}],['Tümünü değiştir',()=>{const[a,b]=[...m.querySelectorAll('input')].map(x=>x.value);if(!a)return false;const c=ta.value.split(a).length-1;ta.value=ta.value.split(a).join(b);up();toast(c+' eşleşme')}]])};
+const more=()=>showPop([['text','Satır kaydırma',()=>{wrap=!wrap;look()},wrap?'on':'off'],['search','Bul ve değiştir',replace],
+['right','Satıra git',()=>ask('Satır no','1',v=>{const l=ta.value.split('\n'),x=Math.min(l.length,Math.max(1,+v||1)),at=l.slice(0,x-1).join('\n').length+(x>1);ta.focus();ta.setSelectionRange(at,at);$('#fbody').scrollTop=pre.children[x-1]?.offsetTop||0;pos()})],
+['plus','Yazıyı büyüt',()=>{fs=Math.min(22,fs+1);look()}],['down','Yazıyı küçült',()=>{fs=Math.max(9,fs-1);look()}]]);
+const tools=f.querySelector('.tools');tools.textContent='';
+[['undo','Geri al',()=>{ta.focus();document.execCommand('undo')}],['redo','Yinele',()=>{ta.focus();document.execCommand('redo')}],['save','Kaydet',save],['more','Seçenekler',more]].forEach(([ic,t,fn])=>{const b=document.createElement('button');b.className='ib';b.setAttribute('aria-label',t);b.innerHTML=I(ic);b.onpointerdown=e=>e.preventDefault();b.onclick=fn;tools.append(b)});
+ta.value=n.c;saved=ta.value;ta.oninput=up;ta.onkeyup=ta.onclick=pos;look();state();draw();
+f.back=()=>dirty?dlg('Değişiklikler kaydedilsin mi?','',[['Vazgeç'],['Kaydetme',shut],['Kaydet',()=>{if(save())shut()}]]):shut();
+f.querySelector('header .ib').onclick=()=>f.back()}
 function hex(k,n){const b=n.c?new TextEncoder().encode(n.c).slice(0,4096):Uint8Array.from({length:512},(_,i)=>(i*73+k.length*31+(i>>3))%256);let s='';
 for(let i=0;i<b.length;i+=8){const r=[...b.slice(i,i+8)];s+=i.toString(16).padStart(6,'0')+'  '+r.map(x=>x.toString(16).padStart(2,'0')).join(' ').padEnd(23)+'  '+r.map(x=>x>31&&x<127?String.fromCharCode(x):'.').join('')+'\n'}
 full('Hex · '+k,[],`<div class="mono">${esc(s)}${n.c?'':'\n(örnek baytlar)'}</div>`)}
@@ -467,12 +529,12 @@ let user={'Kullanıcı adı':'kullanici','Rumuz':'kullanici','E-posta':'ornek@ep
 try{const u=JSON.parse(localStorage.getItem('nm-user'));if(u)for(const k in user)if(typeof u[k]==='string')user[k]=u[k]}catch{}
 function about(){
 const note=(t,h)=>()=>dlg(t,`<div style="padding:8px">${h}</div>`);
-const items=[['uc','Kullanıcı Bilgisi'],['uk','Resmî kılavuz',note('Kılavuz','Dokun: aç<br>Kaydır: seç<br>Basılı tut: menü')],['ut','Önerilen eğitimler',note('Eğitimler','Gerçek uygulamada eklenecek.')],['uv','Sürüm notları',note('Sürüm 2.0','Yenilenen 3B ikon ve açılır kullanıcı bilgisi.')],['ur','Güncellemeleri kontrol edin',()=>toast('Sürüm güncel (simülasyon)')],['uh','Hakkında']];
+const items=[['uc','Kullanıcı Bilgisi'],['uk','Resmî kılavuz',note('Kılavuz','Dokun: aç<br>Kaydır: seç<br>Basılı tut: menü')],['ut','Önerilen eğitimler',note('Eğitimler','Sonraki aşamada eklenecek.')],['uv','Sürüm notları',note('Sürüm 1.1','Yeni kod ekranı, APK çıkarıcı, resim görüntüleyici, müzik çalar, başlık rengi.')],['ur','Güncellemeleri kontrol edin',()=>toast('Güncelleme denetimi henüz yok')],['uh','Hakkında']];
 const ln=v=>`<em>${v}</em>`;
 const panel={0:'<div id="ui"></div><div class="ua"><button class="btn" data-u="more">Daha fazla</button><button class="btn" data-u="re">Yinele</button></div>',
 5:`<div class="abt"><p>Üretici: DM<br>Email: ornek@eposta.com</p><p>Kanal: ornek-kanal</p><p>Grup 1: 000000001<br>Grup 2: 000000002<br>Grup 3: 000000003</p><p>Websitesi: ${ln('ornek.com')}<br>Mağaza: ${ln('magaza.ornek.com')}<br>Forum: ${ln('forum.ornek.com')}</p></div>`};
 const m=dlg('','',[]);const card=m.querySelector('.card');
-card.innerHTML=`<div class="hero"><canvas class="cube" role="img" aria-label="DM"></canvas><div><b>DM Manager</b>1.0</div></div><div class="body ab">`+
+card.innerHTML=`<div class="hero"><canvas class="cube" role="img" aria-label="DM"></canvas><div><b>DM Manager</b>1.1</div></div><div class="body ab">`+
 items.map(([ic,t],x)=>`<button class="ar" data-i="${x}">${FI(ic)}<span>${t}</span>${I('right')}</button>`+(panel[x]?`<div class="acc" data-p="${x}"><div>${panel[x]}</div></div>`:'')).join('')+'</div>';
 const fill=()=>card.querySelector('#ui').innerHTML=Object.entries(user).map(([k,v])=>`<div class="ur"><span>${k}</span><b>${esc(v)}</b></div>`).join('');fill();const cv=card.querySelector('canvas');logo3d(cv);
 card.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const x=+b.dataset.i;if(!panel[x]){close();return items[x][2]()}
@@ -490,7 +552,9 @@ const sysQ=matchMedia('(prefers-color-scheme:dark)');
 function applyTheme(){if(cfg.sys)cfg.theme=sysQ.matches?'dark':'light';document.documentElement.dataset.t=cfg.theme}
 sysQ.addEventListener?.('change',applyTheme);
 function theme(){cfg.sys=false;cfg.theme=cfg.theme==='light'?'dark':'light';applyTheme()}
-function prefs(){opts('Tercihler',[[cfg.theme==='light'?'Koyu tema':'Açık tema',theme],[(cfg.hidden?'☑':'☐')+' Gizli dosyaları göster',()=>{cfg.hidden=!cfg.hidden;render()}],['Uzak Yönetici',ftp]])}
+function prefs(){opts('Tercihler',[[cfg.theme==='light'?'Koyu tema':'Açık tema',theme],[(cfg.hidden?'☑':'☐')+' Gizli dosyaları göster',()=>{cfg.hidden=!cfg.hidden;render()}],['Başlık rengi',themeColor],['Uzak Yönetici',ftp]])}
+function setBar(c){document.documentElement.style.setProperty('--bar',c);try{localStorage.setItem('dm-bar',c)}catch{}window.Android?.statusColor?.(c)}
+function themeColor(){const m=dlg('Başlık rengi','<div class="swatches">'+['#333333','#607d8b','#1976d2','#00796b','#388e3c','#5d4037','#c62828','#ad1457','#6a1b9a','#283593'].map(c=>`<button aria-label="${c}" data-c="${c}" style="background:${c}"></button>`).join('')+'</div>');m.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{setBar(b.dataset.c);close()})}
 const nets=[],groups=[],off=new Set;
 const redraw=()=>{fillDrawer()};
 function addNet(type){const m=dlg(type+' ekle','<input class="fld" placeholder="Ad" aria-label="Ad"><input class="fld" placeholder="Sunucu adresi" aria-label="Sunucu adresi">',[['İptal'],['Ekle',()=>{const[a,b]=[...m.querySelectorAll('input')].map(x=>x.value.trim());if(!a||!b){toast('Ad ve adres gerekli');return false}nets.push({a,b,type,g:groups.at(-1)||''});redraw()}]])}
@@ -527,6 +591,7 @@ cp:()=>transfer([...cur().sel],false),mv:()=>transfer([...cur().sel],true),
 selmore:()=>menu([...cur().sel][0]),clear:()=>{cur().sel.clear();render()}};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)acts[b.dataset.a]()});
 applyTheme();render();
+try{const c=localStorage.getItem('dm-bar');if(c)setBar(c)}catch{}
 for(const[a,n]of Object.entries({drawer:'menu',more:'more',back:'left',fwd:'right',new:'plus',swap:'swap',up:'up'}))$(`[data-a=${a}]`).innerHTML=I(n);
 toast('İpucu: kaydır = seç · basılı tut = menü');
 </script><script src="native.js"></script></body></html>

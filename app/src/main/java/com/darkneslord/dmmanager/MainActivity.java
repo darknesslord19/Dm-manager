@@ -22,19 +22,20 @@ import java.io.FileNotFoundException;
 public class MainActivity extends Activity {
     static final String ORIGIN = "https://appassets.androidplatform.net";
     WebView web;
+    private Fs fs;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setStatusBarColor(0xff333333);
         web = new WebView(this);
-        setContentView(web);
+                setContentView(web);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setTextZoom(100);
-        Fs fs = new Fs(this);
+        final Fs fs = this.fs = new Fs(this);
         web.addJavascriptInterface(fs, "Android");
         web.setWebViewClient(new WebViewClient() {
             // Sayfa dışarıya çıkamaz: köprü yalnızca kendi arayüzümüze açık.
@@ -56,6 +57,11 @@ public class MainActivity extends Activity {
                 return new WebResourceResponse("image/png", null, new ByteArrayInputStream(fs.apkIcon(u.getQueryParameter("p"))));
             if ("/appicon".equals(path))
                 return new WebResourceResponse("image/png", null, new ByteArrayInputStream(fs.appIcon(u.getQueryParameter("p"))));
+            if ("/file".equals(path)) {
+                String file = u.getQueryParameter("p");
+                String ext = file.substring(file.lastIndexOf('.') + 1).toLowerCase(java.util.Locale.ROOT);
+                return new WebResourceResponse(android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext), null, new java.io.FileInputStream(file));
+            }
             if ("/thumb".equals(path))
                 return new WebResourceResponse("image/jpeg", null, new ByteArrayInputStream(fs.thumb(u.getQueryParameter("p"))));
             String name = path.substring(1);
@@ -85,6 +91,7 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onRequestPermissionsResult(int c, String[] p, int[] r) { refresh(); }
+    @Override protected void onDestroy() { if (fs != null) fs.stop(); super.onDestroy(); }
     @Override protected void onResume() { super.onResume(); refresh(); }
 
     private void refresh() {

@@ -9,6 +9,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
+import android.media.MediaPlayer;
 import android.media.ThumbnailUtils;
 import android.net.Uri;
 import android.os.StatFs;
@@ -273,6 +274,7 @@ public class Fs {
             case "decrypt": return decrypt(file, a.getString("password").toCharArray());
             case "apk": return apkInfo(file);
             case "apps": return apps();
+            case "extract": return extract(a.getString("pkg"), new File(a.getString("to")));
             case "shell": return shell(a.getString("command"), file);
             default: throw new IOException("Bilinmeyen işlem");
         }
@@ -541,12 +543,107 @@ public class Fs {
         List<JSONObject> list = new ArrayList<>();
         for (PackageInfo p : pm.getInstalledPackages(0)) {
             ApplicationInfo a = p.applicationInfo;
-            if (a == null || (a.flags & ApplicationInfo.FLAG_SYSTEM) != 0) continue;
+            if (a == null) continue;
+            long bytes = 0;
+            for (File f : apkFiles(a)) bytes += f.length();
             list.add(new JSONObject().put("name", String.valueOf(a.loadLabel(pm))).put("pkg", p.packageName)
-                    .put("ver", String.valueOf(p.versionName)).put("apk", a.sourceDir));
+                    .put("ver", String.valueOf(p.versionName)).put("size", bytes).put("time", p.lastUpdateTime)
+                    .put("split", apkFiles(a).size() > 1).put("system", (a.flags & ApplicationInfo.FLAG_SYSTEM) != 0));
         }
         list.sort((x, y) -> x.optString("name").compareToIgnoreCase(y.optString("name")));
         return new JSONArray(list);
+    }
+
+    private static List<File> apkFiles(ApplicationInfo a) {
+        List<File> r = new ArrayList<>();
+        r.add(new File(a.sourceDir));
+        if (a.splitSourceDirs != null) for (String s : a.splitSourceDirs) r.add(new File(s));
+        return r;
+    }
+
+    /** Tek parçalı uygulama .apk, bölünmüş uygulama .apks olarak çıkarılır. */
+    private String extract(String pkg, File dir) throws Exception {
+        if (!dir.isDirectory()) throw new IOException("Hedef bir klasör değil");
+        PackageManager pm = app.getPackageManager();
+        PackageInfo p = pm.getPackageInfo(pkg, 0);
+        List<File> parts = apkFiles(p.applicationInfo);
+        String base = (p.applicationInfo.loadLabel(pm) + "_" + p.versionName).replaceAll("[\\\\/:*?\"<>|]", "_");
+        File out = unique(dir, base + (parts.size() > 1 ? ".apks" : ".apk"));
+        try {
+            if (parts.size() == 1) {
+                try (InputStream in = new FileInputStream(parts.get(0)); OutputStream o = new FileOutputStream(out)) { copyStream(in, o); }
+            } else {
+                try (ZipOutputStream zip = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(out)))) {
+                    for (File f : parts) zip(zip, f, f.getName(), out);
+                }
+            }
+        } catch (IOException e) {
+            out.delete();
+            throw e;
+        }
+        return out.getName();
+    }
+
+    // ---- uygulama, renk, müzik ----
+
+    @JavascriptInterface public void launch(String pkg) {
+        app.runOnUiThread(() -> {
+            Intent i = app.getPackageManager().getLaunchIntentForPackage(pkg);
+            if (i != null) app.startActivity(i);
+            else android.widget.Toast.makeText(app, "Bu uygulama açılamıyor", android.widget.Toast.LENGTH_SHORT).show();
+        });
+    }
+
+    @JavascriptInterface public void appSettings(String pkg) {
+        app.runOnUiThread(() -> app.startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + pkg))));
+    }
+
+    @JavascriptInterface public void statusColor(String color) {
+        app.runOnUiThread(() -> app.getWindow().setStatusBarColor(android.graphics.Color.parseColor(color)));
+    }
+
+    private MediaPlayer player;
+    private boolean finished;
+
+    @JavascriptInterface public synchronized String play(String path) {
+        stop();
+        try {
+            MediaPlayer m = new MediaPlayer();
+            player = m;
+            m.setOnCompletionListener(x -> finished = true);
+            m.setDataSource(path);
+            m.prepare();
+            m.start();
+            return "";
+        } catch (Exception e) {
+            stop();
+            return "Çalınamadı";
+        }
+    }
+
+    @JavascriptInterface public synchronized void playPause() {
+        if (player == null) return;
+        if (player.isPlaying()) player.pause();
+        else { finished = false; player.start(); }
+    }
+
+    @JavascriptInterface public synchronized void seek(int ms) { if (player != null) player.seekTo(ms); }
+
+    @JavascriptInterface public synchronized String playState() {
+        if (player == null) return "null";
+        try {
+            JSONObject r = new JSONObject().put("position", player.getCurrentPosition()).put("duration", player.getDuration())
+                    .put("playing", player.isPlaying()).put("done", finished);
+            finished = false;
+            return r.toString();
+        } catch (JSONException e) {
+            return "null";
+        }
+    }
+
+    @JavascriptInterface public synchronized void stop() {
+        finished = false;
+        if (player != null) { player.release(); player = null; }
     }
 
     private String shell(String command, File cwd) throws Exception {

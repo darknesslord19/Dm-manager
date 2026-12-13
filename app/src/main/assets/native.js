@@ -66,13 +66,14 @@ const m=dlg('Oluştur','<input class="fld" aria-label="Ad">',[['İptal'],['Dosya
 /* açma, düzenleme */
 const editor0=editor;
 editor=(k,n)=>{const path=n.path||pathOf(k);const r=n.path?JSON.parse(Android.read(path)):{text:''};
-if(r.error)return toast(r.error);if(r.binary!=null)return hex(k,n);let text=r.text;
-editor0(k,{t:'f',size:1,get c(){return text},set c(v){const e=Android.save(path,v);if(e){toast(e);throw Error(e)}text=v;cache.clear()}})};
+if(r.error)return toast(r.error);if(r.binary!=null)return hex(k,n);let text=r.text;const data=text;
+editor0(k,{t:'f',size:data.length,get c(){return text},set c(v){const e=Android.save(path,v);if(e){toast(e);throw Error(e)}text=v;cache.clear()}})};
 hex=(k,n)=>{const r=JSON.parse(Android.read(n.path||pathOf(k)));if(r.error)return toast(r.error);
 const b=(r.binary!=null?Uint8Array.from(atob(r.binary),c=>c.charCodeAt(0)):new TextEncoder().encode(r.text)).slice(0,4096);let s='';
 for(let i=0;i<b.length;i+=8){const row=[...b.slice(i,i+8)];s+=i.toString(16).padStart(6,'0')+'  '+row.map(x=>x.toString(16).padStart(2,'0')).join(' ').padEnd(23)+'  '+row.map(x=>x>31&&x<127?String.fromCharCode(x):'.').join('')+'\n'}
 full('Hex · '+k,[],`<div class="mono">${esc(s)}${b.length===4096?'\n(ilk 4 KB)':''}</div>`)};
 open=k=>{const n=node(cur().p).ch[k];if(!n)return;if(n.apk)return apkInfo(k,n);if(n.t!=='f')return go(A,[...cur().p,k]);
+if(!node(cur().p).archive&&IMG.test(k))return viewer(k);if(!node(cur().p).archive&&AUD.test(k))return music(k);
 if(/^(jpe?g|png|webp|gif|mp4|mkv|webm|3gp|mp3|wav|ogg|m4a|flac|pdf|apk|docx?|xlsx?)$/.test(ext(k))){if(node(cur().p).archive)return toast('Önce arşivden çıkart');return Android.open(n.path,false)}
 editor(k,n)};
 openWith=(k,n)=>opts('İle aç',[['Metin editörü',()=>editor(k,n)],['Hex görüntüleyici',()=>hex(k,n)],['Başka uygulama',()=>Android.open(n.path,false)]]);
@@ -111,8 +112,42 @@ apkInfo=(k,n)=>call('apk',{path:n.path}).then(a=>{const inside=[...cur().p,k];
 dlg('',`<div class="apkh">${fico(k,n)}<div><b>${esc(a.name)}</b><span>${esc(a.ver)}</span></div></div>`+kv([['Paket ismi',a.pkg],['Sürüm kodu',a.code],['Dosya boyutu',mt(a.size)],['İmza (SHA-256)',a.signer],['Hedef SDK','API '+a.target],['Minimum SDK','API '+a.min]]),
 [['İşlev',()=>{soon('APK araçları');return false}],['Göster',()=>go(A,inside)],['Kur',()=>Android.open(n.path,false)]]);$('#modal h3').remove()}).catch(e=>toast(e.message));
 sign=()=>soon('APK imzalama');
-appsView=()=>call('apps',{}).then(l=>{full('Yüklü Uygulamalar ('+l.length+')',[],l.map((a,i)=>`<button class="di" data-i="${i}"><div class="ic apk"><img src="/appicon?p=${q(a.pkg)}" alt="" loading="lazy"></div><div>${esc(a.name)}<small>${esc(a.pkg+' · '+a.ver)}</small></div></button>`).join(''));
-$('#fbody').querySelectorAll('button').forEach(b=>b.onclick=()=>{const a=l[b.dataset.i];opts(a.name,[['APK yedeğini geçerli klasöre kopyala',()=>act(()=>call('transfer',{paths:[a.apk],to:join(cur().p),move:false}),'Kopyalandı: base.apk')]])})}).catch(e=>toast(e.message));
+/* yüklü uygulamalar / APK çıkarıcı */
+appsView=()=>call('apps',{}).then(all=>{const dest=join(cur().p),into=!node(cur().p)?.archive;let system=false,query='',sort='name';
+const f=full('Yüklü Uygulamalar',[],'<div class="tabs" role="tablist"><button role="tab" data-s="0">Kullanıcı</button><button role="tab" data-s="1">Sistem</button></div><div id="apps"></div>');
+const list=()=>{const l=all.filter(a=>a.system===system&&(a.name+' '+a.pkg).toLocaleLowerCase('tr').includes(query)).sort((x,y)=>sort==='size'?y.size-x.size:sort==='date'?y.time-x.time:x.name.localeCompare(y.name,'tr'));
+f.querySelector('h1').textContent='Yüklü Uygulamalar ('+l.length+')';f.querySelectorAll('[role=tab]').forEach(t=>t.setAttribute('aria-selected',(t.dataset.s==='1')===system));
+$('#apps').innerHTML=l.map((a,i)=>`<button class="app" data-i="${i}"><img src="/appicon?p=${q(a.pkg)}" alt="" loading="lazy"><div><b>${esc(a.name)}</b><small>${esc(a.ver)} &nbsp;${mt(a.size)}${a.split?' · APKS':''}</small><small>${esc(a.pkg)}</small></div></button>`).join('')||'<div class="empty">Uygulama yok</div>';
+$('#apps').querySelectorAll('button').forEach(b=>b.onclick=()=>{const a=l[b.dataset.i];opts(a.name,[['APK çıkar',()=>{if(!into)return toast('Arşiv içine yazılamaz');call('extract',{pkg:a.pkg,to:dest}).then(n=>{toast('Çıkarıldı: '+n);render()}).catch(e=>toast(e.message))}],
+['Uygulamayı aç',()=>Android.launch(a.pkg)],['Uygulama ayarları / Kaldır',()=>Android.appSettings(a.pkg)]])})};
+f.querySelectorAll('[role=tab]').forEach(t=>t.onclick=()=>{system=t.dataset.s==='1';$('#fbody').scrollTop=0;list()});
+const tools=f.querySelector('.tools');[['Ara',()=>ask('Uygulama ara',query,v=>{query=v.toLocaleLowerCase('tr');list()})],['Sırala',()=>opts('Sırala',[['Ada göre','name'],['Boyuta göre','size'],['Güncellemeye göre','date']].map(([t,v])=>[t,()=>{sort=v;list()}]))]].forEach(([t,fn])=>{const b=document.createElement('button');b.textContent=t;b.onclick=fn;tools.append(b)});
+list()}).catch(e=>toast(e.message));
+
+/* resim görüntüleyici */
+const IMG=/\.(jpe?g|png|webp|gif|bmp)$/i,AUD=/\.(mp3|wav|ogg|m4a|flac|aac)$/i;
+const siblings=re=>names(cur()).filter(k=>re.test(k)&&node(cur().p).ch[k].t!=='d');
+const viewer=k=>{const l=siblings(IMG),dir=node(cur().p),sel=cur().sel;let i=Math.max(0,l.indexOf(k)),x0=null;
+const f=full(k,[],`<div class="stage"><img alt=""></div><div class="vbar"><label><input type="checkbox"> Seç</label><span class="ix"></span><button class="ib" aria-label="Paylaş">${I('share')}</button></div>`);f.classList.add('viewer');
+const show=()=>{const n=l[i];f.querySelector('h1').textContent=n;f.querySelector('img').src='/file?p='+q(dir.ch[n].path);f.querySelector('.ix').textContent=(i+1)+'/'+l.length;f.querySelector('[type=checkbox]').checked=sel.has(n)};
+const st=f.querySelector('.stage');st.onpointerdown=e=>x0=e.clientX;st.onpointerup=e=>{if(x0==null)return;const d=e.clientX-x0;x0=null;if(Math.abs(d)>40){i=(i+(d<0?1:l.length-1))%l.length;show()}};
+f.querySelector('[type=checkbox]').onchange=e=>e.target.checked?sel.add(l[i]):sel.delete(l[i]);
+f.querySelector('.vbar button').onclick=()=>Android.open(dir.ch[l[i]].path,true);show()};
+
+/* müzik çalar */
+const music=k=>{const l=siblings(AUD),dir=node(cur().p);let i=Math.max(0,l.indexOf(k)),loop=false,drag=false;
+const f=full('Müzik',[],`<div class="pl"><h2></h2><p></p><div class="disc">${I('music')}</div><input type="range" min="0" value="0" aria-label="Konum"><div class="tm"><span>0:00</span><span>0:00</span></div><div class="btns">
+<button data-b="loop" class="off" aria-label="Tekrarla">${I('repeat')}</button><button data-b="prev" aria-label="Önceki">${I('prev')}</button><button data-b="pp" class="main" aria-label="Çal/Duraklat">${I('pause')}</button><button data-b="next" aria-label="Sonraki">${I('next')}</button><button data-b="list" aria-label="Liste">${I('menu')}</button></div></div>`);
+const $f=s=>f.querySelector(s),time=ms=>Math.floor(ms/60000)+':'+String(Math.floor(ms/1000)%60).padStart(2,'0'),range=$f('input');
+const play=()=>{const e=Android.play(dir.ch[l[i]].path);if(e)toast(e);$f('h2').textContent=l[i];$f('p').textContent=(i+1)+' / '+l.length};
+const step=d=>{i=(i+d+l.length)%l.length;play()};
+const act={loop:()=>{loop=!loop;$f('[data-b=loop]').classList.toggle('off',!loop)},prev:()=>step(-1),next:()=>step(1),pp:()=>Android.playPause(),list:()=>opts('Çalma listesi',l.map((n,x)=>[(x===i?'● ':'')+n,()=>{i=x;play()}]))};
+f.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>act[b.dataset.b]());
+range.oninput=()=>drag=true;range.onchange=()=>{drag=false;Android.seek(+range.value)};
+let on;f.tm=setInterval(()=>{const s=JSON.parse(Android.playState());if(!$f('input')||!s)return;range.max=s.duration;if(!drag)range.value=s.position;const t=f.querySelectorAll('.tm span');t[0].textContent=time(s.position);t[1].textContent=time(s.duration);
+if(on!==s.playing){on=s.playing;$f('[data-b=pp]').innerHTML=I(on?'pause':'play');$f('.disc').classList.toggle('on',on)}if(s.done){if(loop)play();else if(i<l.length-1)step(1)}},400);play()};
+const shut0=shut;shut=()=>{Android.stop?.();shut0()};
+const full0=full;full=(...a)=>{Android.stop?.();const f=full0(...a);f.querySelector('header .ib').onclick=()=>shut();return f};
 
 /* Android geri tuşu */
 window.appBack=()=>{if($('#pop').style.display==='block'){HIDE();return true}if($('#modal').style.display==='flex'){close();return true}
