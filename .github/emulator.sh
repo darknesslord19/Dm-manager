@@ -20,6 +20,8 @@ tap "deneme.apk"; shot 07-apk; adb shell input keyevent 4
 python3 .github/tap.py "K.java" long; shot 08-uzun-basma; adb shell input keyevent 4
 tap "Seçenekler"; tap "Tercihler"; tap "Tema rengi"; shot 09-tema-rengi; adb shell input keyevent 4; adb shell input keyevent 4
 tap "Projeler/"; tap "Projeler"; shot 10-800-dosya
+tap "Seçenekler"; tap "Tercihler"; tap "Tema rengi"; tap "#6E57B0"; adb shell input keyevent 4; shot 11-renkli
+tap "Menü"; tap "DM Manager"; tap "Kullanıcı Bilgisi"; shot 12-kullanici; adb shell input keyevent 4
 adb shell dumpsys gfxinfo $P reset >/dev/null
 for i in 1 2 3 4 5 6; do adb shell input swipe 200 1200 200 300 120; done
 adb shell dumpsys gfxinfo $P | grep -E "Total frames|Janky|percentile" > shots/akicilik.txt

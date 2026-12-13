@@ -41,7 +41,16 @@ final class Ui {
     static int mu(Context c) { return dark(c) ? 0xffa0a0a0 : 0xff646464; }
     static int line(Context c) { return dark(c) ? 0xff484848 : 0xffd4d4d4; }
     static int sel(Context c) { return dark(c) ? 0x33ffffff : 0x22000000; }
-    static int tileColor(Context c) { return dark(c) ? 0xff4a4a4a : 0xff333333; }
+    /** Klasör karoları tema rengini alır; gri tonlarda ve çok açık renklerde koyu karo kalır. */
+    static int tileColor(Context c) {
+        int b = bar(c);
+        if (b == 0xff303030 || b == 0xff000000 || Color.luminance(b) > 0.5) return dark(c) ? 0xff4a4a4a : 0xff333333;
+        return b;
+    }
+    static int accent(Context c) {
+        int b = bar(c);
+        return b == 0xff303030 || b == 0xff000000 || Color.luminance(b) > 0.5 ? 0xff1e88e5 : b;
+    }
     static int bar(Context c) { return prefs(c).getInt("color", 0xff303030); }
     static int onBar(Context c) { return Color.luminance(bar(c)) > 0.5 ? 0xff222222 : 0xffffffff; }
 
@@ -63,9 +72,19 @@ final class Ui {
         t.setText(s);
         t.setTextSize(sp);
         t.setTextColor(color);
+        weight(t, 0.018f);
         return t;
     }
-    static TextView bold(TextView t) { t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); return t; }
+    /** Bazı telefon yazı tipleri "medium" kalınlığı yok sayar; harfler kenarından kalınlaştırılır. */
+    static void weight(TextView t, float ratio) {
+        t.getPaint().setStyle(Paint.Style.FILL_AND_STROKE);
+        t.getPaint().setStrokeWidth(t.getTextSize() * ratio);
+    }
+    static TextView bold(TextView t) {
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        weight(t, 0.026f);
+        return t;
+    }
 
     static LinearLayout column(Context c) {
         LinearLayout l = new LinearLayout(c);

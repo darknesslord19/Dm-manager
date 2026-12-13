@@ -950,6 +950,7 @@ public class MainActivity extends BaseActivity {
                     StatFs s = new StatFs(path);
                     long total = s.getTotalBytes(), free = s.getAvailableBytes();
                     ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+                    bar.setProgressTintList(android.content.res.ColorStateList.valueOf(Ui.accent(this)));
                     bar.setProgress(total == 0 ? 0 : (int) ((total - free) * 100 / total));
                     col.addView(bar, -1, Ui.dp(this, 8));
                     info = Ui.mt(total - free) + " kullanıldı, " + Ui.mt(free) + " kullanılabilir";

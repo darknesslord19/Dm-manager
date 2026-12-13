@@ -62,7 +62,7 @@ public class PrefsActivity extends BaseActivity {
     }
 
     private void category(LinearLayout l, String name) {
-        TextView t = Ui.bold(Ui.text(this, name, 14, 0xff1e88e5));
+        TextView t = Ui.bold(Ui.text(this, name, 14, Ui.accent(this)));
         Ui.pad(t, 20, 18, 20, 4);
         l.addView(t);
     }
