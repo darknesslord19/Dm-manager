@@ -44,7 +44,7 @@ restart; for y in 455 565 785 1115; do adb shell input swipe 100 $y 450 $y 200; 
 # parmak satırdayken simge dışarı kaymış olmalı
 adb shell input swipe 450 1335 150 1335 4000 & sleep 2; shot k2-kayarken; wait; sleep 1; shot k3-birakinca
 # hex editör: notlar.txt'yi aç, bir baytı değiştir, kaydet, yeniden aç ve doğrula
-restart; tap "notlar.txt" uzun; sleep 1; tap "İle aç..."; sleep 1; tap "Hex görüntüleyici"; sleep 2; shot l1-hex
+restart; python3 .github/tap.py "notlar.txt" uzun; sleep 1; tap "İle aç..."; sleep 1; tap "Hex görüntüleyici"; sleep 2; shot l1-hex
 python3 - <<'PY'
 import re, subprocess, xml.etree.ElementTree as ET
 subprocess.run(['adb', 'shell', 'uiautomator', 'dump', '/sdcard/ui.xml'], capture_output=True)
@@ -60,7 +60,7 @@ PY
 sleep 1; shot l2-secili
 adb shell input text "58"; sleep 1; shot l3-deger
 tap "Uygula"; sleep 1; tap "Kaydet"; sleep 1; shot l4-kaydedildi
-back; back; tap "notlar.txt" uzun; sleep 1; tap "İle aç..."; sleep 1; tap "Hex görüntüleyici"; sleep 2; shot l5-dogrulama
+back; python3 .github/tap.py "notlar.txt" uzun; sleep 1; tap "İle aç..."; sleep 1; tap "Hex görüntüleyici"; sleep 2; shot l5-dogrulama
 
 adb logcat -d > log.txt; grep -E "AndroidRuntime|dmmanager.*(Error|Exception)|dalvik.*Verif" log.txt | head -60 > shots/log.txt
 adb logcat -d -b crash > shots/cokme.txt
