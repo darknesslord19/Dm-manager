@@ -785,7 +785,7 @@ public class MainActivity extends BaseActivity {
         Runnable run = () -> {
             if (toArchive != null) {
                 Ui.task(this, () -> {
-                    for (File f : sources) Engine.writeIntoArchive(toArchive, destInner, f);
+                    Engine.writeIntoArchive(toArchive, destInner, sources);
                     if (move) for (File f : sources) Engine.delete(f);
                     return names.size() + " öğe arşive " + (move ? "taşındı" : "kopyalandı");
                 }, message -> {

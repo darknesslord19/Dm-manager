@@ -103,7 +103,7 @@ final class Pane extends BaseAdapter {
                         return true;
                     }
                     if (swiping) {
-                        if (Math.abs(x - downX) > Ui.dp(app, 40) && downPos - 1 < items.size()) toggle(items.get(downPos - 1).name);
+                        if (Math.abs(x - downX) > Ui.dp(app, 40) && downPos - 1 < items.size()) swipeSelect(downPos - 1);
                         swiping = false;
                         return true;
                     }
@@ -303,8 +303,25 @@ final class Pane extends BaseAdapter {
         return c.compare(a.substring(i), b.substring(j));
     }
 
+    /** Son seçilen öğe: toplu seçimin başlangıcı. */
+    private String anchor;
+
+    /** İlk kaydırma tek öğe seçer; sonraki, son seçilenle arasındakileri de seçer. */
+    private void swipeSelect(int index) {
+        String name = items.get(index).name;
+        int from = -1;
+        if (anchor != null && sel.contains(anchor) && !sel.contains(name))
+            for (int i = 0; i < items.size(); i++)
+                if (items.get(i).name.equals(anchor)) from = i;
+        if (from < 0) { toggle(name); return; }
+        for (int i = Math.min(from, index); i <= Math.max(from, index); i++) sel.add(items.get(i).name);
+        anchor = name;
+        notifyDataSetChanged();
+        app.status();
+    }
+
     void toggle(String name) {
-        if (!sel.remove(name)) sel.add(name);
+        if (!sel.remove(name)) { sel.add(name); anchor = name; }
         notifyDataSetChanged();
         app.status();
     }
