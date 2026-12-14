@@ -211,9 +211,14 @@ final class Engine {
     }
 
     static void write(File file, String text, boolean backup) throws IOException {
+        writeBytes(file, text.getBytes(StandardCharsets.UTF_8), backup);
+    }
+
+    /** Dosyayı ham baytlarla değiştirir (hex editör için); metin dosyalarında write() bunu çağırır. */
+    static void writeBytes(File file, byte[] data, boolean backup) throws IOException {
         if (Restricted.use(file)) {
             if (backup && Restricted.exists(file)) Restricted.run("cp", file.getPath(), file.getPath() + ".bak");
-            try (OutputStream out = Restricted.out(file)) { out.write(text.getBytes(StandardCharsets.UTF_8)); }
+            try (OutputStream out = Restricted.out(file)) { out.write(data); }
             return;
         }
         File parent = file.getParentFile();
@@ -223,7 +228,7 @@ final class Engine {
         }
         File tmp = File.createTempFile(".dm", ".tmp", parent);
         try {
-            try (OutputStream out = new FileOutputStream(tmp)) { out.write(text.getBytes(StandardCharsets.UTF_8)); }
+            try (OutputStream out = new FileOutputStream(tmp)) { out.write(data); }
             if (!tmp.renameTo(file)) throw new IOException("Kaydedilemedi");
         } finally {
             tmp.delete();

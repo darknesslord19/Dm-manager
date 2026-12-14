@@ -385,25 +385,7 @@ public class MainActivity extends BaseActivity {
     }
 
     private void hex(Engine.Item i) {
-        Ui.task(this, () -> {
-            try (java.io.InputStream in = Engine.open(new File(i.path))) {
-                byte[] b = Engine.readUpTo(in, 4096);
-                StringBuilder s = new StringBuilder();
-                for (int o = 0; o < b.length; o += 8) {
-                    s.append(String.format("%06x ", o));
-                    StringBuilder chars = new StringBuilder();
-                    for (int k = o; k < o + 8; k++) {
-                        if (k < b.length) {
-                            s.append(String.format(" %02x", b[k] & 0xff));
-                            chars.append(b[k] > 31 && b[k] < 127 ? (char) b[k] : '.');
-                        } else s.append("   ");
-                    }
-                    s.append("  ").append(chars).append('\n');
-                }
-                if (b.length == 4096) s.append("(ilk 4 KB)");
-                return s.toString();
-            }
-        }, s -> { if (s != null) mono("Hex · " + i.name, s); });
+        startActivity(new Intent(this, HexActivity.class).putExtra("path", i.path));
     }
 
     private void view(Pane p, Engine.Item i) {
