@@ -774,15 +774,34 @@ public class MainActivity extends BaseActivity {
     private void transfer(List<String> names, boolean move, boolean quick) {
         Pane from = pane(), to = panes[1 - active];
         if (names.isEmpty()) return;
-        if (to.archive || to.isBin()) { Ui.toast(this, to.isBin() ? "Geri dönüşüm kutusuna kopyalanamaz; silerek taşı" : "Arşivin içine yazılamaz"); return; }
+        if (to.isBin()) { Ui.toast(this, "Geri dönüşüm kutusuna kopyalanamaz; silerek taşı"); return; }
         if (move && readOnly(from)) return;
         List<File> sources = files(from, names);
-        File target = new File(to.path);
-        Runnable run = () -> act(() -> {
-            if (!target.isDirectory()) throw new java.io.IOException("Hedef bir klasör değil");
-            for (File f : sources) Engine.transfer(f, target, move);
-            return names.size() + " öğe " + (move ? "taşındı" : "kopyalandı");
-        });
+        File toArchive = to.archive ? Engine.archiveOf(to.path) : null;
+        if (to.archive && toArchive == null) { Ui.toast(this, "Arşivin içine yazılamaz"); return; }
+        File target = to.archive ? null : new File(to.path);
+        String destInner = toArchive == null ? null : to.path.substring(toArchive.getPath().length()).replaceAll("^/+", "");
+        boolean toApk = toArchive != null && Pane.ext(toArchive.getName()).equals("apk");
+        Runnable run = () -> {
+            if (toArchive != null) {
+                Ui.task(this, () -> {
+                    for (File f : sources) Engine.writeIntoArchive(toArchive, destInner, f);
+                    if (move) for (File f : sources) Engine.delete(f);
+                    return names.size() + " öğe arşive " + (move ? "taşındı" : "kopyalandı");
+                }, message -> {
+                    if (message != null) Ui.toast(this, message);
+                    from.sel.clear();
+                    refresh();
+                    if (message != null && toApk) SignDialog.offer(this, toArchive);
+                });
+                return;
+            }
+            act(() -> {
+                if (!target.isDirectory()) throw new java.io.IOException("Hedef bir klasör değil");
+                for (File f : sources) Engine.transfer(f, target, move);
+                return names.size() + " öğe " + (move ? "taşındı" : "kopyalandı");
+            });
+        };
         if (quick) run.run();
         else Ui.confirm(this, move ? "Taşı" : "Kopyala", TextUtils.join(", ", names) + "\n\nHedef: " + to.path, "Onayla", run);
     }

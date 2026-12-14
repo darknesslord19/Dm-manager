@@ -341,6 +341,56 @@ final class Engine {
         }
     }
 
+    /** Arşive (zip/jar/apk/apks) bir dosya ya da klasör ekler/değiştirir. Eski .bak yedeği bırakılır; APK ise yeniden imzalanmalıdır. */
+    static void writeIntoArchive(File archive, String destDir, File src) throws IOException {
+        String name = destDir == null || destDir.isEmpty() ? src.getName() : destDir + "/" + src.getName();
+        Set<String> replacing = new LinkedHashSet<>();
+        collectArchiveNames(src, name, replacing);
+        File parent = archive.getParentFile();
+        File tmp = File.createTempFile(".dm", ".zip", parent);
+        try {
+            try (ZipFile old = zip(archive); ZipOutputStream out = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(tmp)))) {
+                Enumeration<? extends ZipEntry> all = old.entries();
+                while (all.hasMoreElements()) {
+                    ZipEntry e = all.nextElement();
+                    if (replacing.contains(e.getName())) continue;
+                    out.putNextEntry(new ZipEntry(e.getName()));
+                    if (!e.isDirectory()) { try (InputStream in = old.getInputStream(e)) { copyStream(in, out); } }
+                    out.closeEntry();
+                }
+                addArchiveEntry(out, src, name);
+            }
+        } catch (IOException e) {
+            tmp.delete();
+            throw e;
+        }
+        try (InputStream in = new FileInputStream(archive); OutputStream o = new FileOutputStream(archive.getPath() + ".bak")) { copyStream(in, o); }
+        if (!tmp.renameTo(archive)) { tmp.delete(); throw new IOException("Kaydedilemedi"); }
+    }
+
+    private static void collectArchiveNames(File f, String name, Set<String> out) {
+        if (f.isDirectory()) {
+            out.add(name + "/");
+            File[] c = f.listFiles();
+            if (c != null) for (File x : c) collectArchiveNames(x, name + "/" + x.getName(), out);
+        } else out.add(name);
+    }
+
+    private static void addArchiveEntry(ZipOutputStream zip, File f, String name) throws IOException {
+        if (isLink(f)) return;
+        if (f.isDirectory()) {
+            zip.putNextEntry(new ZipEntry(name + "/"));
+            zip.closeEntry();
+            File[] c = f.listFiles();
+            if (c == null) throw new IOException("Okunamadı: " + f.getName());
+            for (File x : c) addArchiveEntry(zip, x, name + "/" + x.getName());
+        } else {
+            zip.putNextEntry(new ZipEntry(name));
+            try (InputStream in = open(f)) { copyStream(in, zip); }
+            zip.closeEntry();
+        }
+    }
+
     static void unzip(File archive, File dir) throws IOException {
         if (!dir.mkdir()) throw new IOException("Klasör oluşturulamadı");
         String root = dir.getCanonicalPath() + "/";
