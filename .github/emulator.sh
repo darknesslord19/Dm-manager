@@ -62,8 +62,11 @@ adb shell input text "58"; sleep 1; shot l3-deger
 tap "Uygula"; sleep 1; tap "Kaydet"; sleep 1; shot l4-kaydedildi
 back; python3 .github/tap.py "notlar.txt" uzun; sleep 1; tap "İle aç..."; sleep 1; tap "Hex görüntüleyici"; sleep 2; shot l5-dogrulama
 
-# ayarları yedekleme: ekrana doğrudan gidip dene (çekmece kaydırma sorunundan kaçın)
-restart; adb shell am start -n $P/.PrefsActivity; sleep 2; shot m1-tercihler
+scrolldrawer(){ adb shell input swipe 540 1900 540 400 300; sleep 1; adb shell input swipe 540 1900 540 400 300; sleep 1; }
+
+# ayarları yedekleme: çekmeceyi aşağı kaydırıp gerçek dokunuş yoluyla aç
+restart; tap "Menü"; sleep 1; scrolldrawer; shot m0-cekmece
+tap "Tercihler"; sleep 1; shot m1-tercihler
 tap "Ayarları dışa aktar"; sleep 2; shot m2-dısa-aktar
 tap "Kapat"; sleep 1; tap "Ayarları içe aktar"; sleep 2; shot m3-ice-aktar
 tap "dm-manager-ayarlar.json"; sleep 1; shot m4-onay; tap "Yükle"; sleep 2; shot m5-yuklendi
@@ -74,9 +77,11 @@ tap "deneme.apk"; sleep 3; tap "İşlev"; sleep 1; tap "Manifest düzenle"; slee
 python3 .github/tap.py "#1"; sleep 1; adb shell input text "android:ex"; sleep 1; shot n2-oneri
 
 # SFTP ve SMB istemcisi: bağlantı diyalogları açılmalı, boş/geçersiz sunucuyla bağlanma hatası çökmemeli
-restart; adb shell am start -n $P/.SftpClientActivity --es local /storage/emulated/0/Download; sleep 2; shot o1-sftp
+restart; tap "Menü"; sleep 1; scrolldrawer
+tap "SFTP istemcisi"; sleep 1; shot o1-sftp
 tap "Bağlan"; sleep 6; shot o2-sftp-hata
-restart; adb shell am start -n $P/.SmbClientActivity --es local /storage/emulated/0/Download; sleep 2; shot o3-smb
+restart; tap "Menü"; sleep 1; scrolldrawer
+tap "SMB istemcisi"; sleep 1; shot o3-smb
 tap "Bağlan"; sleep 6; shot o4-smb-hata
 
 adb logcat -d > log.txt; grep -E "AndroidRuntime|dmmanager.*(Error|Exception)|dalvik.*Verif" log.txt | head -60 > shots/log.txt
