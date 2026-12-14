@@ -6,8 +6,8 @@ android {
         applicationId 'com.darkneslord.dmmanager'
         minSdk 26
         targetSdk 34
-        versionCode 31
-        versionName '4.7'
+        versionCode 32
+        versionName '4.8'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     lint { checkReleaseBuilds false }
