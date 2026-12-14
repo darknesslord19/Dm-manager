@@ -16,14 +16,12 @@ restart(){ adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity
 # eklenti ekranı: bağlantı gizli, temalı düğmeler
 restart; tap "Menü"; tap "Eklenti Yöneticisi"; sleep 2; tap "PLUGIN"; sleep 8; shot p1-liste; tap "3DES KUR"; sleep 1; shot p2-onay; tap "Yükle"; sleep 15; tap "Kapat"; sleep 6; shot p3-kurulu
 restart; tap "Menü"; tap "Tema"; sleep 5; restart; tap "Menü"; tap "Eklenti Yöneticisi"; sleep 2; tap "PLUGIN"; sleep 8; shot p4-koyu
-# İşlev menüsü: Dex Anti-Karıştırma, Xml Toplu Değiştirme, Doküman sağlayıcı, HTML şifrele
+# İşlev menüsü: Xml Toplu Değiştirme, Doküman sağlayıcı, HTML şifrele (boş yol)
 restart; tap "Download/"; tap "Download"; sleep 2
 tap "deneme.apk"; sleep 3; tap "İşlev"; sleep 1; shot h1-liste
-tap "Dex Anti-Karıştırma (ad çözme)"; sleep 1; shot h2-onay; tap "Başlat"; sleep 15; shot h3-sonuc; tap "Kapat"
+tap "Xml Toplu Değiştirme"; sleep 1; shot h4-xml; tap "İptal"; sleep 1
 tap "deneme.apk"; sleep 3; tap "İşlev"; sleep 1
-tap "Xml Toplu Değiştirme"; sleep 1; shot h4-xml; tap "İptal"
-tap "deneme.apk"; sleep 3; tap "İşlev"; sleep 1
-tap "Doküman sağlayıcı yerleştir"; sleep 1; shot h5-saglayici; tap "Ekle"; sleep 10; shot h6-sonuc; tap "SONRA"
+tap "Doküman sağlayıcı yerleştir"; sleep 1; shot h5-saglayici; tap "Ekle"; sleep 10; shot h6-sonuc; tap "SONRA"; sleep 1
 tap "deneme.apk"; sleep 3; tap "İşlev"; sleep 1
 tap "HTML şifrele (AES)"; sleep 2; shot h7-htmlbos
 # APK imzala: adlandırılmış anahtar, şema listesi, Yönet
