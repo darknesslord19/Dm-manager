@@ -56,7 +56,9 @@ final class Thumb {
         int action = e.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             float thumb = fraction * (view.getHeight() - height);
-            dragging = visible() && e.getX() > view.getWidth() - grabSide && y > thumb - grabExtra && y < thumb + height + grabExtra;
+            // fraction==0 iken tutamaç da en üstte olur; bu bölge aşağı çekme (pull to refresh)
+            // ile çakışır, o yüzden listenin en üstündeyken tutamaç tutuşu devre dışı bırakılır.
+            dragging = visible() && fraction > 0 && e.getX() > view.getWidth() - grabSide && y > thumb - grabExtra && y < thumb + height + grabExtra;
             if (dragging) {
                 grab = y - thumb;
                 view.getParent().requestDisallowInterceptTouchEvent(true);

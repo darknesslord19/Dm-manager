@@ -93,6 +93,30 @@ adb shell "echo test2 > /sdcard/Download/cekme_testi.txt"; sleep 1
 adb shell input swipe 270 500 270 1700 900; sleep 1; shot q3-cekerken
 sleep 2; shot q4-cektikten-sonra
 
+# Kaydırma tutamacı / aşağı çekme çakışması: sağ panelde önce aşağı kaydırıp tutamacı görünür
+# yap, sonra hemen en üstten sağ kenara yakın aşağı çek; liste zıplamamalı (üstteki öğe aynı kalmalı,
+# balon görünüp geri çekilmeli), kullanıcının gerçek cihazda gösterdiği hata tam da buydu.
+restart; tap "Projeler"; sleep 1; tap "Projeler"; sleep 3; shot t0-uzun-liste
+python3 - <<'PY'
+import subprocess
+size = subprocess.run(['adb', 'shell', 'wm', 'size'], capture_output=True, text=True).stdout
+print(size)
+w, h = map(int, size.strip().split()[-1].split('x'))
+with open('/tmp/screen.txt', 'w') as f:
+    f.write(f"{w} {h}")
+PY
+cat /tmp/screen.txt
+read W H < /tmp/screen.txt
+RX=$((W * 95 / 100))
+TOPY=$((H * 25 / 100))
+BOTY=$((H * 75 / 100))
+# sağ panelde aşağı kaydır (tutamaç görünür hale gelsin), sonra hemen en başa dön
+adb shell input swipe $RX $BOTY $RX $TOPY 300; sleep 1; shot t1-kaydirildi
+adb shell input swipe $RX $TOPY $RX $BOTY 150; shot t2-basa-donuldu
+# tutamaç hâlâ görünürken (1.5sn içinde), en üstten sağ kenara yakın aşağı çek (pull-to-refresh denemesi)
+adb shell input swipe $RX $TOPY $RX $BOTY 700; sleep 1; shot t3-cekerken
+sleep 2; shot t4-cektikten-sonra
+
 # Gerçek .mtp eklentileri (zip içinde iki adet): toplu kurulum ve çeviri listesinde görünme
 restart; tap "Menü"; tap "Eklenti Yöneticisi"; sleep 2; shot r1-eklenti-bos
 tap "Eklenti yükle"; sleep 1; tap "Download/"; tap "Download"; sleep 2; tap "test-eklentiler.zip"; sleep 1; shot r2-onay

@@ -47,6 +47,7 @@ final class Pane extends BaseAdapter {
         frame = new FrameLayout(app);
         view = new ThumbList(app);
         view.setDivider(null);
+        view.setOverScrollMode(View.OVER_SCROLL_NEVER);
         view.setAdapter(this);
         frame.addView(view);
         balloon = new Balloon(app);
@@ -75,7 +76,7 @@ final class Pane extends BaseAdapter {
                     swiping = false;
                     pulling = false;
                     View first = view.getChildAt(0);
-                    atTop = view.getFirstVisiblePosition() == 0 && first != null && first.getTop() >= 0;
+                    atTop = view.getFirstVisiblePosition() == 0 && first != null && first.getTop() >= -2;
                     break;
                 case MotionEvent.ACTION_MOVE:
                     // En üstteyken aşağı çekmek balonu sarkıtır; bırakınca yenilenir.
