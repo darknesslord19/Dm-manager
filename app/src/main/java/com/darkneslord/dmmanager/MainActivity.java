@@ -465,13 +465,13 @@ public class MainActivity extends BaseActivity {
             PackageInfo info = (PackageInfo) r[0];
             LinearLayout box = Ui.column(this);
             LinearLayout head = Ui.row(this);
-            Ui.pad(head, 18, 18, 18, 8);
+            Ui.pad(head, 12, 15, 15, 9);
             ImageView icon = new ImageView(this);
             icon.setImageDrawable((Drawable) r[2]);
             head.addView(icon, Ui.dp(this, 48), Ui.dp(this, 48));
             LinearLayout names = Ui.column(this);
-            Ui.pad(names, 12, 0, 0, 0);
-            TextView title = Ui.text(this, (String) r[1], 21, Ui.tx(this));
+            Ui.pad(names, 10, 0, 0, 0);
+            TextView title = Ui.text(this, (String) r[1], 20, Ui.tx(this));
             title.setOnClickListener(v -> copy("Uygulama adı", (String) r[1]));
             names.addView(title);
             TextView version = Ui.text(this, String.valueOf(info.versionName), 13, Ui.mu(this));
@@ -480,23 +480,23 @@ public class MainActivity extends BaseActivity {
             head.addView(names);
             box.addView(head);
             String[] rows = {"Paket ismi", info.packageName, "Sürüm kodu", String.valueOf(info.getLongVersionCode()),
-                    "Dosya boyutu", Ui.mt(item.size), "İmzalandı", (String) r[4], "Koruma", (String) r[5], "İmza (SHA-256)", (String) r[3],
-                    "Yol", item.path, "Hedef SDK", ApkInfo.android(info.applicationInfo.targetSdkVersion),
+                    "Dosya boyutu", Ui.mt(item.size), "İmzalandı", (String) r[4], "Koruma", (String) r[5],
+                    "Hedef SDK", ApkInfo.android(info.applicationInfo.targetSdkVersion),
                     "Minimum SDK", ApkInfo.android(info.applicationInfo.minSdkVersion)};
             for (int i = 0; i < rows.length; i += 2) {
                 String key = rows[i], value = rows[i + 1];
                 LinearLayout line = Ui.row(this);
-                Ui.pad(line, 18, 3, 18, 3);
+                Ui.pad(line, 15, 1, 15, 1);
                 Ui.ripple(line);
-                line.addView(Ui.text(this, key, 15, Ui.tx(this)), Ui.dp(this, 118), -2);
-                TextView v = Ui.text(this, value, 15, Ui.mu(this));
+                line.addView(Ui.text(this, key, 16, Ui.tx(this)), Ui.dp(this, 117), -2);
+                TextView v = Ui.text(this, value, 16, Ui.mu(this));
                 v.setSingleLine(true);
-                v.setEllipsize(key.equals("Yol") ? android.text.TextUtils.TruncateAt.START : android.text.TextUtils.TruncateAt.END);
+                v.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 line.addView(v, new LinearLayout.LayoutParams(0, -2, 1));
-                if (key.startsWith("İmza")) {
-                    // İmzaya dokununca ayrıntılar açılır, uzun basınca kopyalanır.
+                if (key.equals("İmzalandı")) {
+                    // İmzaya dokununca ayrıntılar (SHA-256 dahil) açılır, uzun basınca SHA-256 kopyalanır.
                     line.setOnClickListener(x -> SignInfo.open(this, new File(item.path)));
-                    line.setOnLongClickListener(x -> { copy(key, value); return true; });
+                    line.setOnLongClickListener(x -> { copy("İmza (SHA-256)", (String) r[3]); return true; });
                 } else line.setOnClickListener(x -> copy(key, value));
                 box.addView(line);
             }

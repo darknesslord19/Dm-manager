@@ -12,13 +12,9 @@ adb logcat -c
 shot(){ sleep 3; adb exec-out screencap -p > shots/$1.png; }
 tap(){ sleep 1; python3 .github/tap.py "$1"; }
 restart(){ adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5; }
-# GitHub sekmesi: listele, tek kur, kaldır, tümünü kur; simgeler ve tercihler
-adb shell 'printf "\"merhaba\"\n" > /sdcard/Download/m.txt'
-restart; tap "Menü"; shot s1-ay; tap "Tema"; sleep 4; tap "Menü"; sleep 1; shot s2-gunes
-restart; tap "Menü"; tap "Eklenti Yöneticisi"; sleep 2; shot h1-bos; tap "GITHUB"; sleep 8; shot h2-liste
-tap "A1Z26 Kur"; sleep 1; shot h3-uyari; tap "Yükle"; sleep 20; shot h4-kuruldu; tap "Kapat"; sleep 6; shot h5-kaldir
-tap "KURULU"; sleep 2; shot h6-kurulu; tap "A1Z26 açık"; shot h7-kapali; tap "GITHUB"; tap "A1Z26 Kaldır"; tap "Kaldır"; sleep 3; shot h8-kaldirildi
-tap "Tümünü kur (42)"; tap "Yükle"; sleep 170; shot h9-toplu; tap "Kapat"; sleep 6; tap "KURULU"; sleep 2; shot i1-kurulu
-restart; tap "Menü"; tap "Çekmece seçenekleri"; tap "Tercihler"; sleep 2; for i in 1 2 3 4 5; do adb shell input swipe 500 1800 500 300 200; sleep 1; done; shot i2-tercih
+# APK bilgi penceresi ve çekmecedeki güneş / ay
+restart; tap "Download/"; tap "Download"; tap "deneme.apk"; sleep 4; shot a1-apk; tap "İmzalandı"; sleep 4; shot a2-imza
+restart; tap "Menü"; sleep 1; shot s1-ay; tap "Tema"; sleep 5; shot s2-sonra
+restart; tap "Menü"; sleep 1; shot s3-gunes
 adb logcat -d > log.txt; grep -E "AndroidRuntime|dmmanager.*(Error|Exception)|dalvik.*Verif" log.txt | head -60 > shots/log.txt
 adb logcat -d -b crash > shots/cokme.txt

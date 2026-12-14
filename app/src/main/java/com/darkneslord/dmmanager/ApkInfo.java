@@ -81,7 +81,7 @@ final class ApkInfo {
     }
 
     static String android(int api) {
-        String[] v = {"5.0", "5.1", "6", "7", "7.1", "8", "8.1", "9", "10", "11", "12", "12L", "13", "14", "15", "16"};
+        String[] v = {"5", "5.1", "6", "7", "7.1", "8", "8.1", "9", "10", "11", "12", "12L", "13", "14", "15", "16"};
         return api >= 21 && api - 21 < v.length ? "Android " + v[api - 21] + " (API " + api + ")" : "API " + api;
     }
 }
