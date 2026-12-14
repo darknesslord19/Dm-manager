@@ -255,7 +255,7 @@ public class MainActivity extends BaseActivity {
         // Arşiv içinde yalnız dosyanın adı ve içindeki yol yazılır.
         File archive = p.archive ? Engine.archiveOf(p.path) : null;
         String shown = archive == null ? p.path : archive.getName() + p.path.substring(archive.getPath().length());
-        title.setText(shown.endsWith("/") ? shown : shown + "/");
+        title.setText(p.isBin() ? Bin.TITLE + "/" : shown.endsWith("/") ? shown : shown + "/");
         int dirs = 0;
         for (Engine.Item i : p.items) if (i.dir) dirs++;
         String disk = "";
@@ -265,6 +265,7 @@ public class MainActivity extends BaseActivity {
             StatFs s = new StatFs(f == null ? "/" : f.getPath());
             disk = "  Disk: " + Ui.mt(s.getTotalBytes() - s.getAvailableBytes()) + "/" + Ui.mt(s.getTotalBytes());
         } catch (Exception ignored) { }
+        if (p.isBin()) disk = p.bin == null ? "" : "  Boyut: " + Ui.mt(p.bin.size);
         stats.setText("Klasörler: " + dirs + "  Dosyalar: " + (p.items.size() - dirs) + (archive == null ? disk : ""));
         backButton.setAlpha(p.back.isEmpty() ? 0.3f : 1f);
         forwardButton.setAlpha(p.forward.isEmpty() ? 0.3f : 1f);
@@ -628,8 +629,8 @@ public class MainActivity extends BaseActivity {
     // ---- dosya işlemleri ----
 
     private boolean readOnly(Pane p) {
-        if (!p.archive) return false;
-        Ui.toast(this, "Arşiv içi salt okunur. Önce çıkart.");
+        if (!p.archive && !p.isBin()) return false;
+        Ui.toast(this, p.isBin() ? "Geri dönüşüm kutusunda bu işlem yapılamaz" : "Arşiv içi salt okunur. Önce çıkart.");
         return true;
     }
 
@@ -645,14 +646,15 @@ public class MainActivity extends BaseActivity {
 
     private static List<File> files(Pane p, List<String> names) {
         List<File> r = new ArrayList<>();
-        for (String n : names) r.add(new File(p.child(n)));
+        for (String n : names)
+            r.add(p.isBin() && p.bin != null && p.bin.entries.containsKey(n) ? p.bin.entries.get(n).data : new File(p.child(n)));
         return r;
     }
 
     private void transfer(List<String> names, boolean move, boolean quick) {
         Pane from = pane(), to = panes[1 - active];
         if (names.isEmpty()) return;
-        if (to.archive) { Ui.toast(this, "Arşivin içine yazılamaz"); return; }
+        if (to.archive || to.isBin()) { Ui.toast(this, to.isBin() ? "Geri dönüşüm kutusuna kopyalanamaz; silerek taşı" : "Arşivin içine yazılamaz"); return; }
         if (move && readOnly(from)) return;
         List<File> sources = files(from, names);
         File target = new File(to.path);
@@ -696,33 +698,24 @@ public class MainActivity extends BaseActivity {
         }).show();
     }
 
-    private void bin() {
-        List<File> boxes = new ArrayList<>(), files = new ArrayList<>();
-        List<String> froms = new ArrayList<>(), labels = new ArrayList<>();
-        File[] all = new File(TRASH).listFiles();
-        if (all != null) for (File box : all) {
-            File[] data = new File(box, "data").listFiles();
-            if (data == null) continue;
-            String from;
-            try (FileInputStream in = new FileInputStream(new File(box, "from.txt"))) {
-                from = new String(Engine.readUpTo(in, 4096), StandardCharsets.UTF_8);
-            } catch (Exception e) { continue; }
-            for (File f : data) {
-                boxes.add(box);
-                files.add(f);
-                froms.add(from);
-                labels.add(f.getName() + "\n" + from);
-            }
-        }
-        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("Geri dönüşüm (" + files.size() + ") · dokun: geri yükle");
-        if (files.isEmpty()) b.setMessage("Kutu boş");
-        else b.setItems(labels.toArray(new String[0]), (d, i) -> act(() -> {
-            Engine.transfer(files.get(i), new File(froms.get(i)), true);
-            Engine.delete(boxes.get(i));
-            return "Geri yüklendi";
-        })).setNeutralButton("Kutuyu boşalt", (d, w) -> Ui.confirm(this, "Kalıcı olarak silinsin mi?", "", "Boşalt",
-                () -> act(() -> { Engine.delete(new File(TRASH)); return "Kutu boşaltıldı"; })));
-        b.setPositiveButton("Kapat", null).show();
+    void binChoices(Pane p, Engine.Item i) {
+        List<String> names = p.sel.contains(i.name) ? new ArrayList<>(p.sel) : Collections.singletonList(i.name);
+        Bin.Content content = p.bin;
+        if (content == null) return;
+        String what = names.size() == 1 ? names.get(0) + "\n" + content.entries.get(names.get(0)).from : names.size() + " öğe";
+        Ui.list(this, what, Arrays.asList("Geri yükle", "Kalıcı olarak sil"), k -> {
+            Runnable run = () -> act(() -> {
+                for (String n : names) {
+                    Bin.Entry e = content.entries.get(n);
+                    if (e == null) continue;
+                    if (k == 0) Bin.restore(e);
+                    else Bin.erase(e);
+                }
+                return k == 0 ? "Geri yüklendi" : "Silindi";
+            });
+            if (k == 0) run.run();
+            else Ui.confirm(this, "Kalıcı olarak silinsin mi?", names.size() + " öğe", "Sil", run);
+        });
     }
 
     private static boolean valid(String n) { return !n.isEmpty() && !n.contains("/") && !n.equals(".") && !n.equals(".."); }
@@ -885,6 +878,7 @@ public class MainActivity extends BaseActivity {
     // ---- uzun basma menüsü ----
 
     void menu(Pane p, Engine.Item i) {
+        if (p.isBin()) { binChoices(p, i); return; }
         List<String> names = p.sel.contains(i.name) ? new ArrayList<>(p.sel) : new ArrayList<>(Collections.singletonList(i.name));
         boolean many = names.size() > 1, left = active == 0;
         Dialog d = new Dialog(this);
@@ -980,6 +974,19 @@ public class MainActivity extends BaseActivity {
         LinearLayout l = Ui.column(this);
         popItem(l, R.drawable.m_refresh, "Yinele", this::refresh);
         popItem(l, R.drawable.m_search, "Ara", this::search);
+        if (p.isBin()) {
+            popItem(l, R.drawable.m_refresh, "Yinele", this::refresh);
+            popItem(l, R.drawable.m_selall, "Hepsini seç", this::selectAll);
+            popItem(l, R.drawable.i_filter, "Filtre", this::filter);
+            popItem(l, R.drawable.m_sort, "Sırala", () -> Dialogs.sort(this, active, p.path, () -> { for (Pane x : panes) x.arrange(); }));
+            popItem(l, R.drawable.g_delete, "Temizle", () -> Bin.clean(this));
+            popItem(l, R.drawable.g_close, "Kapat", p::up);
+            popItem(l, R.drawable.i_panes, "Pencereleri değiştir", this::swapPanes);
+            popItem(l, R.drawable.m_gear, "Tercihler", () -> startActivity(new Intent(this, PrefsActivity.class)));
+            popItem(l, R.drawable.m_exit, "Çıkış", this::finish);
+            showPopup(l, 204);
+            return;
+        }
         File archive = p.archive ? Engine.archiveOf(p.path) : null;
         boolean apk = archive != null && Pane.ext(archive.getName()).equals("apk");
         if (apk) popItem(l, R.drawable.m_search, "XML ara", () -> searchXml(archive));
@@ -997,14 +1004,16 @@ public class MainActivity extends BaseActivity {
             popItem(l, R.drawable.m_bmark, "Yer imi ekle", () -> mark(p.path));
             popItem(l, R.drawable.m_home, "Anasayfa yap", () -> { s.edit().putString("home", p.path).apply(); Ui.toast(this, "Anasayfa: " + p.path); });
         }
-        popItem(l, R.drawable.i_panes, "Pencereleri değiştir", () -> {
-            String a = panes[0].path, b = panes[1].path;
-            panes[0].go(b);
-            panes[1].go(a);
-        });
+        popItem(l, R.drawable.i_panes, "Pencereleri değiştir", this::swapPanes);
         popItem(l, R.drawable.m_gear, "Tercihler", () -> startActivity(new Intent(this, PrefsActivity.class)));
         popItem(l, R.drawable.m_exit, "Çıkış", this::finish);
         showPopup(l, 204);
+    }
+
+    private void swapPanes() {
+        String a = panes[0].path, b = panes[1].path;
+        panes[0].go(b);
+        panes[1].go(a);
     }
 
     int side(Pane p) { return p == panes[1] ? 1 : 0; }
@@ -1215,7 +1224,7 @@ public class MainActivity extends BaseActivity {
                     () -> Ui.confirm(this, "Yer imi silinsin mi?", m, "Sil", () -> { List<String> x = marks(); x.remove(m); saveMarks(x); }));
         }
         LinearLayout tools = section(l, "Araçlar");
-        place(tools, R.drawable.i_trash, "Geri dönüşüm Kutusu", null, false, this::bin, null);
+        place(tools, R.drawable.i_trash, "Geri dönüşüm Kutusu", null, false, () -> pane().go(Bin.PATH), null);
         place(tools, R.drawable.i_layers, "Yüklü Uygulamalar", null, false, () -> startActivity(new Intent(this, AppsActivity.class).putExtra("to", pane().path)), null);
         place(tools, R.drawable.i_text, "Metin Editörü", null, false, this::newText, null);
         place(tools, R.drawable.i_term, "Terminal Simülatörü", null, false, this::terminal, null);

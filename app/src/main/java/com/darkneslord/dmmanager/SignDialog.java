@@ -16,16 +16,19 @@ final class SignDialog {
     /** Değiştirilen APK kurulabilmek için yeniden imzalanmalı. */
     static void offer(Activity a, File apk) {
         new AlertDialog.Builder(a).setTitle("Kaydedildi: " + apk.getName())
-                .setMessage("Kurulabilmesi için imzalanmalı.")
+                .setMessage("Kurulabilmesi için imzalanmalı. İmza aynı dosyaya yazılır.")
                 .setNegativeButton("Sonra", null)
-                .setPositiveButton("İmzala", (d, w) -> open(a, apk, () -> { })).show();
+                .setPositiveButton("İmzala", (d, w) -> open(a, apk, true, () -> { })).show();
     }
 
-    static void open(Activity a, File apk, Runnable done) {
+    static void open(Activity a, File apk, Runnable done) { open(a, apk, false, done); }
+
+    /** same: öneri olarak dosyanın kendi adı gelir; ad aynı kalırsa imzalı hali onun yerine geçer. */
+    private static void open(Activity a, File apk, boolean same, Runnable done) {
         SharedPreferences p = Ui.prefs(a);
         LinearLayout box = Ui.column(a);
         Ui.pad(box, 20, 8, 20, 0);
-        EditText name = Ui.field(a, apk.getName().replaceAll("(?i)\\.apk$", "") + "_sign.apk", "Çıktı adı");
+        EditText name = Ui.field(a, same ? apk.getName() : apk.getName().replaceAll("(?i)\\.apk$", "") + "_sign.apk", "Çıktı adı");
         box.addView(name);
         CheckBox[] v = new CheckBox[3];
         for (int i = 0; i < 3; i++) {
@@ -52,6 +55,16 @@ final class SignDialog {
             Consumer<char[]> go = password -> Ui.task(a, () -> {
                 Signer.Key k = type == 1 ? Signer.pk8(new File(p.getString("keyFile", "")), new File(p.getString("certFile", "")))
                         : type == 2 ? Signer.keystore(new File(p.getString("keyFile", "")), password) : Signer.testKey();
+                if (same && out.equals(apk.getName())) {
+                    File tmp = Engine.unique(apk.getParentFile(), "." + apk.getName() + ".imza");
+                    try {
+                        String report = Signer.sign(apk, tmp, k, a1, a2, a3);
+                        java.nio.file.Files.move(tmp.toPath(), apk.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        return apk.getName() + "\n\n" + report;
+                    } finally {
+                        tmp.delete();
+                    }
+                }
                 File target = Engine.unique(apk.getParentFile(), out);
                 return target.getName() + "\n\n" + Signer.sign(apk, target, k, a1, a2, a3);
             }, report -> {

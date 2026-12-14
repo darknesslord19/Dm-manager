@@ -279,6 +279,24 @@ final class ApkEdit {
         manifest.setPackageName(now);
     }
 
+    interface Writer { void write(File out) throws Exception; }
+
+    /**
+     * Değişikliği APK'nın kendisine yazar: önce geçici dosyaya, sonra yerine taşır.
+     * Bir önceki hali "ad.apk.bak" olarak kalır.
+     */
+    static File inPlace(File apk, Writer writer) throws Exception {
+        File tmp = Engine.unique(apk.getParentFile(), "." + apk.getName() + ".yeni");
+        try {
+            writer.write(tmp);
+            java.nio.file.Files.move(apk.toPath(), new File(apk.getPath() + ".bak").toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            java.nio.file.Files.move(tmp.toPath(), apk.toPath());
+        } finally {
+            if (tmp.exists()) tmp.delete();
+        }
+        return apk;
+    }
+
     static File target(File apk) throws IOException {
         return Engine.unique(apk.getParentFile(), apk.getName().replaceAll("(?i)\\.apk$", "") + "_mod.apk");
     }

@@ -164,9 +164,8 @@ final class Arsc implements AutoCloseable {
     }
 
     File save() throws Exception {
-        File out = ApkEdit.target(apk);
         table.refresh();
-        ApkEdit.saveTable(module, out);
+        File out = ApkEdit.inPlace(apk, tmp -> ApkEdit.saveTable(module, tmp));
         changed = false;
         return out;
     }

@@ -56,7 +56,7 @@ final class Translators {
         };
     }
 
-    private static final java.util.regex.Pattern PLACEHOLDER = java.util.regex.Pattern.compile("%(\\d+\\$)?[-#+0,(]*\\d*(\\.\\d+)?[a-zA-Z%]|\\\\n|\\n");
+    static final java.util.regex.Pattern PLACEHOLDER = java.util.regex.Pattern.compile("%(\\d+\\$)?[-#+0,(]*\\d*(\\.\\d+)?[a-zA-Z%]|\\\\n|\\n");
 
     /** %1$s gibi yer tutucular çeviriye girmez; geri konamazsa null. */
     private static String keepingPlaceholders(BaseTranslationEngine e, String text, String sl, String tl) throws Exception {

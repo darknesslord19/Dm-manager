@@ -548,9 +548,7 @@ final class DexEdit {
             }
         }
         if (apk) {
-            File out = ApkEdit.target(source);
-            ApkEdit.saveEntries(source, built, out);
-            return out;
+            return ApkEdit.inPlace(source, tmp -> ApkEdit.saveEntries(source, built, tmp));
         }
         File out = Engine.unique(source.getParentFile(), source.getName().replaceAll("(?i)\\.dex$", "") + "_mod.dex");
         Files.write(out.toPath(), built.values().iterator().next());

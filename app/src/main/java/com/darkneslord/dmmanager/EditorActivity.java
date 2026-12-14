@@ -296,10 +296,8 @@ public class EditorActivity extends BaseActivity {
         String text = code.getText().toString();
         File source = new File(apk);
         Ui.task(this, () -> {
-            File out = ApkEdit.target(source);
             // İkili XML yorum tutmaz; izin açıklamaları yalnız ekranda görünür.
-            ApkEdit.saveManifest(source, text.replaceAll("(?s)<!--.*?-->", ""), out);
-            return out;
+            return ApkEdit.inPlace(source, tmp -> ApkEdit.saveManifest(source, text.replaceAll("(?s)<!--.*?-->", ""), tmp));
         }, out -> {
             if (out == null) return;
             saved = text;

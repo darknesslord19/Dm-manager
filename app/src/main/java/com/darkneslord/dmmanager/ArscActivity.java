@@ -546,7 +546,8 @@ public class ArscActivity extends BaseActivity {
     private List<ResourceEntry> strings(String qualifiers) {
         List<ResourceEntry> r = new ArrayList<>();
         for (ResourceEntry re : arsc.all()) if (re.getType().equals("string") && Arsc.string(re, qualifiers) != null) r.add(re);
-        r.sort(Comparator.comparing((ResourceEntry re) -> Arsc.string(re, qualifiers)));
+        if (!mode.equals("translate") || Ui.prefs(this).getBoolean("trSort", true))
+            r.sort(Comparator.comparing((ResourceEntry re) -> Arsc.string(re, qualifiers)));
         return r;
     }
 
@@ -586,7 +587,7 @@ public class ArscActivity extends BaseActivity {
         LinearLayout b = Ui.row(this);
         b.setBackgroundColor(Ui.card(this));
         b.setElevation(Ui.dp(this, 4));
-        int[] icons = {R.drawable.i_selall, R.drawable.i_swap, R.drawable.i_plus, R.drawable.i_globe, R.drawable.i_sort};
+        int[] icons = {R.drawable.i_selall, R.drawable.i_invert, R.drawable.i_plus, R.drawable.i_globe, R.drawable.i_range};
         String[] names = {"Hepsini seç", "Seçimi ters çevir", "Ekle veya seçimi bırak", "Otomatik çeviri", "Aralığı seç"};
         Runnable[] runs = {() -> { if (source == null) return; for (ResourceEntry re : source) picked.add(re.getResourceId()); fill(); },
                 () -> {
@@ -679,10 +680,143 @@ public class ArscActivity extends BaseActivity {
 
     // ---- menü, dışa/içe aktarma, kaydetme ----
 
+    private PopupWindow popup;
+
+    /** Çeviri modunun simgeli menüsü, sağ üstte. */
+    private void translateMenu() {
+        LinearLayout l = Ui.column(this);
+        menuItem(l, R.drawable.i_save, "Kaydet", null, this::save);
+        menuItem(l, R.drawable.i_save, "Sözlüğe kaydet", null, this::toGlossary);
+        menuItem(l, R.drawable.i_text, "Sözlük yöneticisi", null, this::glossary);
+        CheckBox sorted = new CheckBox(this);
+        sorted.setChecked(Ui.prefs(this).getBoolean("trSort", true));
+        sorted.setClickable(false);
+        menuItem(l, R.drawable.i_az, "Tür", sorted, () -> {
+            Ui.prefs(this).edit().putBoolean("trSort", !sorted.isChecked()).apply();
+            source = null;
+            fill();
+        });
+        menuItem(l, R.drawable.i_filter, "Filtre", null, this::askFilter);
+        menuItem(l, R.drawable.e_replace, "Değiştir", null, this::replaceTranslations);
+        menuItem(l, R.drawable.i_check, "Kontrol", null, this::check);
+        menuItem(l, R.drawable.i_eye, "Diller", null, this::toLanguages);
+        menuItem(l, R.drawable.m_exit, "Çıkış", null, this::close);
+        ScrollView sv = new ScrollView(this);
+        sv.addView(l);
+        popup = new PopupWindow(sv, Ui.dp(this, 210), -2, true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Ui.card(this)));
+        popup.setElevation(Ui.dp(this, 16));
+        popup.showAtLocation(list, Gravity.TOP | Gravity.END, 0, Ui.dp(this, 39));
+    }
+
+    private void menuItem(LinearLayout l, int icon, String label, View end, Runnable run) {
+        LinearLayout r = Ui.row(this);
+        Ui.pad(r, 12, 0, 8, 0);
+        Ui.ripple(r);
+        ImageView v = new ImageView(this);
+        v.setImageDrawable(Ui.icon(this, icon, Ui.tx(this)));
+        r.addView(v, Ui.dp(this, 22), Ui.dp(this, 22));
+        TextView t = Ui.text(this, label, 16, Ui.tx(this));
+        Ui.pad(t, 12, 0, 0, 0);
+        r.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        if (end != null) r.addView(end);
+        r.setOnClickListener(x -> { popup.dismiss(); run.run(); });
+        l.addView(r, -1, Ui.dp(this, 48));
+    }
+
+    private boolean languageOpen() {
+        if (lang != null && source != null) return true;
+        Ui.toast(this, "Önce bir dil seç");
+        return false;
+    }
+
+    private void toGlossary() {
+        if (!languageOpen()) return;
+        java.util.Map<String, String> all = Glossary.load(this);
+        int n = 0;
+        for (ResourceEntry re : source) {
+            String to = edits.get(re.getResourceId());
+            if (to == null) continue;
+            all.put(Arsc.string(re, lang), to);
+            n++;
+        }
+        Glossary.save(this, all);
+        Ui.toast(this, n == 0 ? "Kaydedilecek çeviri yok" : n + " çeviri sözlüğe kaydedildi");
+    }
+
+    /** Sözlüğü listeler; dokunulan kayıt silinir, "Uygula" boş satırları sözlükten doldurur. */
+    private void glossary() {
+        java.util.Map<String, String> all = Glossary.load(this);
+        List<String> keys = new ArrayList<>(all.keySet()), labels = new ArrayList<>();
+        for (String k : keys) labels.add(k + "  →  " + all.get(k));
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("Sözlük (" + keys.size() + ")")
+                .setPositiveButton("Kapat", null);
+        if (keys.isEmpty()) b.setMessage("Sözlük boş. \"Sözlüğe kaydet\" ile yaptığın çeviriler buraya eklenir.");
+        else b.setItems(labels.toArray(new String[0]), (d, i) -> Ui.confirm(this, "Kayıt silinsin mi?", labels.get(i), "Sil", () -> {
+            all.remove(keys.get(i));
+            Glossary.save(this, all);
+        })).setNeutralButton("Uygula", (d, w) -> {
+            if (!languageOpen()) return;
+            int n = 0;
+            for (ResourceEntry re : source) {
+                String to = all.get(Arsc.string(re, lang));
+                if (to == null || edits.containsKey(re.getResourceId())) continue;
+                edits.put(re.getResourceId(), to);
+                n++;
+            }
+            fill();
+            Ui.toast(this, n + " satır sözlükten dolduruldu");
+        });
+        b.show();
+    }
+
+    /** Yapılan çevirilerin içinde bul ve değiştir. */
+    private void replaceTranslations() {
+        if (!languageOpen()) return;
+        EditText a = Ui.field(this, "", "Bul"), b = Ui.field(this, "", "Yeni metin");
+        new AlertDialog.Builder(this).setTitle("Değiştir").setView(Ui.boxed(this, a, b))
+                .setNegativeButton("İptal", null)
+                .setPositiveButton("Tamam", (d, w) -> {
+                    String from = a.getText().toString(), to = b.getText().toString();
+                    if (from.isEmpty()) return;
+                    int n = 0;
+                    for (java.util.Map.Entry<Integer, String> e : edits.entrySet()) {
+                        if (!e.getValue().contains(from)) continue;
+                        e.setValue(e.getValue().replace(from, to));
+                        n++;
+                    }
+                    fill();
+                    Ui.toast(this, n + " çeviri değişti");
+                }).show();
+    }
+
+    private static List<String> placeholders(String s) {
+        List<String> r = new ArrayList<>();
+        java.util.regex.Matcher m = Translators.PLACEHOLDER.matcher(s);
+        while (m.find()) r.add(m.group().equals("\n") ? "\\n" : m.group());
+        Collections.sort(r);
+        return r;
+    }
+
+    /** %s gibi yer tutucuları özgün metinle uyuşmayan çevirileri bulur. */
+    private void check() {
+        if (!languageOpen()) return;
+        List<ResourceEntry> wrong = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        for (ResourceEntry re : source) {
+            String to = edits.get(re.getResourceId()), from = Arsc.string(re, lang);
+            if (to == null || placeholders(from).equals(placeholders(to))) continue;
+            wrong.add(re);
+            labels.add(from + "  →  " + to);
+        }
+        if (wrong.isEmpty()) Ui.message(this, "Kontrol", "Sorun bulunamadı.");
+        else Ui.list(this, "Yer tutucusu uyuşmayan: " + wrong.size(), labels, i -> translation(wrong.get(i)));
+    }
+
     private void more() {
         if (arsc == null) return;
+        if (mode.equals("translate")) { translateMenu(); return; }
         List<String> l = new ArrayList<>(Arrays.asList("Kaydet", "Kaynak sorgulayıcı", "Toplu dışa aktarma", "Toplu içe aktarma", "Yedekle"));
-        if (mode.equals("translate")) l.addAll(Arrays.asList("Filtre", "Diller"));
         if (mode.equals("simple")) l.addAll(Arrays.asList("Filtre", "Değiştir"));
         l.addAll(Arrays.asList("Tercihler", "Çıkış"));
         Ui.list(this, null, l, i -> {
@@ -772,11 +906,25 @@ public class ArscActivity extends BaseActivity {
 
     private void write() {
         if (arsc == null || !arsc.changed) { Ui.toast(this, "Değişiklik yok"); return; }
-        Ui.task(this, arsc::save, out -> {
-            if (out == null) return;
+        File apk = arsc.apk;
+        Ui.task(this, () -> {
+            arsc.save();
+            // Kayıttan sonra yeni dosya baştan okunur; eski kayıt nesneleri bırakılır.
+            Arsc fresh = new Arsc(apk);
+            arsc.close();
+            return fresh;
+        }, fresh -> {
+            if (fresh == null) return;
+            arsc = fresh;
             edits.clear();
-            if (mode.equals("translate")) { source = null; fill(); }
-            SignDialog.offer(this, out);
+            picked.clear();
+            history.clear();
+            pages.clear();
+            open.clear();
+            source = null;
+            hits = null;
+            start();
+            SignDialog.offer(this, apk);
         });
     }
 
