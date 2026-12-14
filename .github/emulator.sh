@@ -8,6 +8,7 @@ adb shell mkdir -p /sdcard/Download /sdcard/DCIM/Camera /sdcard/Projeler
 adb shell 'printf "public class K {\n  // selam\n  int x = 5;\n  String s = \"merhaba\";\n}\n" > /sdcard/Download/K.java'
 adb shell 'echo merhaba > /sdcard/notlar.txt; for i in $(seq 1 800); do echo $i > /sdcard/Projeler/dosya_$i.txt; done'
 adb push app/build/outputs/apk/debug/app-debug.apk /sdcard/Download/deneme.apk
+adb push .github/fixtures/test-eklentiler.zip /sdcard/Download/test-eklentiler.zip
 adb logcat -c
 shot(){ sleep 3; adb exec-out screencap -p > shots/$1.png; }
 back(){ sleep 1; adb shell input keyevent 4; }
@@ -91,6 +92,14 @@ tap "Seçenekler"; sleep 1; tap "Yinele"; sleep 2; shot q2-yinele-sonra
 adb shell "echo test2 > /sdcard/Download/cekme_testi.txt"; sleep 1
 adb shell input swipe 270 500 270 1700 900; sleep 1; shot q3-cekerken
 sleep 2; shot q4-cektikten-sonra
+
+# Gerçek .mtp eklentileri (zip içinde iki adet): toplu kurulum ve çeviri listesinde görünme
+restart; tap "Menü"; tap "Eklenti Yöneticisi"; sleep 2; shot r1-eklenti-bos
+tap "Eklenti yükle"; sleep 1; tap "Download/"; tap "Download"; sleep 2; tap "test-eklentiler.zip"; sleep 1; shot r2-onay
+tap "Yükle"; sleep 45; shot r3-kurulum-sonucu
+back; sleep 1; shot r4-kurulu-liste
+restart; tap "Download/"; tap "Download"; sleep 2; tap "K.java"; sleep 3
+python3 .github/tap.py "#1" uzun; sleep 1; shot r5-secili; tap "Çevir"; sleep 2; shot r6-cevirmen-listesi
 
 adb logcat -d > log.txt; grep -E "AndroidRuntime|dmmanager.*(Error|Exception)|dalvik.*Verif" log.txt | head -60 > shots/log.txt
 adb logcat -d -b crash > shots/cokme.txt
