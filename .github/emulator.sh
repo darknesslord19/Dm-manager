@@ -13,9 +13,11 @@ shot(){ sleep 3; adb exec-out screencap -p > shots/$1.png; }
 tap(){ sleep 1; python3 .github/tap.py "$1"; }
 restart(){ adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5; }
 # dex editörü: beyaz kutu, soldan açılan çekmece
-restart; tap "Download/"; tap "Download"; tap "deneme.apk"; sleep 3; tap "Göster"; sleep 3; tap "classes.dex"; sleep 3; tap "Dex Editör plus"; sleep 8; shot e1-dex
+restart; tap "Download/"; tap "Download"; tap "deneme.apk"; sleep 3; tap "Göster"; sleep 3; tap "classes.dex"; sleep 3; tap "Dex Editör plus"; sleep 2; tap "Tamam"; sleep 8; shot e1-dex
 tap "Menü"; sleep 2; shot e2-cekmece; tap "Proje seçenekleri"; sleep 1; shot e3-menu; back; sleep 1; back; sleep 2; shot e4-kapandi
 tap "ARA"; sleep 1; tap "Yeni bir arama başlat"; sleep 2; adb shell input text MainActivity; sleep 1; tap "Tamam"; sleep 1; shot e5-ariyor; sleep 12; shot e6-sonuc
+# çeviri modu: sağlayıcı yokken uyarı, elle aynı metni kabul etme
+restart; tap "Download/"; tap "Download"; tap "deneme.apk"; sleep 3; tap "Göster"; sleep 3; tap "resources.arsc"; sleep 3; shot f1-ac; tap "Çeviri modu"; sleep 4; shot f2-mod; tap "Tamam"; sleep 5; shot f3-liste; tap "Otomatik çeviri"; sleep 2; shot f4-saglayici
 # eklenti kartlarında logo
 restart; tap "Menü"; tap "Eklenti Yöneticisi"; sleep 2; tap "GITHUB"; sleep 8; shot c4-github
 
