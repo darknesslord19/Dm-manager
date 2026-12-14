@@ -40,7 +40,7 @@ public class PluginActivity extends BaseActivity {
         root.addView(h);
         LinearLayout bar = Ui.row(this);
         bar.setBackgroundColor(Ui.bar(this));
-        String[] names = {"KURULU", "GITHUB"};
+        String[] names = {"KURULU", "PLUGIN"};
         for (int i = 0; i < 2; i++) {
             int k = i;
             LinearLayout col = Ui.column(this);
@@ -201,7 +201,7 @@ public class PluginActivity extends BaseActivity {
 
     private void installed() {
         List<Plugins.Info> all = Plugins.installed(this);
-        if (all.isEmpty()) note("Kurulu eklenti yok.\n+ ile .mtp ya da .zip dosyası yükle, ya da GITHUB sekmesinden kur.");
+        if (all.isEmpty()) note("Kurulu eklenti yok.\n+ ile .mtp ya da .zip dosyası yükle, ya da PLUGIN sekmesinden kur.");
         for (Plugins.Info i : all) {
             android.widget.Switch on = new android.widget.Switch(this);
             on.setChecked(Store.enabled(this, i.id));

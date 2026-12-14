@@ -85,7 +85,7 @@ final class Translators {
 
     /** Hiç eklenti yoksa kullanıcıyı Eklenti Yöneticisi'ne yönlendirir. */
     static void missing(Activity a) {
-        Ui.confirm(a, "Sağlayıcı yok", "Çeviri için Eklenti Yöneticisi > GITHUB sekmesinden bir çeviri eklentisi kur.", "Eklentiler",
+        Ui.confirm(a, "Sağlayıcı yok", "Çeviri için Eklenti Yöneticisi > PLUGIN sekmesinden bir çeviri eklentisi kur.", "Eklentiler",
                 () -> a.startActivity(new android.content.Intent(a, PluginActivity.class)));
     }
 
