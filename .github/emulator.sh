@@ -70,6 +70,6 @@ adb shell 'printf "\"merhaba\"\n" > /sdcard/Download/m.txt'
 restart; tap "Download/"; tap "Download"; tap "deneme.mtp"; shot p1-uyari; tap "Yükle"; sleep 25; shot p2-yuklendi
 restart; tap "Menü"; tap "Eklenti Yöneticisi"; sleep 2; shot p3-yonetici; tap "Deneme Kodlayici  v1"; tap "Ayarlar"; sleep 2; shot p4-ayarlar
 restart; tap "Download/"; tap "Download"; tap "m.txt"; sleep 3; tap "Seçenekler"; tap "Çevir"; sleep 3; shot p5-pencere
-tap "Sağlayıcı"; sleep 1; shot p6-liste; tap "Deneme Kodlayici"; sleep 2; tap "Çevir"; sleep 3; shot p7-sonuc; tap "Değiştir"; sleep 1; shot p8-degisti
+tap "Google Translator"; sleep 1; shot p6-liste; tap "Deneme Kodlayici"; sleep 2; tap "Çevir"; sleep 3; shot p7-sonuc; tap "Değiştir"; sleep 1; shot p8-degisti
 adb logcat -d > log.txt; grep -E "AndroidRuntime|dmmanager.*(Error|Exception)|dalvik.*Verif" log.txt | head -60 > shots/log.txt
 adb logcat -d -b crash > shots/cokme.txt
