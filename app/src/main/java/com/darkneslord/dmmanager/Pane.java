@@ -24,6 +24,8 @@ final class Pane extends BaseAdapter {
     List<Engine.Item> items = new ArrayList<>();
     private List<Engine.Item> all = new ArrayList<>();
     boolean archive;
+    /** Az önce eklenen adlar; yeşil gösterilir. */
+    final Set<String> fresh = new HashSet<>();
     /** Geri dönüşüm kutusu açıkken içeriği; değilse null. */
     Bin.Content bin;
     private int generation;
@@ -175,6 +177,7 @@ final class Pane extends BaseAdapter {
         path = to;
         query = "";
         sel.clear();
+        fresh.clear();
         all = new ArrayList<>();
         items = new ArrayList<>();
         notifyDataSetChanged();
@@ -402,6 +405,7 @@ final class Pane extends BaseAdapter {
         }
         Engine.Item i = items.get(position - 1);
         h.name.setText(i.name);
+        h.name.setTextColor(fresh.contains(i.name) ? 0xff43a047 : Ui.tx(app));
         h.info.setVisibility(View.VISIBLE);
         h.info.setText(date.format(new Date(i.time)) + (i.dir && !i.archived ? "" : "  " + Ui.mt(i.size)));
         h.tile.show(i);

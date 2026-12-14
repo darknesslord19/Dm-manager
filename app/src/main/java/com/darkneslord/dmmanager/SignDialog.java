@@ -31,6 +31,33 @@ final class SignDialog {
 
     static void open(Activity a, File apk, Runnable done) { open(a, apk, false, done); }
 
+    /** "Oto imzalama": son seçilen (ya da pakete hatırlanan) anahtarla aynı dosyayı imzalar.
+     *  Anahtar deposu parola istediği için o durumda pencere açılır. */
+    static void auto(Activity a, File apk, Runnable done) {
+        SharedPreferences p = Ui.prefs(a);
+        String pkg = packageName(a, apk);
+        JSONObject r = pkg == null ? null : remembered(p, pkg);
+        String key = r != null ? r.optString("key", "") : p.getString("sign_key", "");
+        int scheme = r != null ? r.optInt("scheme", 0) : p.getInt("sign_scheme", 0);
+        String signer = r != null ? r.optString("v1name", "CERT") : p.getString("sign_v1name", "CERT");
+        String keyName = key == null || key.isEmpty() ? null : key;
+        if (keyName != null && type(p, keyName) == 2) { offer(a, apk, done); return; }
+        boolean[] bits = BITS[scheme];
+        Ui.task(a, () -> {
+            File tmp = Engine.unique(apk.getParentFile(), "." + apk.getName() + ".imza");
+            try {
+                Signer.sign(apk, tmp, resolveKey(p, keyName, null), bits[0], bits[1], bits[2], signer);
+                java.nio.file.Files.move(tmp.toPath(), apk.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } finally {
+                tmp.delete();
+            }
+            return keyName == null ? "test anahtarı" : keyName;
+        }, used -> {
+            if (used != null) Ui.toast(a, "İmzalandı: " + used);
+            done.run();
+        });
+    }
+
     private static final String[] SCHEMES = {
             "V1 + V2 + V3", "V1 + V2", "V1 + V3", "V1",
             "V2 + V3 (Android 7.0+)", "V2 (Android 7.0+)", "V3 (Android 9.0+)"};

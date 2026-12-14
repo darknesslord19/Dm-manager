@@ -341,29 +341,59 @@ final class Engine {
         }
     }
 
-    /** Arşive (zip/jar/apk/apks) bir dosya ya da klasör ekler/değiştirir. Eski .bak yedeği bırakılır; APK ise yeniden imzalanmalıdır. */
-    static void writeIntoArchive(File archive, String destDir, List<File> sources) throws IOException {
+    /** "Ekle" penceresinin seçimleri. level: -1 "APK modu", 0 sıkıştırmadan, 1-9 sıkıştırma düzeyi. */
+    static final class AddOptions {
+        static final int REPLACE = 0, NEWER = 1, SKIP = 2;
+        int level = -1, mode = REPLACE;
+        /** Tek öğe eklenirken yeni ad; null ise kendi adı. */
+        String name;
+    }
+
+    /** Arşive (zip/jar/apk/apks) dosya ya da klasörleri ekler; atlanan dosya sayısını döndürür.
+     *  Eski hal .bak olarak kalır; APK ise yeniden imzalanmalıdır. */
+    static int writeIntoArchive(File archive, String destDir, List<File> sources, AddOptions options) throws IOException {
         String prefix = destDir == null || destDir.isEmpty() ? "" : destDir + "/";
-        Set<String> replacing = new LinkedHashSet<>();
-        for (File src : sources) collectArchiveNames(src, prefix + src.getName(), replacing);
-        File parent = archive.getParentFile();
-        File tmp = File.createTempFile(".dm", ".zip", parent);
+        Map<String, File> adding = new LinkedHashMap<>();
+        for (File src : sources) {
+            String own = options.name != null && sources.size() == 1 ? options.name : src.getName();
+            collectArchiveEntries(src, prefix + own, adding);
+        }
+        int skipped = 0;
         Set<String> stored = new HashSet<>();
+        boolean storedLibs = false;
+        File tmp = File.createTempFile(".dm", ".zip", archive.getParentFile());
         try {
             try (ZipFile old = zip(archive); ZipOutputStream out = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(tmp)))) {
                 Enumeration<? extends ZipEntry> all = old.entries();
                 while (all.hasMoreElements()) {
                     ZipEntry e = all.nextElement();
-                    if (e.getMethod() == ZipEntry.STORED) stored.add(e.getName());
-                    if (replacing.contains(e.getName())) continue;
+                    if (e.getMethod() == ZipEntry.STORED) {
+                        stored.add(e.getName());
+                        if (e.getName().startsWith("lib/") && e.getName().endsWith(".so")) storedLibs = true;
+                    }
+                    File incoming = adding.get(e.getName());
+                    if (incoming != null) {
+                        boolean keep = options.mode == AddOptions.SKIP
+                                || options.mode == AddOptions.NEWER && incoming.lastModified() <= e.getTime();
+                        if (!keep) continue;
+                        adding.remove(e.getName());
+                        if (!e.isDirectory()) skipped++;
+                    }
                     ZipEntry copy = new ZipEntry(e.getName());
+                    copy.setTime(e.getTime());
                     // resources.arsc gibi sıkıştırılmamış girdiler öyle kalmalı, yoksa APK kurulmaz.
                     if (e.getMethod() == ZipEntry.STORED) store(copy, e.getSize(), e.getCrc());
                     out.putNextEntry(copy);
                     if (!e.isDirectory()) { try (InputStream in = old.getInputStream(e)) { copyStream(in, out); } }
                     out.closeEntry();
                 }
-                for (File src : sources) addArchiveEntry(out, src, prefix + src.getName(), stored);
+                out.setLevel(options.level > 0 ? options.level : Deflater.DEFAULT_COMPRESSION);
+                for (Map.Entry<String, File> add : adding.entrySet()) {
+                    String n = add.getKey();
+                    boolean raw = options.level == 0 || stored.contains(n) || n.equals("resources.arsc")
+                            || storedLibs && n.startsWith("lib/") && n.endsWith(".so");
+                    addArchiveEntry(out, add.getValue(), n, raw);
+                }
             }
         } catch (IOException e) {
             tmp.delete();
@@ -371,14 +401,17 @@ final class Engine {
         }
         try (InputStream in = new FileInputStream(archive); OutputStream o = new FileOutputStream(archive.getPath() + ".bak")) { copyStream(in, o); }
         if (!tmp.renameTo(archive)) { tmp.delete(); throw new IOException("Kaydedilemedi"); }
+        return skipped;
     }
 
-    private static void collectArchiveNames(File f, String name, Set<String> out) {
+    private static void collectArchiveEntries(File f, String name, Map<String, File> out) throws IOException {
+        if (isLink(f)) return;
         if (f.isDirectory()) {
-            out.add(name + "/");
+            out.put(name + "/", f);
             File[] c = f.listFiles();
-            if (c != null) for (File x : c) collectArchiveNames(x, name + "/" + x.getName(), out);
-        } else out.add(name);
+            if (c == null) throw new IOException("Okunamadı: " + f.getName());
+            for (File x : c) collectArchiveEntries(x, name + "/" + x.getName(), out);
+        } else out.put(name, f);
     }
 
     private static void store(ZipEntry e, long size, long crc) {
@@ -388,30 +421,25 @@ final class Engine {
         e.setCrc(crc);
     }
 
-    private static void addArchiveEntry(ZipOutputStream zip, File f, String name, Set<String> stored) throws IOException {
-        if (isLink(f)) return;
-        if (f.isDirectory()) {
-            zip.putNextEntry(new ZipEntry(name + "/"));
-            zip.closeEntry();
-            File[] c = f.listFiles();
-            if (c == null) throw new IOException("Okunamadı: " + f.getName());
-            for (File x : c) addArchiveEntry(zip, x, name + "/" + x.getName(), stored);
-        } else {
-            ZipEntry entry = new ZipEntry(name);
-            // Değiştirilen girdi sıkıştırılmamışsa yenisi de öyle yazılır.
-            if (stored.contains(name)) {
-                CRC32 crc = new CRC32();
-                long size = 0;
-                try (InputStream in = open(f)) {
-                    byte[] b = new byte[65536];
-                    for (int n; (n = in.read(b)) > 0; size += n) crc.update(b, 0, n);
-                }
-                store(entry, size, crc.getValue());
-            }
+    private static void addArchiveEntry(ZipOutputStream zip, File f, String name, boolean raw) throws IOException {
+        ZipEntry entry = new ZipEntry(name);
+        if (name.endsWith("/")) {
             zip.putNextEntry(entry);
-            try (InputStream in = open(f)) { copyStream(in, zip); }
             zip.closeEntry();
+            return;
         }
+        if (raw) {
+            CRC32 crc = new CRC32();
+            long size = 0;
+            try (InputStream in = open(f)) {
+                byte[] b = new byte[65536];
+                for (int n; (n = in.read(b)) > 0; size += n) crc.update(b, 0, n);
+            }
+            store(entry, size, crc.getValue());
+        }
+        zip.putNextEntry(entry);
+        try (InputStream in = open(f)) { copyStream(in, zip); }
+        zip.closeEntry();
     }
 
     /** İki arşivi (apk/zip/jar) karşılaştırır: eklenen / kaldırılan / değiştirilen dosyalar. */

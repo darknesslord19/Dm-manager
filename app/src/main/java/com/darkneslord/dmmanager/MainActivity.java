@@ -29,8 +29,8 @@ public class MainActivity extends BaseActivity {
 
     private final Pane[] panes = new Pane[2];
     private int active;
-    private TextView title, stats, selCount;
-    private LinearLayout selBar;
+    private TextView title, stats;
+    private LinearLayout selBar, footerBar;
     private ImageView backButton, forwardButton;
     private ImageView swapButton;
     private FrameLayout root;
@@ -136,23 +136,17 @@ public class MainActivity extends BaseActivity {
         main.addView(middle, new LinearLayout.LayoutParams(-1, 0, 1));
 
         selBar = Ui.row(this);
-        selBar.setBackgroundColor(Ui.bar(this));
-        selCount = Ui.bold(Ui.text(this, "", 13, on));
-        Ui.pad(selCount, 10, 0, 6, 0);
-        selBar.addView(selCount, new LinearLayout.LayoutParams(0, -2, 1));
-        selBar.addView(barButton("Ters", this::invert));
-        selBar.addView(barButton("Aralık", this::range));
-        selBar.addView(barButton("Tür", this::sameType));
-        selBar.addView(barButton("Tümü", this::selectAll));
-        selBar.addView(barButton("Kopyala", () -> transfer(new ArrayList<>(pane().sel), false, false)));
-        selBar.addView(barButton("Taşı", () -> transfer(new ArrayList<>(pane().sel), true, false)));
-        selBar.addView(barButton("•••", () -> {
-            Engine.Item i = pane().sel.isEmpty() ? null : pane().find(pane().sel.iterator().next());
-            if (i != null) menu(pane(), i);
-        }));
-        selBar.addView(barButton("✕", () -> { pane().sel.clear(); pane().notifyDataSetChanged(); status(); }));
+        ImageView[] picks = {
+                Ui.button(this, R.drawable.i_selall, Ui.mu(this), "Tümünü seç", this::selectAll),
+                Ui.button(this, R.drawable.i_invert, Ui.mu(this), "Ters seç", this::invert),
+                Ui.button(this, R.drawable.g_close, Ui.mu(this), "Seçimi kaldır", () -> { pane().sel.clear(); pane().notifyDataSetChanged(); status(); }),
+                Ui.button(this, R.drawable.i_range, Ui.mu(this), "Aralığı seç", this::range),
+                Ui.button(this, R.drawable.i_filter, Ui.mu(this), "Aynı türü seç", this::sameType)};
+        for (ImageView b : picks) {
+            Ui.pad(b, 0, 17, 0, 17);
+            selBar.addView(b, new LinearLayout.LayoutParams(0, -1, 1));
+        }
         selBar.setVisibility(View.GONE);
-        main.addView(selBar, -1, Ui.dp(this, 44));
 
         View topLine = new View(this);
         topLine.setBackgroundColor(Ui.line(this));
@@ -211,6 +205,9 @@ public class MainActivity extends BaseActivity {
         int gap = Ui.prefs(this).getInt("barGap", 0);
         footer.setPadding(0, 0, 0, Ui.dp(this, gap));
         main.addView(footer, -1, Ui.dp(this, 56 + gap));
+        selBar.setPadding(0, 0, 0, Ui.dp(this, gap));
+        main.addView(selBar, -1, Ui.dp(this, 56 + gap));
+        footerBar = footer;
         root.addView(main);
 
         dim = new View(this);
@@ -228,14 +225,6 @@ public class MainActivity extends BaseActivity {
         root.addView(drawer, width, -1);
         setContentView(root);
         activate(panes[active]);
-    }
-
-    private TextView barButton(String s, Runnable run) {
-        TextView t = Ui.bold(Ui.text(this, s, 12, Ui.onBar(this)));
-        Ui.pad(t, 6, 12, 6, 12);
-        Ui.ripple(t);
-        t.setOnClickListener(v -> run.run());
-        return t;
     }
 
     Pane pane() { return panes[active]; }
@@ -266,11 +255,11 @@ public class MainActivity extends BaseActivity {
             disk = "  Disk: " + Ui.mt(s.getTotalBytes() - s.getAvailableBytes()) + "/" + Ui.mt(s.getTotalBytes());
         } catch (Exception ignored) { }
         if (p.isBin()) disk = p.bin == null ? "" : "  Boyut: " + Ui.mt(p.bin.size);
-        stats.setText("Klasörler: " + dirs + "  Dosyalar: " + (p.items.size() - dirs) + (archive == null ? disk : ""));
+        stats.setText("Klasörler: " + dirs + "  Dosyalar: " + (p.items.size() - dirs) + (p.sel.isEmpty() ? "" : "  Seçili: " + p.sel.size()) + (archive == null ? disk : ""));
         backButton.setAlpha(p.back.isEmpty() ? 0.3f : 1f);
         forwardButton.setAlpha(p.forward.isEmpty() ? 0.3f : 1f);
         selBar.setVisibility(p.sel.isEmpty() ? View.GONE : View.VISIBLE);
-        selCount.setText(p.sel.size() + " seçili");
+        footerBar.setVisibility(p.sel.isEmpty() ? View.VISIBLE : View.GONE);
     }
 
     @Override public void onBackPressed() {
@@ -771,6 +760,83 @@ public class MainActivity extends BaseActivity {
         return r;
     }
 
+    private static final String[] LEVELS = {"Mağaza", "En hızlı", "Hızlı", "Normal", "Maximum", "Ultra", "APK modu"};
+    private static final int[] LEVEL_VALUES = {0, 1, 3, 5, 7, 9, -1};
+    private static final String[] MODES = {"Hepsini Değiştir", "Güncelle ve değiştir", "Tümünü Atla"};
+
+    private android.widget.Spinner choice(LinearLayout box, String label, String[] values, int selected) {
+        LinearLayout row = Ui.row(this);
+        Ui.pad(row, 0, 8, 0, 0);
+        row.addView(Ui.text(this, label, 15, Ui.tx(this)), new LinearLayout.LayoutParams(0, -2, 1));
+        android.widget.Spinner s = new android.widget.Spinner(this);
+        s.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, values));
+        s.setSelection(selected);
+        s.setContentDescription(label);
+        row.addView(s, new LinearLayout.LayoutParams(0, -2, 1.3f));
+        box.addView(row);
+        return s;
+    }
+
+    /** Arşive kopyalamadan önce açılan "Ekle" penceresi. */
+    private void addDialog(Pane from, Pane to, File archive, String inner, List<File> sources) {
+        boolean apk = Pane.ext(archive.getName()).equals("apk"), single = sources.size() == 1;
+        LinearLayout box = Ui.column(this);
+        Ui.pad(box, 20, 8, 20, 0);
+        TextView where = Ui.text(this, to.path, 14, Ui.mu(this));
+        where.setSingleLine(true);
+        where.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        box.addView(where);
+        android.widget.EditText name = Ui.field(this, single ? sources.get(0).getName() : sources.size() + " öğe", "Ad");
+        name.setEnabled(single);
+        box.addView(name);
+        android.widget.Spinner level = choice(box, "Seviye", LEVELS, apk ? 6 : 3);
+        android.widget.Spinner mode = choice(box, "Güncelleme modu", MODES, 0);
+        android.widget.Switch drop = new android.widget.Switch(this);
+        drop.setText("Ekledikten sonra kaynak dosyayı sil");
+        drop.setTextColor(Ui.tx(this));
+        Ui.pad(drop, 0, 12, 0, 4);
+        box.addView(drop);
+        android.widget.CheckBox sign = new android.widget.CheckBox(this);
+        sign.setText("Oto imzalama");
+        sign.setTextColor(Ui.tx(this));
+        sign.setChecked(Ui.prefs(this).getBoolean("autoSign", true));
+        if (apk) box.addView(sign);
+        android.app.AlertDialog d = new android.app.AlertDialog.Builder(this).setTitle("Ekle").setView(box)
+                .setNegativeButton("İptal", null).setPositiveButton("Tamam", null).show();
+        d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            Engine.AddOptions o = new Engine.AddOptions();
+            o.level = LEVEL_VALUES[level.getSelectedItemPosition()];
+            o.mode = mode.getSelectedItemPosition();
+            if (single) {
+                o.name = name.getText().toString().trim();
+                if (o.name.isEmpty() || o.name.contains("/") || o.name.equals(".") || o.name.equals("..")) { Ui.toast(this, "Geçersiz ad"); return; }
+            }
+            if (apk) Ui.prefs(this).edit().putBoolean("autoSign", sign.isChecked()).apply();
+            d.dismiss();
+            addToArchive(from, to, archive, inner, sources, o, drop.isChecked(), apk && sign.isChecked());
+        });
+    }
+
+    private void addToArchive(Pane from, Pane to, File archive, String inner, List<File> sources,
+                              Engine.AddOptions options, boolean drop, boolean autoSign) {
+        Ui.task(this, () -> {
+            int skipped = Engine.writeIntoArchive(archive, inner, sources, options);
+            // Atlanan dosya varsa kaynaklar silinmez: arşive girmeden kaybolurlardı.
+            if (drop && skipped == 0) for (File f : sources) Engine.delete(f);
+            return skipped;
+        }, skipped -> {
+            if (skipped != null) {
+                Ui.toast(this, skipped == 0 ? "Arşive eklendi" : skipped + " dosya atlandı" + (drop ? ", kaynaklar silinmedi" : ""));
+                for (File f : sources) to.fresh.add(options.name != null ? options.name : f.getName());
+            }
+            from.sel.clear();
+            refresh();
+            if (skipped == null || !Pane.ext(archive.getName()).equals("apk")) return;
+            if (autoSign) SignDialog.auto(this, archive, this::refresh);
+            else SignDialog.offer(this, archive);
+        });
+    }
+
     private void transfer(List<String> names, boolean move, boolean quick) {
         Pane from = pane(), to = panes[1 - active];
         if (names.isEmpty()) return;
@@ -781,21 +847,12 @@ public class MainActivity extends BaseActivity {
         if (to.archive && toArchive == null) { Ui.toast(this, "Arşivin içine yazılamaz"); return; }
         File target = to.archive ? null : new File(to.path);
         String destInner = toArchive == null ? null : to.path.substring(toArchive.getPath().length()).replaceAll("^/+", "");
-        boolean toApk = toArchive != null && Pane.ext(toArchive.getName()).equals("apk");
+        if (toArchive != null) {
+            if (quick) addToArchive(from, to, toArchive, destInner, sources, new Engine.AddOptions(), false, false);
+            else addDialog(from, to, toArchive, destInner, sources);
+            return;
+        }
         Runnable run = () -> {
-            if (toArchive != null) {
-                Ui.task(this, () -> {
-                    Engine.writeIntoArchive(toArchive, destInner, sources);
-                    if (move) for (File f : sources) Engine.delete(f);
-                    return names.size() + " öğe arşive " + (move ? "taşındı" : "kopyalandı");
-                }, message -> {
-                    if (message != null) Ui.toast(this, message);
-                    from.sel.clear();
-                    refresh();
-                    if (message != null && toApk) SignDialog.offer(this, toArchive);
-                });
-                return;
-            }
             act(() -> {
                 if (!target.isDirectory()) throw new java.io.IOException("Hedef bir klasör değil");
                 for (File f : sources) Engine.transfer(f, target, move);
@@ -1064,8 +1121,10 @@ public class MainActivity extends BaseActivity {
         GridLayout g = new GridLayout(this);
         g.setColumnCount(2);
         Ui.pad(g, 6, 8, 6, 8);
-        item(g, d, R.drawable.g_copy, left ? "Kopyala ->" : "<- Kopyala", () -> transfer(names, false, false), () -> transfer(names, false, true));
-        item(g, d, R.drawable.g_cut, left ? "Taşı ->" : "<- Taşı", () -> transfer(names, true, false), () -> transfer(names, true, true));
+        boolean adding = panes[1 - active].archive;
+        String verb = adding ? "Ekle" : "Kopyala";
+        item(g, d, R.drawable.g_copy, left ? verb + " ->" : "<- " + verb, () -> transfer(names, false, false), () -> transfer(names, false, true));
+        item(g, d, R.drawable.g_cut, left ? "Taşı ->" : "<- Taşı", adding ? null : () -> transfer(names, true, false), adding ? null : () -> transfer(names, true, true));
         item(g, d, R.drawable.g_delete, "Sil", () -> remove(names), null);
         item(g, d, R.drawable.g_edit, "Adlandır", () -> { if (many) batch(names); else rename(i.name); }, null);
         item(g, d, R.drawable.g_build, "Araçlar", () -> tools(names), null);
