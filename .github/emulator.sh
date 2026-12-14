@@ -12,10 +12,64 @@ adb logcat -c
 shot(){ sleep 3; adb exec-out screencap -p > shots/$1.png; }
 tap(){ sleep 1; python3 .github/tap.py "$1"; }
 restart(){ adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5; }
-arsc(){ restart; tap "Download/"; tap "Download"; tap "deneme.apk"; tap "Göster"; sleep 2; tap "resources.arsc"; tap "$1"; sleep 4; }
-restart; tap "Download/"; tap "Download"; tap "deneme.apk"; tap "Göster"; sleep 2; tap "resources.arsc"; tap "Çeviri modu"; sleep 5
-tap "[DEFAULT]"; sleep 2; tap "DM Manager"; sleep 2; adb shell input text Yonetici; tap "Tamam"; shot a1-yazildi
-tap "Seçenekler"; tap "Kaydet"; sleep 2; tap "[DEFAULT] üzerine yaz"; sleep 10; shot a2-kayit
-adb pull /sdcard/Download/deneme_mod.apk mod.apk
-$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/aapt2 dump resources mod.apk | grep -A3 app_name > shots/ceviri.txt 2>&1
+arsc(){ # Deneme eklentisi (kütüphane jar'lı, ayar ekranlı)
+mkdir -p ek/src/deneme ek/assets ek/libs lib/x
+cat > lib/x/Ters.java <<'J'
+package x; public class Ters { public static String cevir(String s){ return new StringBuilder(s).reverse().toString(); } }
+J
+javac --release 8 -d lib/out lib/x/Ters.java && (cd lib/out && zip -qr ../../ek/libs/ters.jar .)
+cat > ek/manifest.json <<'J'
+{
+  // açıklama satırı
+  pluginSdkVersion: 2,
+  pluginID: "deneme.kodlayici",
+  versionName: "v1",
+  name: "{plugin_name}",
+  description: "Metni ters çevirir ya da Base64 yapar",
+  interfaces: [ "deneme.Motor" ],
+  mainPreference: "deneme.Ayar"
+}
+J
+printf 'plugin_name: Deneme Kodlayici\n' > ek/assets/String.mtl
+cat > ek/src/deneme/Motor.java <<'J'
+package deneme;
+import android.support.annotation.NonNull;
+import android.util.Base64;
+import bin.mt.plugin.api.LocalString;
+import bin.mt.plugin.api.translation.BaseTranslationEngine;
+import java.io.IOException;
+import java.util.*;
+public class Motor extends BaseTranslationEngine {
+    private LocalString s;
+    @Override protected void init() { s = getContext().getAssetLocalString("String"); }
+    @NonNull @Override public String name() { return s.get("plugin_name"); }
+    @NonNull @Override public List<String> loadSourceLanguages() { return Arrays.asList("Ters", "Base64"); }
+    @NonNull @Override public List<String> loadTargetLanguages(String k) { return Collections.singletonList("Encode"); }
+    @NonNull @Override public String translate(String t, String a, String b) throws IOException {
+        return a.equals("Ters") ? x.Ters.cevir(t) : Base64.encodeToString(t.getBytes("UTF-8"), Base64.NO_WRAP);
+    }
+}
+J
+cat > ek/src/deneme/Ayar.java <<'J'
+package deneme;
+import bin.mt.plugin.api.MTPluginContext;
+import bin.mt.plugin.api.preference.PluginPreference;
+public class Ayar implements PluginPreference {
+    @Override public void onBuild(MTPluginContext c, Builder b) {
+        b.setLocalString(c.getLocalString());
+        b.addHeader("Ayarlar");
+        b.addInput("Anahtar", "anahtar").defaultValue("abc");
+        b.addSwitch("Büyük harf", "buyuk").defaultValue(true);
+        b.addList("Biçim", "bicim").defaultValue("a").addItem("Birinci", "a").addItem("İkinci", "b");
+    }
+}
+J
+(cd ek && zip -qr ../deneme.mtp .)
+adb push deneme.mtp /sdcard/Download/deneme.mtp
+adb shell 'printf "\"merhaba\"\n" > /sdcard/Download/m.txt'
+restart; tap "Download/"; tap "Download"; tap "deneme.mtp"; shot p1-uyari; tap "Yükle"; sleep 25; shot p2-yuklendi
+restart; tap "Menü"; tap "Eklenti Yöneticisi"; sleep 2; shot p3-yonetici; tap "Deneme Kodlayici  v1"; tap "Ayarlar"; sleep 2; shot p4-ayarlar
+restart; tap "Download/"; tap "Download"; tap "m.txt"; sleep 3; tap "Seçenekler"; tap "Çevir"; sleep 3; shot p5-pencere
+tap "Sağlayıcı"; sleep 1; shot p6-liste; tap "Deneme Kodlayici"; sleep 2; tap "Çevir"; sleep 3; shot p7-sonuc; tap "Değiştir"; sleep 1; shot p8-degisti
+adb logcat -d > log.txt; grep -E "AndroidRuntime|dmmanager.*(Error|Exception)|dalvik.*Verif" log.txt | head -60 > shots/log.txt
 adb logcat -d -b crash > shots/cokme.txt

@@ -80,6 +80,21 @@ public class EditorActivity extends BaseActivity {
             }
         };
         root.addView(code, new LinearLayout.LayoutParams(-1, 0, 1));
+        // Seçim çubuğuna "Çevir".
+        code.setCustomSelectionActionModeCallback(new ActionMode.Callback() {
+            @Override public boolean onCreateActionMode(ActionMode mode, Menu menu) {
+                menu.add(0, 1, 0, "Çevir").setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+                return true;
+            }
+            @Override public boolean onPrepareActionMode(ActionMode mode, Menu menu) { return false; }
+            @Override public boolean onActionItemClicked(ActionMode mode, MenuItem item) {
+                if (item.getItemId() != 1) return false;
+                translate();
+                mode.finish();
+                return true;
+            }
+            @Override public void onDestroyActionMode(ActionMode mode) { }
+        });
         root.addView(symbols(), -1, Ui.dp(this, 38));
         finder = new FindBar(this, new FindBar.Host() {
             @Override public CharSequence text() { return code.getText(); }
@@ -516,6 +531,7 @@ public class EditorActivity extends BaseActivity {
         LinearLayout l = Ui.column(this);
         if (!code.smali) item(l, R.drawable.e_file, "Dosya  ▸", null, true, this::fileMenu);
         item(l, R.drawable.i_search, "Ara", null, true, this::find);
+        item(l, R.drawable.i_globe, "Çevir", null, true, this::translate);
         if (code.smali) {
             item(l, R.drawable.e_java, "SMALI'den JAVA'ya", null, true, this::missing);
             item(l, R.drawable.e_query, "Talimat sorgusu", null, true, this::instructions);
@@ -604,6 +620,30 @@ public class EditorActivity extends BaseActivity {
     }
 
     private void find() { if (loaded) finder.open(); }
+
+    /** Seçili yazı; seçim yoksa imlecin bulunduğu tırnak içi. */
+    private void translate() {
+        if (!loaded) return;
+        int a = Math.max(0, Math.min(code.getSelectionStart(), code.getSelectionEnd()));
+        int b = Math.max(0, Math.max(code.getSelectionStart(), code.getSelectionEnd()));
+        if (a == b) {
+            String t = code.getText().toString();
+            int from = t.lastIndexOf('\n', a - 1) + 1, to = t.indexOf('\n', a);
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"((?:[^\"\\\\]|\\\\.)*)\"").matcher(t.substring(from, to < 0 ? t.length() : to));
+            while (m.find())
+                if (from + m.start() <= a && a <= from + m.end()) {
+                    a = from + m.start(1);
+                    b = from + m.end(1);
+                    break;
+                }
+        }
+        int start = a, end = b;
+        String chosen = code.getText().subSequence(start, end).toString();
+        TranslateDialog.show(this, chosen, result -> {
+            if (!editable() || end > code.length() || !code.getText().subSequence(start, end).toString().equals(chosen)) return;
+            code.getText().replace(start, end, result);
+        });
+    }
 
     /** Kaydedilmemiş hâliyle çalıştırır. */
     private void preview() {

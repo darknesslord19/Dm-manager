@@ -362,6 +362,7 @@ public class MainActivity extends BaseActivity {
         else if (!p.archive && e.equals("apk")) apkDialog(p, i);
         else if (insideApk(p, i)) { }
         else if (!p.archive && e.equals("dex")) openWith(new File(i.path), null);
+        else if (!p.archive && e.equals("mtp")) PluginActivity.install(this, new File(i.path), this::refresh);
         else if (e.matches("zip|jar|apks") && !p.archive) p.go(i.path);
         else if (!p.archive && Tile.isImage(i.name)) view(p, i);
         else if (!p.archive && Tile.isAudio(i.name)) music(p, i);
@@ -1215,7 +1216,7 @@ public class MainActivity extends BaseActivity {
         place(tools, R.drawable.i_text, "Metin Editörü", null, false, this::newText, null);
         place(tools, R.drawable.i_term, "Terminal Simülatörü", null, false, this::terminal, null);
         place(tools, R.drawable.i_chart2, "Depolama Analizi", null, false, this::analyze, null);
-        place(tools, R.drawable.i_plugin, "Eklenti Yöneticisi", null, false, () -> soon("Eklenti Yöneticisi"), null);
+        place(tools, R.drawable.i_plugin, "Eklenti Yöneticisi", null, false, () -> startActivity(new Intent(this, PluginActivity.class)), null);
         place(tools, R.drawable.g_palette, "Renk seçici", null, false, () -> startActivity(new Intent(this, ColorPickerActivity.class)), null);
         place(tools, R.drawable.g_layers, "Düzen inceleyici", null, false, this::inspector, null);
         place(tools, R.drawable.g_dns, "FTP sunucusu", null, false, () -> startActivity(new Intent(this, ServerActivity.class)), null);

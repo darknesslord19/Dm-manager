@@ -10,9 +10,6 @@ import com.reandroid.arsc.chunk.PackageBlock;
 import com.reandroid.arsc.item.StringItem;
 import com.reandroid.arsc.model.ResourceEntry;
 import java.io.*;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import org.json.JSONArray;
@@ -624,80 +621,46 @@ public class ArscActivity extends BaseActivity {
         fill();
     }
 
-    private static final String[] TARGETS = {"tr", "en", "de", "fr", "es", "it", "pt", "ru", "uk", "ar", "fa", "ur", "az", "uz", "kk", "ky",
-            "tg", "ug", "ku", "el", "bg", "ro", "sr", "bs", "hr", "pl", "cs", "sk", "hu", "nl", "sv", "no", "da", "fi", "et", "lv", "lt",
-            "sq", "mk", "ka", "hy", "iw", "hi", "bn", "ta", "te", "th", "vi", "id", "ms", "tl", "zh-CN", "zh-TW", "ja", "ko", "sw", "af", "am"};
-
-    private static String languageName(String code) {
-        Locale turkish = new Locale("tr");
-        if (code.equals("zh-CN")) return "Çince";
-        if (code.equals("zh-TW")) return "Çince (Geleneksel)";
-        String n = Locale.forLanguageTag(code).getDisplayLanguage(turkish);
-        return n.isEmpty() ? code : n.substring(0, 1).toUpperCase(turkish) + n.substring(1);
-    }
-
-    private Spinner choice(LinearLayout box, String label, List<String> items) {
-        LinearLayout row = Ui.row(this);
-        TextView t = Ui.text(this, label, 15, Ui.tx(this));
-        t.setGravity(Gravity.END);
-        row.addView(t, Ui.dp(this, 76), -2);
-        Spinner s = new Spinner(this);
-        s.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, items));
-        s.setContentDescription(label);
-        row.addView(s, new LinearLayout.LayoutParams(0, Ui.dp(this, 44), 1));
-        box.addView(row);
-        return s;
-    }
-
     private void autoTranslate() {
         if (arsc == null || source == null) return;
         LinearLayout box = Ui.boxed(this);
-        choice(box, "Sağlayıcı", Collections.singletonList("Google Translator"));
-        List<String> names = new ArrayList<>(), from = new ArrayList<>();
-        for (String c : TARGETS) names.add(languageName(c));
-        from.add("Otomatik");
-        from.addAll(names);
-        Spinner sourceLanguage = choice(box, "Kaynak", from), target = choice(box, "Hedef", names);
-        target.setSelection(Math.max(0, Arrays.asList(TARGETS).indexOf(Ui.prefs(this).getString("hedef", "tr"))));
+        Translators.Picker picker = new Translators.Picker(this, box);
         CheckBox skip = new CheckBox(this);
         skip.setText("Çevrilen ögeleri atla");
         skip.setChecked(true);
         box.addView(skip);
-        box.addView(Ui.text(this, "Metinler Google'a gönderilir (resmî olmayan adres).", 12, Ui.mu(this)));
+        box.addView(Ui.text(this, "Google seçiliyken metinler Google'a gönderilir (resmî olmayan adres).", 12, Ui.mu(this)));
         new AlertDialog.Builder(this).setTitle("Otomatik çeviri").setView(box)
-                .setNeutralButton("Eklenti", (d, w) -> Ui.toast(this, "Eklenti desteği henüz yok"))
+                .setNeutralButton("Eklenti", (d, w) -> startActivity(new android.content.Intent(this, PluginActivity.class)))
                 .setNegativeButton("İptal", null)
                 .setPositiveButton("Tamam", (d, w) -> {
-                    String to = TARGETS[target.getSelectedItemPosition()];
-                    int k = sourceLanguage.getSelectedItemPosition();
-                    Ui.prefs(this).edit().putString("hedef", to).apply();
+                    if (!picker.ready()) return;
+                    picker.remember();
                     List<ResourceEntry> todo = new ArrayList<>();
                     for (ResourceEntry re : source)
                         if ((picked.isEmpty() || picked.contains(re.getResourceId())) && (!skip.isChecked() || !edits.containsKey(re.getResourceId()))) todo.add(re);
-                    translate(todo, k == 0 ? "auto" : TARGETS[k - 1], to);
+                    translate(todo, picker.translator(), picker.source(), picker.target());
                 }).show();
     }
 
-    private static final java.util.regex.Pattern PLACEHOLDER = java.util.regex.Pattern.compile("%(\\d+\\$)?[-#+0,(]*\\d*(\\.\\d+)?[a-zA-Z%]|\\\\n|\\n");
-
-    private void translate(List<ResourceEntry> todo, String sl, String tl) {
+    private void translate(List<ResourceEntry> todo, Translators.Translator translator, String sl, String tl) {
         List<String> from = new ArrayList<>();
         for (ResourceEntry re : todo) from.add(Arsc.string(re, lang));
         String[] result = new String[from.size()];
         String[] failed = {null};
         int before = edits.size(), total = source.size();
         Ui.task(this, () -> {
-            for (int i = 0; i < from.size() && !isDestroyed(); i++) {
-                try {
-                    result[i] = keepingPlaceholders(from.get(i), sl, tl);
+            try {
+                translator.start();
+                for (int i = 0; i < from.size() && !isDestroyed(); i++) {
+                    result[i] = translator.translate(from.get(i), sl, tl);
                     int n = i + 1;
                     runOnUiThread(() -> subtitle.setText("Çevriliyor " + n + "/" + from.size()));
-                } catch (Exception e) {
-                    // O ana kadar çevrilenler korunur.
-                    String m = Ui.error(e);
-                    failed[0] = m.contains("/sorry/") ? "Google isteği reddetti (çok fazla istek). Biraz sonra dene." : m.length() > 160 ? m.substring(0, 160) : m;
-                    break;
                 }
+                translator.finish();
+            } catch (Exception | LinkageError e) {
+                // O ana kadar çevrilenler korunur.
+                failed[0] = Translators.error(e);
             }
             return true;
         }, ok -> {
@@ -710,40 +673,6 @@ public class ArscActivity extends BaseActivity {
             if (failed[0] != null) Ui.message(this, "Otomatik çeviri", (edits.size() - before) + "/" + total + " metin çevrildi\nDurdu: " + failed[0]);
             else Ui.toast(this, "Çeviri tamamlandı" + (broken > 0 ? " (" + broken + " metin, %s gibi yer tutucuları bozulduğu için atlandı)" : ""));
         });
-    }
-
-    /** %1$s gibi yer tutucular çeviriye girmez; geri konamazsa null. */
-    private static String keepingPlaceholders(String text, String sl, String tl) throws Exception {
-        List<String> kept = new ArrayList<>();
-        java.util.regex.Matcher m = PLACEHOLDER.matcher(text);
-        StringBuffer masked = new StringBuffer();
-        while (m.find()) {
-            m.appendReplacement(masked, "{" + kept.size() + "}");
-            kept.add(m.group());
-        }
-        m.appendTail(masked);
-        String r = google(masked.toString(), sl, tl);
-        for (int i = 0; i < kept.size(); i++) {
-            if (!r.contains("{" + i + "}")) return null;
-            r = r.replace("{" + i + "}", kept.get(i));
-        }
-        return r;
-    }
-
-    private static String google(String text, String from, String to) throws Exception {
-        if (text.trim().isEmpty()) return text;
-        HttpURLConnection c = (HttpURLConnection) new URL("https://translate.googleapis.com/translate_a/single?client=gtx&dt=t&sl="
-                + from + "&tl=" + to + "&q=" + URLEncoder.encode(text, "UTF-8")).openConnection();
-        c.setConnectTimeout(8000);
-        c.setReadTimeout(8000);
-        try (InputStream in = c.getInputStream()) {
-            JSONArray parts = new JSONArray(new String(Engine.readUpTo(in, 1 << 20), StandardCharsets.UTF_8)).getJSONArray(0);
-            StringBuilder r = new StringBuilder();
-            for (int i = 0; i < parts.length(); i++) r.append(parts.getJSONArray(i).getString(0));
-            return r.toString();
-        } finally {
-            c.disconnect();
-        }
     }
 
     // ---- menü, dışa/içe aktarma, kaydetme ----
