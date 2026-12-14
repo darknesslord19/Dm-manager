@@ -14,10 +14,14 @@ final class SignDialog {
     private SignDialog() { }
 
     /** Değiştirilen APK kurulabilmek için yeniden imzalanmalı. */
-    static void offer(Activity a, File apk) {
+    static void offer(Activity a, File apk) { offer(a, apk, () -> { }); }
+
+    /** later: imzalama ertelenirse çalışır. */
+    static void offer(Activity a, File apk, Runnable later) {
         new AlertDialog.Builder(a).setTitle("Kaydedildi: " + apk.getName())
                 .setMessage("Kurulabilmesi için imzalanmalı. İmza aynı dosyaya yazılır.")
-                .setNegativeButton("Sonra", null)
+                .setCancelable(false)
+                .setNegativeButton("Sonra", (d, w) -> later.run())
                 .setPositiveButton("İmzala", (d, w) -> open(a, apk, true, () -> { })).show();
     }
 

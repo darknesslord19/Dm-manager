@@ -881,30 +881,33 @@ public class ArscActivity extends BaseActivity {
         }, out -> { if (out != null) Ui.message(this, "Yedeklendi", out.getPath()); });
     }
 
-    private void save() {
+    private void save() { save(null); }
+
+    /** after: kayıt bitince, imzalama sorusundan önce çalışır; çıkış seçeneğinde kullanılır. */
+    private void save(java.util.function.Consumer<File> after) {
         if (arsc != null && !edits.isEmpty()) {
             String chosen = lang.isEmpty() ? "[DEFAULT]" : lang.substring(1);
             Ui.list(this, "Çeviriler nereye yazılsın?", Arrays.asList(chosen + " üzerine yaz", "Yeni dil olarak ekle…"), i -> {
-                if (i == 0) apply(lang);
+                if (i == 0) apply(lang, after);
                 else Ui.ask(this, "Dil kodu (ör. tr, ar, pt-BR)", Ui.prefs(this).getString("hedef", "tr"), v -> {
                     if (!v.matches("[a-z]{2}(-[A-Z]{2})?")) Ui.toast(this, "Geçersiz dil kodu");
-                    else apply("-" + v.replace("-", "-r"));
+                    else apply("-" + v.replace("-", "-r"), after);
                 });
             });
             return;
         }
-        write();
+        write(after);
     }
 
-    private void apply(String qualifiers) {
+    private void apply(String qualifiers, java.util.function.Consumer<File> after) {
         for (ResourceEntry re : source) {
             String v = edits.get(re.getResourceId());
             if (v != null) arsc.translate(re, qualifiers, v);
         }
-        write();
+        write(after);
     }
 
-    private void write() {
+    private void write(java.util.function.Consumer<File> after) {
         if (arsc == null || !arsc.changed) { Ui.toast(this, "Değişiklik yok"); return; }
         File apk = arsc.apk;
         Ui.task(this, () -> {
@@ -923,8 +926,11 @@ public class ArscActivity extends BaseActivity {
             open.clear();
             source = null;
             hits = null;
-            start();
-            SignDialog.offer(this, apk);
+            if (after != null) after.accept(apk);
+            else {
+                start();
+                SignDialog.offer(this, apk);
+            }
         });
     }
 
@@ -940,11 +946,21 @@ public class ArscActivity extends BaseActivity {
             list.setSelection(0);
         };
         if (edits.isEmpty()) back.run();
-        else Ui.confirm(this, "Kaydedilmemiş çeviriler var", "Silinsin mi?", "Sil", back);
+        else askSave(back, apk -> {
+            back.run();
+            SignDialog.offer(this, apk);
+        });
+    }
+
+    private void askSave(Runnable discard, java.util.function.Consumer<File> saved) {
+        new AlertDialog.Builder(this).setTitle("Uyarı").setMessage("Değişiklikleri kaydetmek istiyor musun?")
+                .setNegativeButton("Doğrudan çık", (d, w) -> discard.run())
+                .setPositiveButton("Kaydet ve çık", (d, w) -> save(saved)).show();
     }
 
     private void close() {
-        if (arsc != null && (arsc.changed || !edits.isEmpty())) Ui.confirm(this, "Kaydedilmemiş değişiklik var", "Çıkılsın mı?", "Çık", this::finish);
+        if (arsc != null && (arsc.changed || !edits.isEmpty()))
+            askSave(this::finish, apk -> SignDialog.offer(this, apk, this::finish));
         else finish();
     }
 
