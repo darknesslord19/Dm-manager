@@ -323,6 +323,9 @@ public class MainActivity extends BaseActivity {
                 if (history) Pane.saveVisited(MainActivity.this, new ArrayList<>()); else saveMarks(new ArrayList<>());
             }
             @Override public void addCurrent() { mark(pane().path); }
+            @Override public void save(boolean history, List<String> paths) {
+                if (history) Pane.saveVisited(MainActivity.this, paths); else saveMarks(paths);
+            }
         });
         return sheet;
     }
@@ -960,7 +963,10 @@ public class MainActivity extends BaseActivity {
 
     private void mark(String path) {
         List<String> m = marks();
-        if (!m.contains(path)) m.add(Ui.prefs(this).getBoolean("marksTop", false) ? 0 : m.size(), path);
+        // Sona eklenen yer imi son grubun içine düşmesin.
+        int end = 0;
+        while (end < m.size() && !m.get(end).startsWith(Sheet.GROUP)) end++;
+        if (!m.contains(path)) m.add(Ui.prefs(this).getBoolean("marksTop", false) ? 0 : end, path);
         saveMarks(m);
         Ui.toast(this, "Yer imi eklendi");
     }
@@ -1198,6 +1204,7 @@ public class MainActivity extends BaseActivity {
         place(local, R.drawable.i_phone, "Root Dizini", "/", true, () -> pane().go("/"), null);
         place(local, R.drawable.i_card, "Depolama Dizini", STORAGE, true, () -> pane().go(STORAGE), null);
         for (String m : marks()) {
+            if (m.startsWith(Sheet.GROUP)) continue;
             String n = new File(m).getName();
             place(local, R.drawable.i_folder, n.isEmpty() ? "/" : n, m, false, () -> pane().go(m),
                     () -> Ui.confirm(this, "Yer imi silinsin mi?", m, "Sil", () -> { List<String> x = marks(); x.remove(m); saveMarks(x); }));
