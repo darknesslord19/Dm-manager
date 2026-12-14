@@ -270,7 +270,7 @@ final class Engine {
 
     private static boolean isLink(File f) { return Files.isSymbolicLink(f.toPath()); }
 
-    private static void copyStream(InputStream in, OutputStream out) throws IOException {
+    static void copyStream(InputStream in, OutputStream out) throws IOException {
         byte[] b = new byte[65536];
         for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
     }

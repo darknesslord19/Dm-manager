@@ -21,6 +21,9 @@ dependencies {
     implementation 'com.android.tools.smali:smali-baksmali:3.0.9'
     implementation 'org.apache.ftpserver:ftpserver-core:1.2.0'
     implementation 'commons-net:commons-net:3.11.1'
+    implementation('com.hierynomus:sshj:0.38.0') { exclude group: 'org.slf4j' }
+    implementation('com.hierynomus:smbj:0.13.0') { exclude group: 'org.slf4j' }
+    implementation 'org.slf4j:slf4j-nop:1.7.36'
     implementation 'dev.rikka.shizuku:api:13.1.5'
     implementation 'dev.rikka.shizuku:provider:13.1.5'
     // Eklentileri telefonda derlemek için.

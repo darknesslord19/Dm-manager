@@ -162,6 +162,8 @@
         <activity android:name=".ColorPickerActivity" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:taskAffinity="" android:excludeFromRecents="true"/>
         <activity android:name=".ServerActivity"/>
         <activity android:name=".FtpClientActivity" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"/>
+        <activity android:name=".SftpClientActivity" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"/>
+        <activity android:name=".SmbClientActivity" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"/>
         <service android:name=".ColorPickerService" android:foregroundServiceType="mediaProjection" android:exported="false"/>
         <service android:name=".ServerService" android:foregroundServiceType="dataSync" android:exported="false"/>
         <service android:name=".InspectorService" android:label="@string/inspector_name" android:exported="true"

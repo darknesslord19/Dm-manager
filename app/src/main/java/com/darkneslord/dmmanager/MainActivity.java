@@ -1453,6 +1453,8 @@ public class MainActivity extends BaseActivity {
         place(tools, R.drawable.g_layers, "Düzen inceleyici", null, false, this::inspector, null);
         place(tools, R.drawable.g_dns, "FTP sunucusu", null, false, () -> startActivity(new Intent(this, ServerActivity.class)), null);
         place(tools, R.drawable.g_cloud, "FTP istemcisi", null, false, () -> startActivity(new Intent(this, FtpClientActivity.class).putExtra("local", pane().path)), null);
+        place(tools, R.drawable.g_cloud, "SFTP istemcisi", null, false, () -> startActivity(new Intent(this, SftpClientActivity.class).putExtra("local", pane().path)), null);
+        place(tools, R.drawable.g_cloud, "SMB istemcisi", null, false, () -> startActivity(new Intent(this, SmbClientActivity.class).putExtra("local", pane().path)), null);
         place(tools, R.drawable.i_remote, "Uzak Yönetici", null, false, () -> soon("Uzak Yönetici"), null);
         place(tools, R.drawable.i_send, "Hızlı aktarım", null, false, () -> soon("Hızlı aktarım"), null);
         place(tools, R.drawable.i_link, "MCP Hizmeti", null, false, () -> startActivity(new Intent(this, ServerActivity.class).putExtra("mcp", true)), null);
@@ -1560,7 +1562,8 @@ public class MainActivity extends BaseActivity {
     }
 
     private static final String[] TOOLS = {"Geri dönüşüm Kutusu", "Yüklü Uygulamalar", "Metin Editörü", "Terminal Simülatörü",
-            "Depolama Analizi", "Renk seçici", "Düzen inceleyici", "FTP sunucusu", "FTP istemcisi", "Eklenti Yöneticisi", "Uzak Yönetici", "Hızlı aktarım", "MCP Hizmeti"};
+            "Depolama Analizi", "Renk seçici", "Düzen inceleyici", "FTP sunucusu", "FTP istemcisi", "SFTP istemcisi", "SMB istemcisi",
+            "Eklenti Yöneticisi", "Uzak Yönetici", "Hızlı aktarım", "MCP Hizmeti"};
 
     private void inspector() {
         if (InspectorService.running != null) {
