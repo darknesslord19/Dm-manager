@@ -21,12 +21,13 @@ restart; tap "Download/"; tap "Download"; sleep 2
 tap "deneme.apk"; sleep 3; tap "İşlev"; sleep 1; shot h1-liste
 tap "Xml Toplu Değiştirme"; sleep 1; shot h4-xml; tap "İptal"; sleep 1
 tap "deneme.apk"; sleep 3; tap "İşlev"; sleep 1
-tap "Doküman sağlayıcı yerleştir"; sleep 1; shot h5-saglayici; tap "Ekle"; sleep 10; shot h6-sonuc; tap "Sonra"; sleep 1; tap "Kapat"; sleep 1
-restart; tap "Download/"; tap "Download"; sleep 2
+tap "Doküman sağlayıcı yerleştir"; sleep 1; shot h5-saglayici; tap "Ekle"; sleep 10; shot h6-sonuc; tap "Sonra"; sleep 1
+# önceki adım dosyanın imzasını bozdu (yeniden imzalanmadı); bir sonraki bağımsız test için temiz kopya
+restart; adb push app/build/outputs/apk/debug/app-debug.apk /sdcard/Download/deneme.apk; tap "Download/"; tap "Download"; sleep 2
 tap "deneme.apk"; sleep 3; tap "İşlev"; sleep 1
 tap "HTML şifrele (AES)"; sleep 2; shot h7-htmlbos
 # APK imzala: adlandırılmış anahtar, şema listesi, Yönet
-restart; tap "Download/"; tap "Download"; sleep 2
+restart; adb push app/build/outputs/apk/debug/app-debug.apk /sdcard/Download/deneme.apk; tap "Download/"; tap "Download"; sleep 2
 tap "deneme.apk"; sleep 3; tap "İşlev"; sleep 1
 tap "APK imzala"; sleep 1; shot i1-imzala
 tap "Şema"; sleep 1; shot i2-sema; tap "V1 + V2"; sleep 1; shot i3-secildi
