@@ -1016,6 +1016,10 @@ public class MainActivity extends BaseActivity {
             labels.add("Metinleri karşılaştır");
             runs.add(() -> diff(p, names));
         }
+        if (names.size() == 2 && names.stream().allMatch(Engine::isArchiveName)) {
+            labels.add("Apk/Arşiv karşılaştır");
+            runs.add(() -> archiveCompare(p, names));
+        }
         labels.add("Dosya listesini dışa aktar");
         runs.add(() -> { if (!readOnly(p)) act(() -> {
             File out = Engine.unique(new File(p.path), "dosya_listesi.txt");
@@ -1023,6 +1027,11 @@ public class MainActivity extends BaseActivity {
             return out.getName() + " oluşturuldu";
         }); });
         Ui.list(this, "Araçlar", labels, i -> runs.get(i).run());
+    }
+
+    private void archiveCompare(Pane p, List<String> names) {
+        List<File> f = files(p, names);
+        Ui.task(this, () -> Engine.compareArchives(f.get(0), f.get(1)), s -> { if (s != null) mono(names.get(0) + " ↔ " + names.get(1), s); });
     }
 
     private void diff(Pane p, List<String> names) {

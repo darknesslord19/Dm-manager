@@ -391,6 +391,46 @@ final class Engine {
         }
     }
 
+    /** İki arşivi (apk/zip/jar) karşılaştırır: eklenen / kaldırılan / değiştirilen dosyalar. */
+    static String compareArchives(File a, File b) throws IOException {
+        Map<String, long[]> ia = archiveIndex(a), ib = archiveIndex(b);
+        List<String> added = new ArrayList<>(), removed = new ArrayList<>(), changed = new ArrayList<>();
+        for (String name : ib.keySet()) if (!ia.containsKey(name)) added.add(name);
+        for (String name : ia.keySet()) if (!ib.containsKey(name)) removed.add(name);
+        for (String name : ia.keySet()) {
+            long[] x = ib.get(name);
+            if (x == null) continue;
+            long[] y = ia.get(name);
+            if (x[0] != y[0] || x[1] != y[1]) changed.add(name);
+        }
+        Collections.sort(added);
+        Collections.sort(removed);
+        Collections.sort(changed);
+        StringBuilder s = new StringBuilder();
+        s.append("Eski dosya: ").append(a.getName()).append('\n');
+        s.append("Yeni dosya: ").append(b.getName()).append("\n\n");
+        s.append("Eklenen dosyalar (").append(added.size()).append("):\n====================\n");
+        for (String n : added) s.append(n).append('\n');
+        s.append("\nKaldırılan dosyalar (").append(removed.size()).append("):\n====================\n");
+        for (String n : removed) s.append(n).append('\n');
+        s.append("\nDeğiştirilen dosyalar (").append(changed.size()).append("):\n====================\n");
+        for (String n : changed) s.append(n).append('\n');
+        return s.toString();
+    }
+
+    private static Map<String, long[]> archiveIndex(File archive) throws IOException {
+        Map<String, long[]> m = new LinkedHashMap<>();
+        try (ZipFile z = zip(archive)) {
+            Enumeration<? extends ZipEntry> all = z.entries();
+            while (all.hasMoreElements()) {
+                ZipEntry e = all.nextElement();
+                if (e.isDirectory()) continue;
+                m.put(e.getName(), new long[]{Math.max(0, e.getSize()), e.getCrc()});
+            }
+        }
+        return m;
+    }
+
     static void unzip(File archive, File dir) throws IOException {
         if (!dir.mkdir()) throw new IOException("Klasör oluşturulamadı");
         String root = dir.getCanonicalPath() + "/";
