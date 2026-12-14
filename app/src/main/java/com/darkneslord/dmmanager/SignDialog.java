@@ -3,13 +3,17 @@ package com.darkneslord.dmmanager;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
 import android.text.InputType;
+import android.view.View;
 import android.widget.*;
 import java.io.File;
 import java.util.*;
 import java.util.function.Consumer;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
-/** "APK imzala" penceresi ve anahtar seçimi. Parolalar saklanmaz. */
+/** "APK imzala" penceresi, adlandırılmış anahtar yönetimi ve şema seçimi. Parolalar saklanmaz. */
 final class SignDialog {
     private SignDialog() { }
 
@@ -27,42 +31,95 @@ final class SignDialog {
 
     static void open(Activity a, File apk, Runnable done) { open(a, apk, false, done); }
 
+    private static final String[] SCHEMES = {
+            "V1 + V2 + V3", "V1 + V2", "V1 + V3", "V1",
+            "V2 + V3 (Android 7.0+)", "V2 (Android 7.0+)", "V3 (Android 9.0+)"};
+    private static final boolean[][] BITS = {
+            {true, true, true}, {true, true, false}, {true, false, true}, {true, false, false},
+            {false, true, true}, {false, true, false}, {false, false, true}};
+
     /** same: öneri olarak dosyanın kendi adı gelir; ad aynı kalırsa imzalı hali onun yerine geçer. */
     private static void open(Activity a, File apk, boolean same, Runnable done) {
         SharedPreferences p = Ui.prefs(a);
+        String pkg = packageName(a, apk);
+        JSONObject remembered = pkg == null ? null : remembered(p, pkg);
+
+        String[] keyName = {remembered != null ? remembered.optString("key", null) : p.getString("sign_key", null)};
+        int[] scheme = {remembered != null ? remembered.optInt("scheme", 0) : p.getInt("sign_scheme", 0)};
+        boolean[] v1custom = {remembered != null ? remembered.has("v1name") : p.contains("sign_v1name")};
+        String[] v1name = {remembered != null ? remembered.optString("v1name", "CERT") : p.getString("sign_v1name", "CERT")};
+        if ("".equals(keyName[0])) keyName[0] = null;
+
         LinearLayout box = Ui.column(a);
         Ui.pad(box, 20, 8, 20, 0);
         EditText name = Ui.field(a, same ? apk.getName() : apk.getName().replaceAll("(?i)\\.apk$", "") + "_sign.apk", "Çıktı adı");
         box.addView(name);
-        CheckBox[] v = new CheckBox[3];
-        for (int i = 0; i < 3; i++) {
-            v[i] = new CheckBox(a);
-            v[i].setText("v" + (i + 1) + " imza şeması");
-            v[i].setChecked(p.getBoolean("sign_v" + (i + 1), true));
-            box.addView(v[i]);
+
+        TextView keyRow = Ui.entry(a, "", () -> { });
+        Ui.pad(keyRow, 4, 14, 4, 6);
+        keyRow.setTextColor(Ui.accent(a));
+        box.addView(keyRow);
+        TextView schemeRow = Ui.entry(a, "", () -> { });
+        Ui.pad(schemeRow, 4, 10, 4, 6);
+        schemeRow.setTextColor(Ui.accent(a));
+        box.addView(schemeRow);
+
+        CheckBox v1Box = new CheckBox(a);
+        v1Box.setText("V1 imza verisi dosya adını özelleştirin");
+        v1Box.setTextColor(Ui.tx(a));
+        box.addView(v1Box);
+        EditText v1Field = Ui.field(a, v1name[0], "Dosya adı (ör. CERT)");
+        box.addView(v1Field);
+
+        CheckBox remember = new CheckBox(a);
+        if (pkg != null) {
+            remember.setText("Bu paket adı için imzalama seçeneklerini hatırla:\n" + pkg);
+            remember.setTextColor(Ui.tx(a));
+            remember.setChecked(remembered != null);
+            box.addView(remember);
         }
-        TextView key = Ui.entry(a, keyLabel(p), () -> { });
-        Ui.pad(key, 4, 14, 4, 14);
-        key.setTextColor(Ui.accent(a));
-        key.setOnClickListener(x -> chooseKey(a, () -> key.setText(keyLabel(p))));
-        box.addView(key);
+
+        Runnable showKey = () -> keyRow.setText((keyName[0] == null ? "Varsayılan (test anahtarı)" : keyName[0]) + "  ▾");
+        Runnable showScheme = () -> schemeRow.setText(SCHEMES[scheme[0]] + "  ▾");
+        showKey.run();
+        showScheme.run();
+        v1Box.setChecked(v1custom[0]);
+        v1Field.setVisibility(v1custom[0] ? View.VISIBLE : View.GONE);
+        v1Box.setOnCheckedChangeListener((b, on) -> v1Field.setVisibility(on ? View.VISIBLE : View.GONE));
+
+        keyRow.setOnClickListener(x -> pickKeyQuick(a, picked -> { keyName[0] = picked; showKey.run(); }));
+        schemeRow.setOnClickListener(x -> Ui.list(a, "Şema", Arrays.asList(SCHEMES), i -> { scheme[0] = i; showScheme.run(); }));
+
         AlertDialog d = new AlertDialog.Builder(a).setTitle("APK imzala").setView(box)
+                .setNeutralButton("Yönet", null)
                 .setNegativeButton("İptal", null).setPositiveButton("Tamam", null).show();
+        AlertDialog finalD = d;
+        d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(x -> manageKeys(a, showKey));
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(x -> {
             String out = name.getText().toString().trim();
             if (out.isEmpty() || out.contains("/")) { Ui.toast(a, "Geçersiz ad"); return; }
-            boolean a1 = v[0].isChecked(), a2 = v[1].isChecked(), a3 = v[2].isChecked();
-            if (!a1 && !a2 && !a3) { Ui.toast(a, "En az bir şema seç"); return; }
-            p.edit().putBoolean("sign_v1", a1).putBoolean("sign_v2", a2).putBoolean("sign_v3", a3).apply();
-            d.dismiss();
-            int type = p.getInt("keyType", 0);
+            boolean[] bits = BITS[scheme[0]];
+            if (!bits[0] && !bits[1] && !bits[2]) { Ui.toast(a, "En az bir şema seç"); return; }
+            String signerName = v1Box.isChecked() ? v1Field.getText().toString().trim() : "CERT";
+            if (signerName.isEmpty() || !signerName.matches("[A-Za-z0-9_-]+")) { Ui.toast(a, "Geçersiz dosya adı"); return; }
+            p.edit().putString("sign_key", keyName[0] == null ? "" : keyName[0]).putInt("sign_scheme", scheme[0]).apply();
+            if (v1Box.isChecked()) p.edit().putString("sign_v1name", signerName).apply(); else p.edit().remove("sign_v1name").apply();
+            if (pkg != null) {
+                if (remember.isChecked()) {
+                    try {
+                        JSONObject o = new JSONObject().put("key", keyName[0] == null ? "" : keyName[0]).put("scheme", scheme[0]);
+                        if (v1Box.isChecked()) o.put("v1name", signerName);
+                        p.edit().putString("remember_" + pkg, o.toString()).apply();
+                    } catch (Exception ignored) { }
+                } else p.edit().remove("remember_" + pkg).apply();
+            }
+            finalD.dismiss();
             Consumer<char[]> go = password -> Ui.task(a, () -> {
-                Signer.Key k = type == 1 ? Signer.pk8(new File(p.getString("keyFile", "")), new File(p.getString("certFile", "")))
-                        : type == 2 ? Signer.keystore(new File(p.getString("keyFile", "")), password) : Signer.testKey();
+                Signer.Key k = resolveKey(p, keyName[0], password);
                 if (same && out.equals(apk.getName())) {
                     File tmp = Engine.unique(apk.getParentFile(), "." + apk.getName() + ".imza");
                     try {
-                        String report = Signer.sign(apk, tmp, k, a1, a2, a3);
+                        String report = Signer.sign(apk, tmp, k, bits[0], bits[1], bits[2], signerName);
                         java.nio.file.Files.move(tmp.toPath(), apk.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                         return apk.getName() + "\n\n" + report;
                     } finally {
@@ -70,43 +127,149 @@ final class SignDialog {
                     }
                 }
                 File target = Engine.unique(apk.getParentFile(), out);
-                return target.getName() + "\n\n" + Signer.sign(apk, target, k, a1, a2, a3);
+                return target.getName() + "\n\n" + Signer.sign(apk, target, k, bits[0], bits[1], bits[2], signerName);
             }, report -> {
                 if (report == null) return;
                 done.run();
                 Ui.message(a, "İmzalandı", report);
             });
-            if (type != 2) { go.accept(null); return; }
-            EditText pw = Ui.field(a, "", "Anahtar deposu parolası");
-            pw.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-            new AlertDialog.Builder(a).setTitle("Parola").setView(Ui.boxed(a, pw)).setNegativeButton("İptal", null)
-                    .setPositiveButton("Tamam", (y, w) -> go.accept(pw.getText().toString().toCharArray())).show();
+            if (keyName[0] != null && type(p, keyName[0]) == 2) {
+                EditText pw = Ui.field(a, "", "Anahtar deposu parolası");
+                pw.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+                new AlertDialog.Builder(a).setTitle("Parola").setView(Ui.boxed(a, pw)).setNegativeButton("İptal", null)
+                        .setPositiveButton("Tamam", (y, w) -> go.accept(pw.getText().toString().toCharArray())).show();
+            } else go.accept(null);
         });
     }
 
-    private static String keyLabel(SharedPreferences p) {
-        int type = p.getInt("keyType", 0);
-        return "Anahtar: " + (type == 0 ? "Test anahtarı" : new File(p.getString("keyFile", "")).getName()) + "  ▾";
+    private static String packageName(Activity a, File apk) {
+        try {
+            PackageInfo info = a.getPackageManager().getPackageArchiveInfo(apk.getPath(), 0);
+            return info == null ? null : info.packageName;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
-    private static void chooseKey(Activity a, Runnable changed) {
+    private static JSONObject remembered(SharedPreferences p, String pkg) {
+        String s = p.getString("remember_" + pkg, null);
+        if (s == null) return null;
+        try { return new JSONObject(s); } catch (Exception e) { return null; }
+    }
+
+    // ---- adlandırılmış anahtarlar ----
+
+    private static JSONArray keys(SharedPreferences p) {
+        try { return new JSONArray(p.getString("signKeys", "[]")); } catch (Exception e) { return new JSONArray(); }
+    }
+
+    private static JSONObject find(SharedPreferences p, String name) {
+        if (name == null) return null;
+        JSONArray a = keys(p);
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (o != null && name.equals(o.optString("name"))) return o;
+        }
+        return null;
+    }
+
+    /** 0: test anahtarı, 1: pk8+sertifika, 2: anahtar deposu. */
+    private static int type(SharedPreferences p, String name) {
+        JSONObject o = find(p, name);
+        return o == null ? 0 : o.optInt("type", 0);
+    }
+
+    private static Signer.Key resolveKey(SharedPreferences p, String name, char[] password) throws Exception {
+        JSONObject o = find(p, name);
+        if (o == null) return Signer.testKey();
+        if (o.optInt("type") == 1) return Signer.pk8(new File(o.getString("keyFile")), new File(o.getString("certFile")));
+        return Signer.keystore(new File(o.getString("keyFile")), password);
+    }
+
+    private static void pickKeyQuick(Activity a, Consumer<String> picked) {
         SharedPreferences p = Ui.prefs(a);
-        Ui.list(a, "İmza anahtarı", Arrays.asList("Test anahtarı", "pk8 + x509.pem seç", "Anahtar deposu seç (.p12, .bks)"), i -> {
-            if (i == 0) { p.edit().putInt("keyType", 0).apply(); changed.run(); }
-            else if (i == 1) pick(a, start(p), "Özel anahtar (.pk8)", ".pk8", k ->
-                    pick(a, k.getParentFile(), "Sertifika (.x509.pem)", ".pem", c -> {
-                        p.edit().putInt("keyType", 1).putString("keyFile", k.getPath()).putString("certFile", c.getPath()).apply();
-                        changed.run();
-                    }));
-            else pick(a, start(p), "Anahtar deposu", ".p12|.pfx|.bks", k -> {
-                p.edit().putInt("keyType", 2).putString("keyFile", k.getPath()).apply();
-                changed.run();
-            });
-        });
+        JSONArray saved = keys(p);
+        List<String> labels = new ArrayList<>();
+        labels.add("Varsayılan (test anahtarı)");
+        for (int i = 0; i < saved.length(); i++) labels.add(saved.optJSONObject(i).optString("name"));
+        Ui.list(a, "İmza anahtarı", labels, i -> picked.accept(i == 0 ? null : labels.get(i)));
     }
 
-    private static File start(SharedPreferences p) {
-        File last = new File(p.getString("keyFile", "/storage/emulated/0/Download/x")).getParentFile();
+    /** "Yönet": kayıtlı anahtarları listeler, siler ve yenisini içe aktarır. */
+    private static void manageKeys(Activity a, Runnable changed) {
+        SharedPreferences p = Ui.prefs(a);
+        LinearLayout box = Ui.column(a);
+        Runnable[] rebuild = new Runnable[1];
+        rebuild[0] = () -> {
+            box.removeAllViews();
+            JSONArray saved = keys(p);
+            for (int i = 0; i < saved.length(); i++) {
+                JSONObject o = saved.optJSONObject(i);
+                String keyName = o.optString("name");
+                LinearLayout row = Ui.row(a);
+                Ui.pad(row, 18, 4, 8, 4);
+                TextView t = Ui.text(a, keyName, 16, Ui.tx(a));
+                row.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+                TextView del = Ui.text(a, "Sil", 14, Ui.mu(a));
+                Ui.pad(del, 14, 8, 6, 8);
+                Ui.ripple(del);
+                int idx = i;
+                del.setOnClickListener(v -> {
+                    JSONArray now = keys(p), out = new JSONArray();
+                    for (int k = 0; k < now.length(); k++) if (k != idx) out.put(now.opt(k));
+                    p.edit().putString("signKeys", out.toString()).apply();
+                    if (keyName.equals(p.getString("sign_key", null))) p.edit().remove("sign_key").apply();
+                    rebuild[0].run();
+                    changed.run();
+                });
+                row.addView(del);
+                box.addView(row);
+            }
+            TextView add = Ui.text(a, "+  Anahtar içe aktar", 16, Ui.accent(a));
+            Ui.pad(add, 18, 14, 18, 14);
+            Ui.ripple(add);
+            add.setOnClickListener(v -> importKey(a, () -> { rebuild[0].run(); changed.run(); }));
+            box.addView(add);
+        };
+        rebuild[0].run();
+        ScrollView scroll = new ScrollView(a);
+        scroll.addView(box);
+        new AlertDialog.Builder(a).setTitle("İmza Anahtarı").setView(scroll).setPositiveButton("Kapat", null).show();
+    }
+
+    private static void importKey(Activity a, Runnable done) {
+        EditText nameField = Ui.field(a, "", "Ad (ör. darkneslord+)");
+        new AlertDialog.Builder(a).setTitle("Anahtar adı").setView(Ui.boxed(a, nameField))
+                .setNegativeButton("İptal", null)
+                .setPositiveButton("Devam", (d, w) -> {
+                    String keyName = nameField.getText().toString().trim();
+                    if (keyName.isEmpty()) { Ui.toast(a, "Ad gerekli"); return; }
+                    if (find(Ui.prefs(a), keyName) != null) { Ui.toast(a, "Bu ad zaten var"); return; }
+                    Ui.list(a, "Anahtar türü", Arrays.asList("pk8 + x509.pem seç", "Anahtar deposu seç (.p12, .bks)"), i -> {
+                        if (i == 0) pick(a, start(a), "Özel anahtar (.pk8)", ".pk8", k ->
+                                pick(a, k.getParentFile(), "Sertifika (.x509.pem)", ".pem", c -> save(a, keyName, 1, k, c, done)));
+                        else pick(a, start(a), "Anahtar deposu", ".p12|.pfx|.bks", k -> save(a, keyName, 2, k, null, done));
+                    });
+                }).show();
+    }
+
+    private static void save(Activity a, String keyName, int type, File keyFile, File certFile, Runnable done) {
+        SharedPreferences p = Ui.prefs(a);
+        try {
+            JSONObject o = new JSONObject().put("name", keyName).put("type", type).put("keyFile", keyFile.getPath());
+            if (certFile != null) o.put("certFile", certFile.getPath());
+            JSONArray all = keys(p);
+            all.put(o);
+            p.edit().putString("signKeys", all.toString()).apply();
+            done.run();
+            Ui.toast(a, keyName + " eklendi");
+        } catch (Exception e) {
+            Ui.toast(a, Ui.error(e));
+        }
+    }
+
+    private static File start(Activity a) {
+        File last = new File(Ui.prefs(a).getString("keyFile", "/storage/emulated/0/Download/x")).getParentFile();
         return last != null && last.isDirectory() ? last : new File("/storage/emulated/0");
     }
 
@@ -132,7 +295,10 @@ final class SignDialog {
         Ui.list(a, title, labels, i -> {
             File f = files.get(i);
             if (f.isDirectory()) pick(a, f, title, extensions, chosen);
-            else chosen.accept(f);
+            else {
+                Ui.prefs(a).edit().putString("keyFile", f.getPath()).apply();
+                chosen.accept(f);
+            }
         });
     }
 }

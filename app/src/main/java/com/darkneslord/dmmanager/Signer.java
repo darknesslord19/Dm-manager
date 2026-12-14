@@ -81,12 +81,16 @@ final class Signer {
         throw new IOException("Depoda özel anahtar yok");
     }
 
-    /** İmzalar, doğrular ve sonucu ancak o zaman hedefe taşır. */
     static String sign(File in, File out, Key key, boolean v1, boolean v2, boolean v3) throws Exception {
+        return sign(in, out, key, v1, v2, v3, "CERT");
+    }
+
+    /** İmzalar, doğrular ve sonucu ancak o zaman hedefe taşır. signerName: V1 imza verisi (META-INF/ad.SF, ad.RSA) dosya adı. */
+    static String sign(File in, File out, Key key, boolean v1, boolean v2, boolean v3, String signerName) throws Exception {
         File tmp = File.createTempFile("imza", ".tmp", out.getParentFile());
         try {
-            try { run(in, tmp, key, v1, v2, v3, 0); }
-            catch (MinSdkVersionException e) { run(in, tmp, key, v1, v2, v3, 21); }
+            try { run(in, tmp, key, v1, v2, v3, signerName, 0); }
+            catch (MinSdkVersionException e) { run(in, tmp, key, v1, v2, v3, signerName, 21); }
             String report = verify(tmp);
             if (!tmp.renameTo(out)) throw new IOException("Çıktı yazılamadı");
             return report;
@@ -95,8 +99,8 @@ final class Signer {
         }
     }
 
-    private static void run(File in, File out, Key key, boolean v1, boolean v2, boolean v3, int minSdk) throws Exception {
-        ApkSigner.SignerConfig config = new ApkSigner.SignerConfig.Builder("CERT", key.key, key.certs).build();
+    private static void run(File in, File out, Key key, boolean v1, boolean v2, boolean v3, String signerName, int minSdk) throws Exception {
+        ApkSigner.SignerConfig config = new ApkSigner.SignerConfig.Builder(signerName, key.key, key.certs).build();
         ApkSigner.Builder b = new ApkSigner.Builder(Collections.singletonList(config))
                 .setInputApk(in).setOutputApk(out)
                 .setV1SigningEnabled(v1).setV2SigningEnabled(v2).setV3SigningEnabled(v3)
