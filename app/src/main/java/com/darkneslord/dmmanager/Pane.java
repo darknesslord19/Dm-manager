@@ -90,7 +90,7 @@ final class Pane extends BaseAdapter {
                         balloon.pull(y - downY, x);
                         return true;
                     }
-                    if (!swiping && downPos > 0 && Math.abs(x - downX) > Ui.dp(app, 24) && Math.abs(x - downX) > 2 * Math.abs(y - downY)) {
+                    if (!swiping && downPos > 0 && Math.abs(x - downX) > Ui.dp(app, 10) && Math.abs(x - downX) > 2 * Math.abs(y - downY)) {
                         swiping = true;
                         MotionEvent cancel = MotionEvent.obtain(e);
                         cancel.setAction(MotionEvent.ACTION_CANCEL);
