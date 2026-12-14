@@ -360,6 +360,7 @@ public class PluginActivity extends BaseActivity {
                 @Override public PluginPreference.Input defaultValue(String v) { if (!p.contains(key)) e.setHint(v); return this; }
                 @Override public PluginPreference.Input summary(String s) { set(note, s); return this; }
                 @Override public PluginPreference.Input hint(String s) { e.setHint(s); return this; }
+                @Override public PluginPreference.Input inputType(int type) { e.setInputType(type); return this; }
             };
         }
 

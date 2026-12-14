@@ -9,6 +9,7 @@ adb shell 'printf "public class K {\n  // selam\n  int x = 5;\n  String s = \"me
 adb shell 'echo merhaba > /sdcard/notlar.txt; for i in $(seq 1 800); do echo $i > /sdcard/Projeler/dosya_$i.txt; done'
 adb push app/build/outputs/apk/debug/app-debug.apk /sdcard/Download/deneme.apk
 adb push .github/fixtures/test-eklentiler.zip /sdcard/Download/test-eklentiler.zip
+adb push .github/fixtures/test-eklentiler-hatali.zip /sdcard/Download/test-eklentiler-hatali.zip
 adb logcat -c
 shot(){ sleep 3; adb exec-out screencap -p > shots/$1.png; }
 back(){ sleep 1; adb shell input keyevent 4; }
@@ -124,6 +125,13 @@ tap "Yükle"; sleep 45; shot r3-kurulum-sonucu
 back; sleep 1; shot r4-kurulu-liste
 restart; tap "Download/"; tap "Download"; sleep 2; tap "K.java"; sleep 3
 python3 .github/tap.py "#1" uzun; sleep 1; shot r5-secili; tap "Çevir"; sleep 2; shot r6-cevirmen-listesi
+
+# Daha önce gerçek cihazda derleme hatası veren eklentiler (Baidu Translator API, Fanjian 繁简互转):
+# ConfigurationBuilder / inputType eklendikten sonra kurulmalı
+restart; tap "Menü"; tap "Eklenti Yöneticisi"; sleep 2
+tap "Eklenti yükle"; sleep 1; tap "Download/"; tap "Download"; sleep 2; tap "test-eklentiler-hatali.zip"; sleep 1; shot u1-onay
+tap "Yükle"; sleep 30; shot u2-kurulum-sonucu
+back; sleep 1; shot u3-kurulu-liste
 
 adb logcat -d > log.txt; grep -E "AndroidRuntime|dmmanager.*(Error|Exception)|dalvik.*Verif" log.txt | head -60 > shots/log.txt
 adb logcat -d -b crash > shots/cokme.txt

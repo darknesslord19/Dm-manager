@@ -25,6 +25,8 @@ public interface PluginPreference {
         Input defaultValue(String value);
         Input summary(String summary);
         Input hint(String hint);
+        /** android.text.InputType bayrakları; örn. yalnızca sayı girişi için klavye türünü belirler. */
+        Input inputType(int type);
     }
 
     interface Switch {
