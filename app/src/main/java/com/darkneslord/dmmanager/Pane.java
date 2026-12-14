@@ -306,25 +306,29 @@ final class Pane extends BaseAdapter {
         return c.compare(a.substring(i), b.substring(j));
     }
 
-    /** Son seçilen öğe: toplu seçimin başlangıcı. */
+    /** Açık aralığın başlangıcı; yoksa null. */
     private String anchor;
 
-    /** İlk kaydırma tek öğe seçer; sonraki, son seçilenle arasındakileri de seçer. */
+    /** Kaydırmalar çift çalışır: ilki başlangıcı seçer, ikincisi aradakileri de seçip aralığı kapatır. */
     private void swipeSelect(int index) {
         String name = items.get(index).name;
         int from = -1;
         if (anchor != null && sel.contains(anchor) && !sel.contains(name))
             for (int i = 0; i < items.size(); i++)
                 if (items.get(i).name.equals(anchor)) from = i;
-        if (from < 0) { toggle(name); return; }
+        if (from < 0) {
+            anchor = sel.contains(name) ? null : name;
+            toggle(name);
+            return;
+        }
         for (int i = Math.min(from, index); i <= Math.max(from, index); i++) sel.add(items.get(i).name);
-        anchor = name;
+        anchor = null;
         notifyDataSetChanged();
         app.status();
     }
 
     void toggle(String name) {
-        if (!sel.remove(name)) { sel.add(name); anchor = name; }
+        if (!sel.remove(name)) sel.add(name);
         notifyDataSetChanged();
         app.status();
     }

@@ -40,6 +40,6 @@ tap "deneme.apk"; sleep 3; tap "İşlev"; sleep 1; tap "Arşiv olarak aç"; slee
 python3 .github/tap.py "K.java" uzun; sleep 1; shot j2-menu
 tap "<- Ekle •"; sleep 2; shot j3-ekle; tap "Tamam"; sleep 12; shot j4-sonuc; sleep 2; shot j5-icerik
 # seçim: kaydırınca alt çubuk simgelere döner
-restart; adb shell input swipe 100 500 450 500 200; sleep 1; shot k1-secim
+restart; for y in 455 565 785 1115; do adb shell input swipe 100 $y 450 $y 200; sleep 1; done; shot k1-secim
 adb logcat -d > log.txt; grep -E "AndroidRuntime|dmmanager.*(Error|Exception)|dalvik.*Verif" log.txt | head -60 > shots/log.txt
 adb logcat -d -b crash > shots/cokme.txt

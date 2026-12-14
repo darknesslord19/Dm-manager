@@ -141,7 +141,7 @@ public class MainActivity extends BaseActivity {
                 Ui.button(this, R.drawable.i_invert, Ui.mu(this), "Ters seç", this::invert),
                 Ui.button(this, R.drawable.g_close, Ui.mu(this), "Seçimi kaldır", () -> { pane().sel.clear(); pane().notifyDataSetChanged(); status(); }),
                 Ui.button(this, R.drawable.i_range, Ui.mu(this), "Aralığı seç", this::range),
-                Ui.button(this, R.drawable.i_filter, Ui.mu(this), "Aynı türü seç", this::sameType)};
+                Ui.button(this, R.drawable.i_same, Ui.mu(this), "Aynı türü seç", this::sameType)};
         for (ImageView b : picks) {
             Ui.pad(b, 0, 17, 0, 17);
             selBar.addView(b, new LinearLayout.LayoutParams(0, -1, 1));
