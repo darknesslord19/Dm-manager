@@ -98,7 +98,7 @@ final class SignInfo {
         ScrollView scroll = new ScrollView(a);
         scroll.addView(box);
         AlertDialog dialog = new AlertDialog.Builder(a).setTitle("İmza bilgileri").setView(scroll)
-                .setPositiveButton("Kapat", null).setNegativeButton("Karşılaştırma", null).setNeutralButton("Veriyi görüntüle", null).show();
+                .setPositiveButton("Kapat", null).setNegativeButton("Karşılaştır", null).setNeutralButton("Görüntüle", null).show();
         dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v ->
                 Chooser.pick(a, apk.getParentFile(), "Karşılaştırılacak APK", f -> Pane.ext(f.getName()).equals("apk"), other ->
                         Ui.task(a, () -> read(other), o -> {
