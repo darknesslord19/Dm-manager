@@ -34,7 +34,8 @@ tap "Şema"; sleep 1; shot i2-sema; tap "V1 + V2"; sleep 1; shot i3-secildi
 tap "Yönet"; sleep 1; shot i4-yonet; tap "+  Anahtar içe aktar"; sleep 1; shot i5-ekle; tap "İptal"; sleep 1; tap "Kapat"; sleep 1
 tap "Tamam"; sleep 8; shot i6-sonuc
 # Arşive dosya yapıştırma: deneme.apk köküne K.java kopyala (sol panel arşivde, sağ panel Download'da)
-restart; adb push app/build/outputs/apk/debug/app-debug.apk /sdcard/Download/deneme.apk; tap "Download/"; tap "Download"; sleep 2
+restart; adb push app/build/outputs/apk/debug/app-debug.apk /sdcard/Download/deneme.apk
+tap "Download"; sleep 1; tap "Diğer paneli eşitle"; sleep 1; shot j0-sync
 tap "deneme.apk"; sleep 3; tap "İşlev"; sleep 1; tap "Arşiv olarak aç"; sleep 2; shot j1-arsiv
 python3 .github/tap.py "K.java" uzun; sleep 1; shot j2-menu
 tap "<- Kopyala"; sleep 1; shot j3-onay; tap "Onayla"; sleep 5; shot j4-sonuc; tap "Sonra"; sleep 1; shot j5-icerik
