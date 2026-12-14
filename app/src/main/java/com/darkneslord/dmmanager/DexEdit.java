@@ -111,6 +111,95 @@ final class DexEdit {
         return false;
     }
 
+    /**
+     * Sınıfın başvurduğu adlardan ve metinlerden biri eşleşiyor mu? Smali'ye çevirmeden yapılan hızlı ön eleme;
+     * emin olunamayan durumda true döner.
+     */
+    boolean refers(String type, java.util.function.Predicate<String> m) {
+        ClassDef c = def(type);
+        if (m.test(c.getType()) || test(m, c.getSuperclass()) || test(m, c.getSourceFile())) return true;
+        for (String i : c.getInterfaces()) if (m.test(i)) return true;
+        if (annotated(c.getAnnotations(), m)) return true;
+        for (com.android.tools.smali.dexlib2.iface.Field f : c.getFields())
+            if (m.test(f.getName()) || m.test(f.getType()) || annotated(f.getAnnotations(), m)
+                    || f.getInitialValue() != null && value(f.getInitialValue(), m)) return true;
+        for (Method method : c.getMethods()) {
+            if (m.test(method.getName()) || m.test(method.getReturnType()) || annotated(method.getAnnotations(), m)) return true;
+            for (com.android.tools.smali.dexlib2.iface.MethodParameter p : method.getParameters())
+                if (m.test(p.getType()) || test(m, p.getName()) || test(m, p.getSignature()) || annotated(p.getAnnotations(), m)) return true;
+            MethodImplementation code = method.getImplementation();
+            if (code == null) continue;
+            for (Instruction i : code.getInstructions()) {
+                if (!(i instanceof ReferenceInstruction)) continue;
+                Object r = ((ReferenceInstruction) i).getReference();
+                if (r instanceof StringReference) { if (m.test(((StringReference) r).getString())) return true; }
+                else if (r instanceof com.android.tools.smali.dexlib2.iface.reference.TypeReference) {
+                    if (m.test(((com.android.tools.smali.dexlib2.iface.reference.TypeReference) r).getType())) return true;
+                } else if (r instanceof com.android.tools.smali.dexlib2.iface.reference.MethodReference) {
+                    if (method((com.android.tools.smali.dexlib2.iface.reference.MethodReference) r, m)) return true;
+                } else if (r instanceof com.android.tools.smali.dexlib2.iface.reference.FieldReference) {
+                    if (field((com.android.tools.smali.dexlib2.iface.reference.FieldReference) r, m)) return true;
+                } else return true;
+            }
+            for (com.android.tools.smali.dexlib2.iface.TryBlock<? extends com.android.tools.smali.dexlib2.iface.ExceptionHandler> t : code.getTryBlocks())
+                for (com.android.tools.smali.dexlib2.iface.ExceptionHandler h : t.getExceptionHandlers())
+                    if (test(m, h.getExceptionType())) return true;
+            for (com.android.tools.smali.dexlib2.iface.debug.DebugItem d : code.getDebugItems()) {
+                if (d instanceof com.android.tools.smali.dexlib2.iface.debug.StartLocal) {
+                    com.android.tools.smali.dexlib2.iface.debug.StartLocal l = (com.android.tools.smali.dexlib2.iface.debug.StartLocal) d;
+                    if (test(m, l.getName()) || test(m, l.getType()) || test(m, l.getSignature())) return true;
+                } else if (d instanceof com.android.tools.smali.dexlib2.iface.debug.SetSourceFile
+                        && test(m, ((com.android.tools.smali.dexlib2.iface.debug.SetSourceFile) d).getSourceFile())) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean test(java.util.function.Predicate<String> m, String s) { return s != null && m.test(s); }
+
+    private static boolean method(com.android.tools.smali.dexlib2.iface.reference.MethodReference r, java.util.function.Predicate<String> m) {
+        if (m.test(r.getDefiningClass()) || m.test(r.getName()) || m.test(r.getReturnType())) return true;
+        for (CharSequence p : r.getParameterTypes()) if (m.test(p.toString())) return true;
+        return false;
+    }
+
+    private static boolean field(com.android.tools.smali.dexlib2.iface.reference.FieldReference r, java.util.function.Predicate<String> m) {
+        return m.test(r.getDefiningClass()) || m.test(r.getName()) || m.test(r.getType());
+    }
+
+    private static boolean annotated(Set<? extends com.android.tools.smali.dexlib2.iface.Annotation> all, java.util.function.Predicate<String> m) {
+        for (com.android.tools.smali.dexlib2.iface.Annotation a : all) {
+            if (m.test(a.getType())) return true;
+            for (com.android.tools.smali.dexlib2.iface.AnnotationElement e : a.getElements())
+                if (m.test(e.getName()) || value(e.getValue(), m)) return true;
+        }
+        return false;
+    }
+
+    private static boolean value(com.android.tools.smali.dexlib2.iface.value.EncodedValue v, java.util.function.Predicate<String> m) {
+        if (v instanceof com.android.tools.smali.dexlib2.iface.value.StringEncodedValue)
+            return m.test(((com.android.tools.smali.dexlib2.iface.value.StringEncodedValue) v).getValue());
+        if (v instanceof com.android.tools.smali.dexlib2.iface.value.TypeEncodedValue)
+            return m.test(((com.android.tools.smali.dexlib2.iface.value.TypeEncodedValue) v).getValue());
+        if (v instanceof com.android.tools.smali.dexlib2.iface.value.FieldEncodedValue)
+            return field(((com.android.tools.smali.dexlib2.iface.value.FieldEncodedValue) v).getValue(), m);
+        if (v instanceof com.android.tools.smali.dexlib2.iface.value.EnumEncodedValue)
+            return field(((com.android.tools.smali.dexlib2.iface.value.EnumEncodedValue) v).getValue(), m);
+        if (v instanceof com.android.tools.smali.dexlib2.iface.value.MethodEncodedValue)
+            return method(((com.android.tools.smali.dexlib2.iface.value.MethodEncodedValue) v).getValue(), m);
+        if (v instanceof com.android.tools.smali.dexlib2.iface.value.ArrayEncodedValue) {
+            for (com.android.tools.smali.dexlib2.iface.value.EncodedValue x : ((com.android.tools.smali.dexlib2.iface.value.ArrayEncodedValue) v).getValue())
+                if (value(x, m)) return true;
+        }
+        if (v instanceof com.android.tools.smali.dexlib2.iface.value.AnnotationEncodedValue) {
+            com.android.tools.smali.dexlib2.iface.value.AnnotationEncodedValue a = (com.android.tools.smali.dexlib2.iface.value.AnnotationEncodedValue) v;
+            if (m.test(a.getType())) return true;
+            for (com.android.tools.smali.dexlib2.iface.AnnotationElement e : a.getElements())
+                if (m.test(e.getName()) || value(e.getValue(), m)) return true;
+        }
+        return false;
+    }
+
     /** Sınıfın kodundaki metin sabitleri. */
     List<String> constants(String type) {
         List<String> r = new ArrayList<>();

@@ -9,6 +9,7 @@ import android.view.*;
 import android.widget.*;
 import java.io.File;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
@@ -755,36 +756,30 @@ public class DexActivity extends BaseActivity {
         List<String> scope = new ArrayList<>();
         if (within && found != null) for (Hit h : found) scope.add(h.type);
         else scope.addAll(dex.where.keySet());
-        Ui.task(this, () -> {
-            List<Hit> r = new ArrayList<>();
-            int total = 0;
-            for (String type : scope) {
-                boolean inside = type.startsWith(prefix) && (deep || type.indexOf('/', prefix.length()) < 0) || type.equals("L" + p + ";");
-                if (inside == exclude) continue;
-                String full = type.substring(1, type.length() - 1).replace('/', '.');
-                boolean hit;
-                if (kind == 0) hit = match.test(dex.smali(type)) || anyLine(dex.smali(type), match);
-                else if (kind == 1) { hit = false; for (String s : dex.constants(type)) if (match.test(s)) { hit = true; break; } }
-                else if (kind == 2) hit = match.test(full) || match.test(full.substring(full.lastIndexOf('.') + 1));
-                else if (kind == 5) hit = dex.literal(type, value);
-                else hit = dex.member(type, kind == 3, match);
-                if (!hit) continue;
-                Hit h = new Hit();
-                h.type = type;
-                if (kind != 2 && total < 4 * LIMIT) lines(h, dex.smali(type), kind, x, match, value);
-                total += Math.max(1, h.lines.size());
-                r.add(h);
-                if (r.size() >= LIMIT) break;
-            }
-            return r;
-        }, r -> {
-            if (r != null) show(r, q, x, kind);
-        });
-    }
-
-    private static boolean anyLine(String text, Predicate<String> match) {
-        for (String row : text.split("\n")) if (match.test(row)) return true;
-        return false;
+        // Düz bir ad aranıyorsa önce sınıfın başvurduğu adlara bakılır; çoğu sınıf hiç smali'ye çevrilmez.
+        boolean quick = kind == 0 && !regex && DexSearch.selective(q);
+        AtomicInteger total = new AtomicInteger();
+        DexSearch.run(this, scope, LIMIT, type -> {
+            boolean inside = type.startsWith(prefix) && (deep || type.indexOf('/', prefix.length()) < 0) || type.equals("L" + p + ";");
+            if (inside == exclude) return null;
+            String full = type.substring(1, type.length() - 1).replace('/', '.');
+            String text = null;
+            boolean hit;
+            if (kind == 0) {
+                if (quick && !dex.refers(type, match)) return null;
+                text = dex.smali(type);
+                hit = match.test(text);
+            } else if (kind == 1) { hit = false; for (String s : dex.constants(type)) if (match.test(s)) { hit = true; break; } }
+            else if (kind == 2) hit = match.test(full) || match.test(full.substring(full.lastIndexOf('.') + 1));
+            else if (kind == 5) hit = dex.literal(type, value);
+            else hit = dex.member(type, kind == 3, match);
+            if (!hit) return null;
+            Hit h = new Hit();
+            h.type = type;
+            if (kind != 2 && total.get() < 4 * LIMIT) lines(h, text != null ? text : dex.smali(type), kind, x, match, value);
+            total.addAndGet(Math.max(1, h.lines.size()));
+            return h;
+        }, h -> Math.max(1, h.lines.size()), r -> show(r, q, x, kind));
     }
 
     /** Sınıfın smali metninde eşleşen satırları toplar. */
@@ -828,12 +823,14 @@ public class DexActivity extends BaseActivity {
     /** Düzenleyicideki "Kullanımları bulun" ve benzerleri. */
     private void find(String what, String type, String member) {
         String ref = member.isEmpty() ? type : type + "->" + member;
+        String needle = member.isEmpty() ? type : member.split("[(:]", 2)[0];
         Ui.task(this, () -> {
             List<Hit> r = new ArrayList<>();
             boolean usages = what.equals("usages");
             for (String t : usages ? new ArrayList<>(dex.where.keySet()) : dex.subtypes(type)) {
                 if (usages && member.isEmpty() && t.equals(type)) continue;
                 if (what.equals("subclasses")) { Hit h = new Hit(); h.type = t; r.add(h); continue; }
+                if (usages && !dex.refers(t, x -> x.contains(needle))) continue;
                 String text = dex.smali(t);
                 String want = usages ? ref : member;
                 if (!text.contains(want)) continue;
