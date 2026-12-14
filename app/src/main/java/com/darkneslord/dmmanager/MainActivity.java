@@ -1003,8 +1003,6 @@ public class MainActivity extends BaseActivity {
         Pane p = pane();
         SharedPreferences s = Ui.prefs(this);
         LinearLayout l = Ui.column(this);
-        popItem(l, R.drawable.m_refresh, "Yinele", this::refresh);
-        popItem(l, R.drawable.m_search, "Ara", this::search);
         if (p.isBin()) {
             popItem(l, R.drawable.m_refresh, "Yinele", this::refresh);
             popItem(l, R.drawable.m_selall, "Hepsini seç", this::selectAll);
@@ -1018,6 +1016,8 @@ public class MainActivity extends BaseActivity {
             showPopup(l, 204);
             return;
         }
+        popItem(l, R.drawable.m_refresh, "Yinele", this::refresh);
+        popItem(l, R.drawable.m_search, "Ara", this::search);
         File archive = p.archive ? Engine.archiveOf(p.path) : null;
         boolean apk = archive != null && Pane.ext(archive.getName()).equals("apk");
         if (apk) popItem(l, R.drawable.m_search, "XML ara", () -> searchXml(archive));
