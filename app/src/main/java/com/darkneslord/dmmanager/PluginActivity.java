@@ -183,6 +183,22 @@ public class PluginActivity extends BaseActivity {
         return r;
     }
 
+    /** Üst çubuğun rengini izleyen düğme. */
+    private TextView button(String text) {
+        TextView b = Ui.text(this, text.toUpperCase(new Locale("tr")), 14, Ui.onBar(this));
+        b.setContentDescription(text);
+        b.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        b.setGravity(Gravity.CENTER);
+        b.setMinWidth(Ui.dp(this, 84));
+        b.setMinHeight(Ui.dp(this, 36));
+        Ui.pad(b, 14, 6, 14, 6);
+        b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x44888888),
+                Ui.round(Ui.bar(this), Ui.dp(this, 6)), null));
+        b.setClickable(true);
+        b.setFocusable(true);
+        return b;
+    }
+
     private void installed() {
         List<Plugins.Info> all = Plugins.installed(this);
         if (all.isEmpty()) note("Kurulu eklenti yok.\n+ ile .mtp ya da .zip dosyası yükle, ya da GITHUB sekmesinden kur.");
@@ -211,15 +227,7 @@ public class PluginActivity extends BaseActivity {
     }
 
     private void github() {
-        TextView link = Ui.text(this, Store.link(this), 12, Ui.accent(this));
-        Ui.pad(link, 14, 10, 14, 2);
-        link.setContentDescription("Eklenti bağlantısı");
-        link.setOnClickListener(v -> Ui.ask(this, "Eklenti bağlantısı (GitHub)", Store.link(this), value -> {
-            Ui.prefs(this).edit().putString("pluginRepo", value).apply();
-            reload();
-        }));
-        list.addView(link);
-        if (problem != null) { note(problem); return; }
+        if (problem != null) { note(problem + "\n\nAdresi Tercihler > Eklentiler bölümünden değiştirebilirsin."); return; }
         if (remote == null) { note("Liste alınıyor…"); return; }
         if (remote.isEmpty()) { note("Bu klasörde .mtp dosyası yok."); return; }
         Map<String, Plugins.Info> have = new HashMap<>();
@@ -227,16 +235,16 @@ public class PluginActivity extends BaseActivity {
         List<Store.Item> missing = new ArrayList<>();
         for (Store.Item item : remote) if (!have.containsKey(item.id)) missing.add(item);
         if (missing.size() > 1) {
-            Button all = new Button(this);
-            all.setText("Tümünü kur (" + missing.size() + ")");
+            TextView all = button("Tümünü kur (" + missing.size() + ")");
             all.setOnClickListener(v -> fetch(missing));
-            list.addView(all);
+            LinearLayout.LayoutParams wide = new LinearLayout.LayoutParams(-1, Ui.dp(this, 44));
+            wide.setMargins(Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8), 0);
+            list.addView(all, wide);
         }
         for (Store.Item item : remote) {
             Plugins.Info mine = have.get(item.id);
             boolean update = mine != null && Store.outdated(this, item);
-            Button b = new Button(this);
-            b.setText(mine == null ? "Kur" : update ? "Güncelle" : "Kaldır");
+            TextView b = button(mine == null ? "Kur" : update ? "Güncelle" : "Kaldır");
             b.setContentDescription(item.name + " " + b.getText());
             b.setOnClickListener(v -> {
                 if (mine != null && !update) remove(mine);
@@ -249,8 +257,8 @@ public class PluginActivity extends BaseActivity {
     /** İndirip kurar; her seferinde uyarır. */
     private void fetch(List<Store.Item> items) {
         String what = items.size() == 1 ? items.get(0).name : items.size() + " eklenti";
-        Ui.confirm(this, "Eklenti yüklensin mi?", what + "\n" + Store.link(this)
-                + "\n\nEklentiler uygulamanın bütün izinleriyle çalışır. Yalnız güvendiğin adresten yükle.", "Yükle", () -> {
+        Ui.confirm(this, "Eklenti yüklensin mi?", what
+                + "\n\nEklentiler uygulamanın bütün izinleriyle çalışır. Yalnız güvendiğin eklentileri yükle.", "Yükle", () -> {
             Context app = getApplicationContext();
             Ui.task(this, () -> {
                 List<String> failed = new ArrayList<>();

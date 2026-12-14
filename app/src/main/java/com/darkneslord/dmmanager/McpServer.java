@@ -140,7 +140,7 @@ final class McpServer {
                 return answer.put("result", new JSONObject()
                         .put("protocolVersion", params.optString("protocolVersion", "2025-06-18"))
                         .put("capabilities", new JSONObject().put("tools", new JSONObject()))
-                        .put("serverInfo", new JSONObject().put("name", "DM Manager").put("version", "4.3"))
+                        .put("serverInfo", new JSONObject().put("name", "DM Manager").put("version", "4.4"))
                         .put("instructions", "Android telefondaki DM Manager. Depolama kökü /storage/emulated/0. "
                                 + "delete varsayılan olarak geri dönüşüm kutusuna taşır. APK değişiklikleri yeni dosyaya yazılır, kurmak için apk_sign gerekir."));
             case "ping":

@@ -13,16 +13,8 @@ shot(){ sleep 3; adb exec-out screencap -p > shots/$1.png; }
 back(){ sleep 1; adb shell input keyevent 4; }
 tap(){ sleep 1; python3 .github/tap.py "$1"; }
 restart(){ adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5; }
-# geri dönüşüm kutusu
-restart; tap "Download/"; tap "Download"; sleep 2; python3 .github/tap.py "K.java" uzun; sleep 1; tap "Sil"; sleep 1; shot g0-sil; tap "Sil"; sleep 3
-tap "Menü"; tap "Geri dönüşüm Kutusu"; sleep 3; shot g1-kutu; tap "Seçenekler"; sleep 1; shot g2-menu; tap "Temizle"; sleep 1; shot g3-aralik; tap "Tüm dosyalar"; sleep 1; shot g4-uyari; tap "Tamam"; sleep 3; shot g5-bos
-# çeviri modu: ikonlu menü, aynı APK'ya kaydetme ve imzalama
-restart; tap "Download/"; tap "Download"; tap "deneme.apk"; sleep 3; tap "Göster"; sleep 3; tap "resources.arsc"; sleep 3; tap "Çeviri modu"; sleep 4; tap "[DEFAULT]"; sleep 3; tap "DM Manager"; sleep 2; tap "Tamam"; sleep 2
-tap "Seçenekler"; sleep 1; shot t1-menu; tap "Sözlüğe kaydet"; sleep 1; tap "Seçenekler"; sleep 1; tap "Sözlük yöneticisi"; sleep 1; shot t2-sozluk; tap "Kapat"; tap "Seçenekler"; tap "Kontrol"; sleep 1; shot t3-kontrol; tap "Kapat"
-tap "Seçenekler"; tap "Kaydet"; sleep 1; tap "[DEFAULT] üzerine yaz"; sleep 8; shot t4-kaydedildi; tap "İmzala"; sleep 2; shot t5-imzala; tap "Tamam"; sleep 15; shot t6-imzalandi; tap "Kapat"; sleep 2; shot t7-liste
-adb shell ls -la /sdcard/Download > shots/dosyalar.txt
-# .bak penceresi ve çeviriden çıkış sorusu
-restart; tap "Download/"; tap "Download"; sleep 2; tap "deneme.apk.bak"; sleep 2; shot b1-bak; tap "İptal"
-tap "deneme.apk"; sleep 3; tap "Göster"; sleep 3; tap "resources.arsc"; sleep 3; tap "Çeviri modu"; sleep 4; tap "[DEFAULT]"; sleep 3; tap "DM Düzen inceleyici"; sleep 2; tap "Tamam"; sleep 2; back; sleep 2; shot b2-cikis; tap "Doğrudan çık"; sleep 2; shot b3-diller
+# eklenti ekranı: bağlantı gizli, temalı düğmeler
+restart; tap "Menü"; tap "Eklenti Yöneticisi"; sleep 2; tap "GITHUB"; sleep 8; shot p1-liste; tap "3DES Kur"; sleep 1; shot p2-onay; tap "Yükle"; sleep 15; tap "Kapat"; sleep 6; shot p3-kurulu
+restart; tap "Menü"; tap "Tema"; sleep 5; restart; tap "Menü"; tap "Eklenti Yöneticisi"; sleep 2; tap "GITHUB"; sleep 8; shot p4-koyu
 adb logcat -d > log.txt; grep -E "AndroidRuntime|dmmanager.*(Error|Exception)|dalvik.*Verif" log.txt | head -60 > shots/log.txt
 adb logcat -d -b crash > shots/cokme.txt
