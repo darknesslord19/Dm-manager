@@ -1,6 +1,0 @@
-<resources>
-    <style name="Slide">
-        <item name="android:windowEnterAnimation">@anim/slide_in</item>
-        <item name="android:windowExitAnimation">@anim/slide_out</item>
-    </style>
-</resources>

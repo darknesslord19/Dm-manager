@@ -23,6 +23,8 @@ final class FindBar extends LinearLayout {
     private final Host host;
     private final EditText find, with;
     private final TextView count;
+    private TextView allButton;
+    private View withRow;
     private final boolean[] option = new boolean[3]; // büyük/küçük harf, tam sözcük, düzenli ifade
 
     FindBar(EditorActivity c, Host host) {
@@ -55,11 +57,14 @@ final class FindBar extends LinearLayout {
             @Override public void onTextChanged(CharSequence s, int a, int b, int n) { }
             @Override public void afterTextChanged(Editable e) { recount(); }
         });
+        withRow = (View) with.getParent();
+        withRow.setVisibility(GONE);
         LinearLayout buttons = Ui.row(c);
         button(buttons, "ÖNCEKİ", () -> move(false));
         button(buttons, "SONRAKİ", () -> move(true));
-        button(buttons, "REP", this::replaceOne);
-        button(buttons, "TÜMÜ", this::replaceAll);
+        button(buttons, "REP", this::rep);
+        allButton = button(buttons, "TÜMÜ", this::replaceAll);
+        showAll(false);
         button(buttons, "×", this::close);
         addView(buttons);
         setVisibility(GONE);
@@ -85,13 +90,31 @@ final class FindBar extends LinearLayout {
         return e;
     }
 
-    private void button(LinearLayout row, String label, Runnable run) {
+    private TextView button(LinearLayout row, String label, Runnable run) {
         TextView t = Ui.text(getContext(), label, 14, Ui.accent(getContext()));
         t.setGravity(Gravity.CENTER);
         t.setContentDescription(label);
         Ui.ripple(t);
         t.setOnClickListener(v -> run.run());
         row.addView(t, new LayoutParams(0, Ui.dp(getContext(), 40), label.equals("×") ? 0.5f : 1));
+        return t;
+    }
+
+    private void showAll(boolean on) {
+        allButton.setEnabled(on);
+        allButton.setAlpha(on ? 1f : 0.35f);
+    }
+
+    /** İlk basış değiştirme kutusunu açar; sonrakiler değiştirir. */
+    private void rep() {
+        if (withRow.getVisibility() == VISIBLE) { replaceOne(); return; }
+        if (!host.editable()) return;
+        withRow.setVisibility(VISIBLE);
+        withRow.setAlpha(0);
+        withRow.setTranslationY(Ui.dp(getContext(), 30));
+        withRow.animate().alpha(1).translationY(0).setDuration(200).start();
+        showAll(true);
+        with.requestFocus();
     }
 
     private void remember(String key, String value) {
@@ -105,6 +128,11 @@ final class FindBar extends LinearLayout {
     void open() {
         if (getVisibility() == VISIBLE) return;
         setVisibility(VISIBLE);
+        withRow.setVisibility(GONE);
+        showAll(false);
+        CharSequence selected = host.text().subSequence(host.selectionStart(), host.selectionEnd());
+        if (selected.length() > 0 && selected.length() < 200 && selected.toString().indexOf('\n') < 0) find.setText(selected);
+        find.selectAll();
         setTranslationY(Ui.dp(getContext(), 180));
         animate().translationY(0).setDuration(240).withEndAction(null).start();
         find.requestFocus();
@@ -145,7 +173,10 @@ final class FindBar extends LinearLayout {
         remember("edFind", find.getText().toString());
         List<int[]> all = matches();
         count.setText("Sonuçları: " + all.size());
-        if (all.isEmpty()) return;
+        if (all.isEmpty()) {
+            if (find.length() > 0) Ui.toast(getContext(), "Metin bulunamıyor");
+            return;
+        }
         int[] go = null;
         if (forward) {
             for (int[] m : all) if (m[0] >= host.selectionEnd()) { go = m; break; }

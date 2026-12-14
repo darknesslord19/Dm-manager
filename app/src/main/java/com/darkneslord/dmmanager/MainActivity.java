@@ -159,20 +159,37 @@ public class MainActivity extends BaseActivity {
         main.addView(topLine, -1, Math.max(1, Ui.dp(this, 1)));
         // Alt çubuktan yukarı kaydırınca yer imleri açılır.
         LinearLayout footer = new LinearLayout(this) {
-            private float startY;
+            private float startY, lastY, speed;
+            private long lastTime;
+            private Sheet.Panel pulled;
 
             @Override public boolean onInterceptTouchEvent(MotionEvent e) {
-                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) startY = e.getY();
-                else if (e.getActionMasked() == MotionEvent.ACTION_MOVE && startY - e.getY() > Ui.dp(getContext(), 24)) {
-                    startY = -100000;
-                    bookmarks();
+                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    startY = lastY = e.getRawY();
+                    lastTime = e.getEventTime();
+                    speed = 0;
+                    pulled = null;
+                } else if (e.getActionMasked() == MotionEvent.ACTION_MOVE && startY - e.getRawY() > Ui.dp(getContext(), 14)) {
+                    pulled = bookmarks();
                     return true;
                 }
                 return false;
             }
 
             @Override public boolean onTouchEvent(MotionEvent e) {
-                onInterceptTouchEvent(e);
+                int what = e.getActionMasked();
+                if (what == MotionEvent.ACTION_DOWN) onInterceptTouchEvent(e);
+                else if (what == MotionEvent.ACTION_MOVE) {
+                    long ms = e.getEventTime() - lastTime;
+                    if (ms > 0) speed = (lastY - e.getRawY()) * 1000 / ms;
+                    lastY = e.getRawY();
+                    lastTime = e.getEventTime();
+                    if (pulled == null) onInterceptTouchEvent(e);
+                    if (pulled != null) pulled.drag(startY - e.getRawY());
+                } else if (pulled != null && (what == MotionEvent.ACTION_UP || what == MotionEvent.ACTION_CANCEL)) {
+                    pulled.release(speed);
+                    pulled = null;
+                }
                 return true;
             }
         };
@@ -256,7 +273,8 @@ public class MainActivity extends BaseActivity {
     }
 
     @Override public void onBackPressed() {
-        if (drawer.getVisibility() == View.VISIBLE) drawer(false);
+        if (sheet != null && sheet.isOpen()) sheet.close();
+        else if (drawer.getVisibility() == View.VISIBLE) drawer(false);
         else if (!pane().sel.isEmpty()) { pane().sel.clear(); pane().notifyDataSetChanged(); status(); }
         else if (!pane().back.isEmpty()) pane().history(true);
         else super.onBackPressed();
@@ -290,8 +308,10 @@ public class MainActivity extends BaseActivity {
         });
     }
 
-    private void bookmarks() {
-        Sheet.show(this, new Sheet.Source() {
+    private Sheet.Panel sheet;
+
+    private Sheet.Panel bookmarks() {
+        sheet = Sheet.show(this, new Sheet.Source() {
             @Override public List<String> list(boolean history) { return history ? Pane.visited(MainActivity.this) : marks(); }
             @Override public void open(String path) { pane().go(path); }
             @Override public void remove(boolean history, String path) {
@@ -304,6 +324,7 @@ public class MainActivity extends BaseActivity {
             }
             @Override public void addCurrent() { mark(pane().path); }
         });
+        return sheet;
     }
 
     /** Seçili dosyalarla aynı uzantıdaki tüm dosyaları seçer. */
