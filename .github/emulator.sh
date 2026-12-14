@@ -64,8 +64,8 @@ back; python3 .github/tap.py "notlar.txt" uzun; sleep 1; tap "İle aç..."; slee
 
 scrolldrawer(){ adb shell input swipe 540 1900 540 400 300; sleep 1; adb shell input swipe 540 1900 540 400 300; sleep 1; }
 
-# ayarları yedekleme: çekmeceyi aşağı kaydırıp gerçek dokunuş yoluyla aç
-restart; tap "Menü"; sleep 1; scrolldrawer; shot m0-cekmece
+# ayarları yedekleme: "Seçenekler" (üç nokta) menüsünden gerçek dokunuşla aç
+restart; tap "Seçenekler"; sleep 1; shot m0-menu
 tap "Tercihler"; sleep 1; shot m1-tercihler
 tap "Ayarları dışa aktar"; sleep 2; shot m2-dısa-aktar
 tap "Kapat"; sleep 1; tap "Ayarları içe aktar"; sleep 2; shot m3-ice-aktar
