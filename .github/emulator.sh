@@ -14,6 +14,8 @@ tap(){ sleep 1; python3 .github/tap.py "$1"; }
 restart(){ adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5; }
 # APK bilgi penceresi ve çekmecedeki güneş / ay
 restart; tap "Download/"; tap "Download"; tap "deneme.apk"; sleep 4; shot a1-apk; tap "İmzalandı"; sleep 4; shot a2-imza
+# dosya seçme penceresi: eklenti yükle
+restart; tap "Menü"; tap "Eklenti Yöneticisi"; sleep 2; tap "Eklenti yükle"; sleep 2; shot c1-sec; tap "Download"; sleep 2; shot c2-download; tap "/..."; sleep 1; shot c3-yol
 restart; tap "Menü"; sleep 1; shot s1-ay; tap "Tema"; sleep 5; shot s2-sonra
 restart; tap "Menü"; sleep 1; shot s3-gunes
 adb logcat -d > log.txt; grep -E "AndroidRuntime|dmmanager.*(Error|Exception)|dalvik.*Verif" log.txt | head -60 > shots/log.txt
