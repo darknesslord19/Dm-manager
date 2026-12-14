@@ -62,5 +62,10 @@ adb shell input text "58"; sleep 1; shot l3-deger
 tap "Uygula"; sleep 1; tap "Kaydet"; sleep 1; shot l4-kaydedildi
 back; python3 .github/tap.py "notlar.txt" uzun; sleep 1; tap "İle aç..."; sleep 1; tap "Hex görüntüleyici"; sleep 2; shot l5-dogrulama
 
+# ayarları yedekleme
+restart; tap "Menü"; tap "Tercihler"; sleep 1; shot m1-tercihler
+tap "Ayarları dışa aktar"; sleep 2; shot m2-dısa-aktar
+back; tap "Ayarları içe aktar"; sleep 2; shot m3-ice-aktar
+
 adb logcat -d > log.txt; grep -E "AndroidRuntime|dmmanager.*(Error|Exception)|dalvik.*Verif" log.txt | head -60 > shots/log.txt
 adb logcat -d -b crash > shots/cokme.txt

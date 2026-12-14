@@ -66,6 +66,10 @@ public class PrefsActivity extends BaseActivity {
         toggle("Yeni yer imlerini üste ekle", "Yeni yer imleri listenin üstüne eklenir.", "marksTop", false);
         choice("Alt araç çubuğunun alt kenar boşluğu", "barGap", 0, new String[]{"0 dp", "12 dp", "24 dp"}, new int[]{0, 12, 24});
 
+        category("Yedekleme");
+        option("Ayarları dışa aktar", "Tüm tercihleri ve yer imlerini bir dosyaya kaydeder.", this::backup);
+        option("Ayarları içe aktar", "Daha önce dışa aktarılan bir dosyadan yükler.", this::restore);
+
         category("Eklentiler");
         option("Eklenti bağlantısı (GitHub)", Store.link(this), () -> Ui.ask(this, "Eklenti bağlantısı (GitHub)", Store.link(this), v -> {
             s.edit().putString("pluginRepo", v).apply();
@@ -155,6 +159,52 @@ public class PrefsActivity extends BaseActivity {
         d.setContentView(sv);
         d.show();
         d.getWindow().setLayout(Math.min(Ui.dp(this, 340), getResources().getDisplayMetrics().widthPixels - Ui.dp(this, 32)), -2);
+    }
+
+    private void backup() {
+        Ui.task(this, () -> {
+            org.json.JSONObject o = new org.json.JSONObject();
+            for (Map.Entry<String, ?> e : Ui.prefs(this).getAll().entrySet()) {
+                Object v = e.getValue();
+                if (v instanceof Set) o.put(e.getKey(), new org.json.JSONArray((Set<?>) v));
+                else o.put(e.getKey(), v);
+            }
+            File dir = new File("/storage/emulated/0/Download");
+            dir.mkdirs();
+            File out = Engine.unique(dir, "dm-manager-ayarlar.json");
+            Engine.write(out, o.toString(2), false);
+            return out;
+        }, out -> { if (out != null) Ui.message(this, "Yedeklendi", ((File) out).getPath()); });
+    }
+
+    private void restore() {
+        Chooser.pick(this, new File("/storage/emulated/0/Download"), "Ayarlar dosyasını seç",
+                f -> f.getName().toLowerCase(Locale.ROOT).endsWith(".json"), file ->
+                        Ui.confirm(this, "Ayarlar yüklensin mi?", file.getName() + " dosyasındaki ayarlar mevcutlarının üzerine yazılacak.", "Yükle", () ->
+                                Ui.task(this, () -> {
+                                    String text;
+                                    try (java.io.InputStream in = Engine.open(file)) {
+                                        text = new String(Engine.readUpTo(in, 4 << 20), java.nio.charset.StandardCharsets.UTF_8);
+                                    }
+                                    org.json.JSONObject o = new org.json.JSONObject(text);
+                                    SharedPreferences.Editor ed = Ui.prefs(this).edit();
+                                    java.util.Iterator<String> keys = o.keys();
+                                    while (keys.hasNext()) {
+                                        String k = keys.next();
+                                        Object v = o.get(k);
+                                        if (v instanceof Boolean) ed.putBoolean(k, (Boolean) v);
+                                        else if (v instanceof Integer) ed.putInt(k, (Integer) v);
+                                        else if (v instanceof Long) ed.putLong(k, (Long) v);
+                                        else if (v instanceof Double) ed.putFloat(k, ((Double) v).floatValue());
+                                        else ed.putString(k, v.toString());
+                                    }
+                                    ed.apply();
+                                    return true;
+                                }, ok -> {
+                                    if (ok == null) return;
+                                    Ui.toast(this, "Ayarlar yüklendi");
+                                    recreate();
+                                })));
     }
 
     private GridLayout grid(Dialog d, int[] colors) {
