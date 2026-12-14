@@ -165,7 +165,7 @@ public class PluginActivity extends BaseActivity {
         r.setElevation(Ui.dp(this, 2));
         ImageView icon = new ImageView(this);
         if (png != null && png.isFile()) icon.setImageBitmap(BitmapFactory.decodeFile(png.getPath()));
-        else icon.setImageDrawable(Ui.icon(this, R.drawable.i_plugin, Ui.tx(this)));
+        else icon.setImageResource(R.drawable.icon); // simgesi olmayan eklentide DM logosu
         r.addView(icon, Ui.dp(this, 36), Ui.dp(this, 36));
         LinearLayout col = Ui.column(this);
         Ui.pad(col, 12, 0, 8, 0);

@@ -72,13 +72,12 @@ public class DexActivity extends BaseActivity {
         TextView t = Ui.text(this, title == null ? "Dex Editör" : title, 20, on);
         t.setSingleLine(true);
         names.addView(t);
-        subtitle = Ui.text(this, "Geçici proje", 12, on);
+        subtitle = Ui.text(this, Project.title, 12, on);
         subtitle.setSingleLine(true);
         subtitle.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         names.addView(subtitle);
         h.addView(names, new LinearLayout.LayoutParams(0, -2, 1));
         ImageView build = button(R.drawable.e_box, "Oluştur", this::save);
-        if (on == 0xffffffff) build.setImageDrawable(Ui.icon(this, R.drawable.e_box, 0xffffca28));
         Ui.pad(build, 11, 15, 11, 15);
         h.addView(build, Ui.dp(this, 48), Ui.dp(this, 56));
         h.addView(button(R.drawable.i_more, "Seçenekler", this::more), Ui.dp(this, 48), Ui.dp(this, 56));
@@ -901,9 +900,13 @@ public class DexActivity extends BaseActivity {
         if (dex == null) return;
         List<String> classes = new ArrayList<>(dex.opened);
         File source = dex.source;
+        String before = Project.title;
         Project.show(this, () -> select(0), source.getName().endsWith(".apk")
                         ? () -> startActivity(new Intent(this, ArscActivity.class).putExtra("apk", source.getPath())) : null,
-                classes, null, type -> openClass(type, 0), this::close);
+                classes, null, type -> openClass(type, 0), this::close)
+                .setOnDismissListener(d -> {
+                    if (before.contentEquals(subtitle.getText())) subtitle.setText(Project.title);
+                });
     }
 
     private void more() {

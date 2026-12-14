@@ -3,8 +3,6 @@ package com.darkneslord.dmmanager;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Intent;
-import android.graphics.drawable.ColorDrawable;
-import android.graphics.drawable.GradientDrawable;
 import android.view.*;
 import android.widget.*;
 import java.io.File;
@@ -15,21 +13,56 @@ import java.util.function.Consumer;
 final class Project {
     private Project() { }
 
-    static void show(Activity a, Runnable dexHome, Runnable arsc, Collection<String> classes, String current, Consumer<String> open, Runnable close) {
-        Dialog d = new Dialog(a);
-        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+    /** Düzenleyici açıkken projeye verilen ad. */
+    static String title = "Geçici proje";
+
+    static Dialog show(Activity a, Runnable dexHome, Runnable arsc, Collection<String> classes, String current, Consumer<String> open, Runnable close) {
+        Dialog d = new Dialog(a, android.R.style.Theme_Translucent_NoTitleBar);
+        int width = a.getResources().getDisplayMetrics().widthPixels * 69 / 100;
+        WindowInsets insets = a.getWindow().getDecorView().getRootWindowInsets();
+        int top = insets == null ? 0 : insets.getSystemWindowInsetTop();
+
+        FrameLayout root = new FrameLayout(a);
+        View dim = new View(a);
+        dim.setBackgroundColor(0x99000000);
+        root.addView(dim, -1, -1);
         LinearLayout box = Ui.column(a);
         box.setBackgroundColor(Ui.bg(a));
+        box.setElevation(Ui.dp(a, 16));
+        box.setClickable(true);
+        // Soldan kayarak kapanır, sonra pencere atılır.
+        Runnable slide = () -> {
+            dim.animate().alpha(0).setDuration(180).start();
+            box.animate().translationX(-width).setDuration(180).withEndAction(d::dismiss).start();
+        };
+        dim.setOnClickListener(v -> slide.run());
+
         LinearLayout head = Ui.row(a);
         head.setBackgroundColor(Ui.bar(a));
-        TextView title = Ui.text(a, "Geçici proje", 20, Ui.onBar(a));
-        Ui.pad(title, 16, 0, 0, 0);
-        head.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        head.addView(Ui.button(a, R.drawable.i_exit, Ui.onBar(a), "Kapat", () -> { d.dismiss(); close.run(); }), Ui.dp(a, 52), Ui.dp(a, 56));
-        box.addView(head, -1, Ui.dp(a, 56));
+        Ui.pad(head, 0, 0, 0, 0);
+        head.setPadding(0, top, 0, 0);
+        TextView name = Ui.text(a, title, 20, Ui.onBar(a));
+        name.setSingleLine(true);
+        Ui.pad(name, 16, 0, 0, 0);
+        head.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+        head.addView(Ui.button(a, R.drawable.g_edit, Ui.onBar(a), "Proje adı", () -> Ui.ask(a, "Proje adı", title, value -> {
+            if (value.trim().isEmpty()) return;
+            title = value.trim();
+            name.setText(title);
+        })), Ui.dp(a, 48), Ui.dp(a, 56));
+        View[] more = new View[1];
+        more[0] = Ui.button(a, R.drawable.i_more, Ui.onBar(a), "Proje seçenekleri", () -> {
+            PopupMenu menu = new PopupMenu(a, more[0]);
+            menu.getMenu().add("Kapat");
+            menu.setOnMenuItemClickListener(x -> { d.dismiss(); close.run(); return true; });
+            menu.show();
+        });
+        head.addView(more[0], Ui.dp(a, 48), Ui.dp(a, 56));
+        box.addView(head, -1, Ui.dp(a, 56) + top);
+
         LinearLayout body = Ui.column(a);
         Ui.pad(body, 4, 6, 4, 6);
-        if (dexHome != null) row(a, d, body, R.drawable.m_home, "Dex Editör plus", null, false, dexHome);
+        if (dexHome != null) row(a, d, body, R.drawable.m_home, "Dex Editör plus", null, current == null, dexHome);
         if (arsc != null) row(a, d, body, R.drawable.m_home, "Arsc Editör plus", null, false, arsc);
         for (String type : classes) {
             String full = type.substring(1, type.length() - 1);
@@ -38,16 +71,30 @@ final class Project {
         ScrollView scroll = new ScrollView(a);
         scroll.addView(body);
         box.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        d.setContentView(box);
+        root.addView(box, new FrameLayout.LayoutParams(width, -1));
+
+        d.setContentView(root);
+        d.setOnKeyListener((x, code, event) -> {
+            if (code != KeyEvent.KEYCODE_BACK) return false;
+            if (event.getAction() == KeyEvent.ACTION_UP) slide.run();
+            return true;
+        });
         Window w = d.getWindow();
-        w.setBackgroundDrawable(new ColorDrawable(Ui.bg(a)));
-        w.setGravity(Gravity.START | Gravity.TOP);
-        WindowManager.LayoutParams p = w.getAttributes();
-        p.windowAnimations = android.R.style.Animation_Translucent;
-        w.setAttributes(p);
+        w.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        w.setStatusBarColor(0);
+        w.setNavigationBarColor(a.getWindow().getNavigationBarColor());
+        // Durum çubuğunun arkasına kadar uzanır; gezinme çubuğu düzenleyicideki gibi kalır.
+        w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | (a.getWindow().getDecorView().getSystemUiVisibility() & View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR));
+        w.setWindowAnimations(0);
+        w.setLayout(-1, -1);
+        box.setTranslationX(-width);
+        dim.setAlpha(0);
         d.show();
-        w.getDecorView().setPadding(0, 0, 0, 0);
-        w.setLayout(a.getResources().getDisplayMetrics().widthPixels * 69 / 100, -1);
+        box.animate().translationX(0).setDuration(220).start();
+        dim.animate().alpha(1).setDuration(220).start();
+        return d;
     }
 
     private static void row(Activity a, Dialog d, LinearLayout body, int icon, String name, String sub, boolean on, Runnable run) {

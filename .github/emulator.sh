@@ -12,6 +12,12 @@ adb logcat -c
 shot(){ sleep 3; adb exec-out screencap -p > shots/$1.png; }
 tap(){ sleep 1; python3 .github/tap.py "$1"; }
 restart(){ adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5; }
+# dex editörü: beyaz kutu, soldan açılan çekmece
+restart; tap "Download/"; tap "Download"; tap "deneme.apk"; sleep 3; tap "Göster"; sleep 3; tap "classes.dex"; sleep 3; tap "Dex Editör plus"; sleep 8; shot e1-dex
+tap "Menü"; sleep 2; shot e2-cekmece; tap "Proje seçenekleri"; sleep 1; shot e3-menu; back; sleep 1; back; sleep 2; shot e4-kapandi
+# eklenti kartlarında logo
+restart; tap "Menü"; tap "Eklenti Yöneticisi"; sleep 2; tap "GITHUB"; sleep 8; shot c4-github
+
 # APK bilgi penceresi ve çekmecedeki güneş / ay
 restart; tap "Download/"; tap "Download"; tap "deneme.apk"; sleep 4; shot a1-apk; tap "İmzalandı"; sleep 4; shot a2-imza
 # dosya seçme penceresi: eklenti yükle
