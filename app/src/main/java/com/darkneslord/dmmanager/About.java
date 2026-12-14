@@ -31,7 +31,7 @@ final class About {
         LinearLayout name = Ui.column(a);
         Ui.pad(name, 12, 0, 0, 0);
         name.addView(Ui.text(a, "DM Manager", 24, Color.WHITE));
-        name.addView(Ui.text(a, "3.4 (18)", 13, 0xffe0e0e0));
+        name.addView(Ui.text(a, version(a), 13, 0xffe0e0e0));
         hero.addView(name);
         root.addView(hero, new LinearLayout.LayoutParams(-1, Ui.dp(a, 115)));
 
@@ -80,7 +80,7 @@ final class About {
                 Ui.message(a, "Kılavuz", "Dokun: aç\nSatırı yana kaydır: seç\nEşitle düğmesine basılı tut: filtre\nÜst klasör düğmesine basılı tut: yola git\nAlt çubuktan yukarı kaydır: yer imleri\nBasılı tut: menü\nMenüde • işaretli öğeye basılı tut: onaysız yap"));
         entry(a, root, R.drawable.f_thumb, "Önerilen eğitimler", null, open -> Ui.message(a, "Eğitimler", "Sonraki aşamada eklenecek."));
         entry(a, root, R.drawable.f_trend, "Sürüm notları", null, open ->
-                Ui.message(a, "Sürüm 3.9", "Balon yenile, Geçici proje, ARSC editörü, HTML çalıştırma, alt bul/değiştir paneli, Shizuku ile Android/data."));
+                Ui.message(a, "Sürüm " + version(a), "Dex Editör paket/sınıf menüsü ve toplu işlemler, yeni çeviri penceresi, eklentiler, yeni gece/gündüz simgeleri."));
         entry(a, root, R.drawable.f_rocket, "Güncellemeleri kontrol edin", null, open -> Ui.message(a, "Güncelleme", "Güncelleme denetimi henüz yok."));
         entry(a, root, R.drawable.f_info, "Hakkında", about, open -> logo.tap(open, open));
 
@@ -160,5 +160,12 @@ final class About {
                     e.apply();
                     done.run();
                 }).show();
+    }
+
+    private static String version(android.app.Activity a) {
+        try {
+            android.content.pm.PackageInfo p = a.getPackageManager().getPackageInfo(a.getPackageName(), 0);
+            return p.versionName + " (" + p.versionCode + ")";
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) { return ""; }
     }
 }
