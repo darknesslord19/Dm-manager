@@ -449,13 +449,14 @@ public class DexActivity extends BaseActivity {
         boolean folder = r.kind == FOLDER;
         String path = folder ? r.key.substring(0, r.key.length() - 1) : r.key.substring(1, r.key.length() - 1);
         String parent = folder ? path : path.contains("/") ? path.substring(0, path.lastIndexOf('/')) : "";
-        String[] names = {"Ara", "Ekle", "İçe al", "Sil", "Adlandır", "Toplu işlemler"};
+        String[] names = {"Ara", "Ekle", "İçe al", "Sil", "Adlandır", "Günlük Ekle", "Toplu işlemler"};
         Runnable[] runs = {
                 () -> { searchPath = "/" + path; search(false); },
                 () -> addClass(parent.replace('/', '.')),
                 this::importClass,
                 () -> delete(dex.under(r.key), path.replace('/', '.')),
                 () -> rename(r.key, path.replace('/', '.')),
+                () -> addLogging(dex.under(r.key)),
                 () -> { checked.clear(); checked.addAll(dex.under(r.key)); batch(true); }};
         for (int i = 0; i < names.length; i++) {
             Runnable run = runs[i];
@@ -592,6 +593,16 @@ public class DexActivity extends BaseActivity {
                 restructured("Adlandırıldı. Manifest ve XML'deki adlar değişmez.");
             });
         });
+    }
+
+    private void addLogging(List<String> types) {
+        if (types.isEmpty()) { Ui.toast(this, "Seçim yok"); return; }
+        Ui.confirm(this, "Günlük Ekle", "Seçilen sınıfların (" + types.size() + ") her metodunun başına Log.d çağrısı eklenir.", "Ekle",
+                () -> Ui.task(this, () -> dex.addLogging(types, getCacheDir()), n -> {
+                    if (n == null) return;
+                    if (n == 0) { Ui.toast(this, "Eklenecek metot bulunamadı"); return; }
+                    restructured(n + " sınıfa günlük eklendi");
+                }));
     }
 
     private void export(List<String> types) {

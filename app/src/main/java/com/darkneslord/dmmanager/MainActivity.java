@@ -618,6 +618,81 @@ public class MainActivity extends BaseActivity {
 
     private void sign(String path) { SignDialog.open(this, new File(path), this::refresh); }
 
+    // ---- APK araçları ----
+
+    private void apkTools(File apk) {
+        List<String> labels = Arrays.asList(
+                "Dex Anti-Karıştırma (ad çözme)",
+                "Xml Toplu Değiştirme",
+                "Doküman sağlayıcı yerleştir");
+        Ui.list(this, "APK Araçları", labels, i -> {
+            if (i == 0) deobfuscate(apk);
+            else if (i == 1) xmlBatchReplace(apk);
+            else addProvider(apk);
+        });
+    }
+
+    private void deobfuscate(File apk) {
+        Ui.confirm(this, "Dex Anti-Karıştırma",
+                "Kısa, anlamsız paket ve sınıf adları (a.b.C gibi) okunur adlarla değiştirilir ve eşleme bir metin dosyasına yazılır. "
+                        + "APK'nın kendisi değişir (önceki hali .bak olarak kalır), yeniden imzalanmalı.", "Başlat", () ->
+                Ui.task(this, () -> {
+                    DexEdit dex = DexEdit.open(apk, null);
+                    Map<String, String> map = dex.suggestRename();
+                    if (map.isEmpty()) return null;
+                    dex.rename(map, getCacheDir());
+                    File out = dex.save(getCacheDir());
+                    StringBuilder report = new StringBuilder();
+                    for (Map.Entry<String, String> e : map.entrySet())
+                        report.append(readable(e.getKey())).append("  ->  ").append(readable(e.getValue())).append('\n');
+                    File log = Engine.unique(apk.getParentFile(), apk.getName().replaceAll("(?i)\\.apk$", "") + "_eslesme.txt");
+                    Engine.write(log, report.toString(), false);
+                    return new Object[]{out, map.size(), log.getName()};
+                }, r -> {
+                    if (r == null) { Ui.toast(this, "Değiştirilecek bir ad bulunamadı"); return; }
+                    Object[] a = (Object[]) r;
+                    refresh();
+                    Ui.message(this, "Tamamlandı", a[1] + " ad değiştirildi.\nEşleme: " + a[2]);
+                    SignDialog.offer(this, (File) a[0]);
+                }));
+    }
+
+    private static String readable(String type) { return type.substring(1, type.length() - 1).replace('/', '.'); }
+
+    private void xmlBatchReplace(File apk) {
+        EditText find = Ui.field(this, "", "Aranacak metin");
+        EditText to = Ui.field(this, "", "Yeni metin");
+        new AlertDialog.Builder(this).setTitle("Xml Toplu Değiştirme")
+                .setView(Ui.boxed(this, Ui.text(this, "Manifest ve res/*.xml (ikili) dosyalarında arar.", 13, Ui.mu(this)), find, to))
+                .setNegativeButton("İptal", null)
+                .setPositiveButton("Değiştir", (d, w) -> {
+                    String f = find.getText().toString(), t = to.getText().toString();
+                    if (f.isEmpty()) { Ui.toast(this, "Aranacak metin boş olamaz"); return; }
+                    int[] count = {0};
+                    Ui.task(this, () -> ApkEdit.inPlace(apk, tmp -> {
+                        count[0] = ApkEdit.batchReplaceXml(apk, f, t, tmp);
+                        if (count[0] == 0) throw new java.io.IOException("Eşleşme bulunamadı");
+                    }), out -> {
+                        if (out == null) return;
+                        refresh();
+                        Ui.toast(this, count[0] + " dosyada değiştirildi");
+                        SignDialog.offer(this, out);
+                    });
+                }).show();
+    }
+
+    private void addProvider(File apk) {
+        Ui.confirm(this, "Doküman sağlayıcı yerleştir",
+                "Manifest'e bir FileProvider <provider> bloğu ve res/dm_paths.xml eklenir (yetki: paket_adı.dmpaths). "
+                        + "Hedef APK androidx.core.content.FileProvider sınıfını içermiyorsa çalışma anında etkisizdir.", "Ekle", () ->
+                Ui.task(this, () -> ApkEdit.inPlace(apk, tmp -> ApkEdit.addProvider(apk, tmp)), out -> {
+                    if (out == null) return;
+                    refresh();
+                    Ui.message(this, "Eklendi", "Yetki (authorities): paket_adı.dmpaths");
+                    SignDialog.offer(this, out);
+                }));
+    }
+
     private final rikka.shizuku.Shizuku.OnRequestPermissionResultListener granted = (code, result) -> refresh();
 
     @Override protected void onDestroy() {
@@ -873,6 +948,11 @@ public class MainActivity extends BaseActivity {
         if (names.size() > 1) {
             labels.add("Dosya adlarını değiştir");
             runs.add(() -> batch(names));
+        }
+        if (file != null && Pane.ext(file.name).equals("apk")) {
+            labels.add("APK Araçları");
+            Engine.Item apkItem = file;
+            runs.add(() -> apkTools(new File(apkItem.path)));
         }
         if (names.size() == 2) {
             labels.add("Metinleri karşılaştır");

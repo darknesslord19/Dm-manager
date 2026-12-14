@@ -160,6 +160,105 @@ final class ApkEdit {
         }
     }
 
+    /** APK'nın ana (genellikle 0x7f) kaynak paketi. */
+    private static PackageBlock mainPackage(TableBlock table) {
+        PackageBlock target = null;
+        for (PackageBlock p : table.listPackages()) if (target == null || p.getId() == 0x7f) target = p;
+        return target;
+    }
+
+    /** Taze bir ikili XML belgesi derler (var olanın üzerine yazılmaz, bağlam için paket verilir). */
+    private static byte[] compileXml(ApkModule m, PackageBlock pkg, String xmlText) throws Exception {
+        ResXmlDocument doc = new ResXmlDocument();
+        doc.setApkFile(m);
+        if (pkg != null) doc.setPackageBlock(pkg);
+        doc.parse(XMLFactory.newPullParser(xmlText));
+        doc.refreshFull();
+        return doc.getBytes();
+    }
+
+    /**
+     * Manifest ve res/*.xml (ikili) dosyalarında düz metin arama/değiştirme.
+     * Eşleşme olursa değiştirilen dosya sayısını döner ve APK'yı out'a yazar; yoksa hiçbir şey yazmaz.
+     */
+    static int batchReplaceXml(File apk, String find, String to, File out) throws Exception {
+        List<String> names = new ArrayList<>();
+        try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(apk)) {
+            z.stream().map(java.util.zip.ZipEntry::getName)
+                    .filter(n -> n.equals(MANIFEST) || (n.startsWith("res/") && n.endsWith(".xml"))).forEach(names::add);
+        }
+        int count = 0;
+        try (ApkModule m = ApkModule.loadApkFile(apk)) {
+            TableBlock table = m.getTableBlock();
+            PackageBlock pkg = table == null ? null : mainPackage(table);
+            for (String n : names) {
+                String text;
+                try {
+                    text = n.equals(MANIFEST) ? m.getAndroidManifest().serializeToXml() : m.loadResXmlDocument(n).serializeToXml();
+                } catch (Exception skip) { continue; } // ikili XML değil
+                if (!text.contains(find)) continue;
+                String now = text.replace(find, to);
+                byte[] bytes = n.equals(MANIFEST) ? compileManifest(m, m.getAndroidManifest().getPackageBlock(), now) : compileXml(m, pkg, now);
+                replace(m, n, bytes);
+                count++;
+            }
+            if (count > 0) write(m, out);
+        }
+        return count;
+    }
+
+    private static byte[] compileManifest(ApkModule m, PackageBlock pkg, String xml) throws Exception {
+        AndroidManifestBlock manifest = new AndroidManifestBlock();
+        manifest.setApkFile(m);
+        manifest.setPackageBlock(pkg);
+        manifest.parse(XMLFactory.newPullParser(xml));
+        manifest.refreshFull();
+        return manifest.getBytes();
+    }
+
+    /**
+     * Manifest'e bir FileProvider <provider> bloğu ve içerik yolları için yeni bir xml kaynağı ekler.
+     * Hedef APK'da androidx.core.content.FileProvider sınıfı yoksa çalışma anında etkisizdir.
+     */
+    static void addProvider(File apk, File out) throws Exception {
+        try (ApkModule m = ApkModule.loadApkFile(apk)) {
+            TableBlock table = m.getTableBlock();
+            AndroidManifestBlock manifest = m.getAndroidManifest();
+            if (manifest == null) throw new IOException("Manifest bulunamadı");
+            if (table == null) throw new IOException("resources.arsc yok");
+            String pkgName = manifest.getPackageName();
+            String authority = pkgName + ".dmpaths";
+            String manifestXml = manifest.serializeToXml();
+            if (manifestXml.contains(authority)) throw new IOException("Zaten eklenmiş");
+            PackageBlock target = mainPackage(table);
+            if (target == null) throw new IOException("Kaynak paketi yok");
+            com.reandroid.arsc.value.Entry entry = target.getOrCreate("", "xml", "dm_paths");
+            entry.setValueAsString("res/dm_paths.xml");
+            String pathsXml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+                    + "<paths xmlns:android=\"http://schemas.android.com/apk/res/android\">\n"
+                    + "    <external-path name=\"dm\" path=\".\" />\n"
+                    + "    <files-path name=\"dm_files\" path=\".\" />\n"
+                    + "    <cache-path name=\"dm_cache\" path=\".\" />\n"
+                    + "</paths>\n";
+            m.add(new ByteInputSource(compileXml(m, target, pathsXml), "res/dm_paths.xml"));
+            String providerXml = "    <provider\n"
+                    + "        android:name=\"androidx.core.content.FileProvider\"\n"
+                    + "        android:authorities=\"" + authority + "\"\n"
+                    + "        android:exported=\"false\"\n"
+                    + "        android:grantUriPermissions=\"true\">\n"
+                    + "        <meta-data\n"
+                    + "            android:name=\"android.support.FILE_PROVIDER_PATHS\"\n"
+                    + "            android:resource=\"@xml/dm_paths\" />\n"
+                    + "    </provider>\n";
+            String newManifest = manifestXml.replaceFirst("(?s)</application>", java.util.regex.Matcher.quoteReplacement(providerXml) + "</application>");
+            if (newManifest.equals(manifestXml)) throw new IOException("<application> etiketi bulunamadı");
+            replace(m, MANIFEST, compileManifest(m, manifest.getPackageBlock(), newManifest));
+            table.refresh();
+            replace(m, TABLE, table.getBytes());
+            write(m, out);
+        }
+    }
+
     static final class Quick {
         /** null olan alanlar değiştirilmez. */
         String label, packageName, versionName;

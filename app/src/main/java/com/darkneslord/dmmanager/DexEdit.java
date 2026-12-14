@@ -555,6 +555,80 @@ final class DexEdit {
         return out;
     }
 
+    private static final java.util.regex.Pattern SHORT = java.util.regex.Pattern.compile("[A-Za-z]{1,2}");
+    private static final java.util.regex.Pattern LOCALS = java.util.regex.Pattern.compile("(?m)^(    \\.locals )(\\d+)$");
+
+    /**
+     * Kısa, anlamsız (a, b, aa gibi) paket ve sınıf adlarını okunur adlarla değiştirme önerisi döner
+     * (eski tür -> yeni tür). Kütüphane paketlerine (android, androidx, kotlin, java, com.google) dokunmaz.
+     */
+    Map<String, String> suggestRename() {
+        Map<String, String> segMap = new HashMap<>();
+        int[] pkgSeq = {0};
+        Map<String, Integer> classSeq = new HashMap<>();
+        Map<String, String> result = new TreeMap<>();
+        for (String type : classes()) {
+            String body = type.substring(1, type.length() - 1);
+            int slash = body.lastIndexOf('/');
+            String pkg = slash < 0 ? "" : body.substring(0, slash);
+            String leaf = slash < 0 ? body : body.substring(slash + 1);
+            if (pkg.startsWith("android/") || pkg.startsWith("androidx/") || pkg.startsWith("kotlin")
+                    || pkg.startsWith("java/") || pkg.startsWith("javax/") || pkg.startsWith("com/google/")
+                    || pkg.startsWith("com/darkneslord/")) continue;
+            StringBuilder origPrefix = new StringBuilder(), newPkg = new StringBuilder();
+            boolean changed = false;
+            if (!pkg.isEmpty()) for (String seg : pkg.split("/")) {
+                origPrefix.append(seg).append('/');
+                String key = origPrefix.toString();
+                String mapped = segMap.computeIfAbsent(key, k -> SHORT.matcher(seg).matches() ? "pkg" + (++pkgSeq[0]) : seg);
+                if (!mapped.equals(seg)) changed = true;
+                newPkg.append(mapped).append('/');
+            }
+            String np = newPkg.toString();
+            String[] parts = leaf.split("\\$");
+            StringBuilder newLeaf = new StringBuilder(), innerPrefix = new StringBuilder(origPrefix);
+            for (int i = 0; i < parts.length; i++) {
+                String seg = parts[i];
+                innerPrefix.append(seg);
+                String key = np + "#" + innerPrefix;
+                String mapped = segMap.computeIfAbsent(key, k -> SHORT.matcher(seg).matches()
+                        ? "C" + classSeq.merge(np, 1, Integer::sum) : seg);
+                if (!mapped.equals(seg)) changed = true;
+                if (i > 0) newLeaf.append('$');
+                newLeaf.append(mapped);
+                innerPrefix.append('$');
+            }
+            if (changed) result.put(type, "L" + np + newLeaf + ";");
+        }
+        return result;
+    }
+
+    /** Seçilen sınıfların her metodunun başına basit bir Log.d çağrısı ekler (izleme/hata ayıklama için). */
+    int addLogging(Collection<String> types, File dir) throws Exception {
+        int count = 0;
+        for (String type : types) {
+            String text = smali(type);
+            java.util.regex.Matcher m = LOCALS.matcher(text);
+            StringBuffer out = new StringBuffer();
+            String tag = escape(type.substring(1, type.length() - 1).replace('/', '.'));
+            int injected = 0;
+            while (m.find()) {
+                int n = Integer.parseInt(m.group(2));
+                String rep = m.group(1) + (n + 2) + "\n"
+                        + "    const-string v" + n + ", \"DM\"\n"
+                        + "    const-string v" + (n + 1) + ", \"" + tag + "\"\n"
+                        + "    invoke-static {v" + n + ", v" + (n + 1) + "}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I";
+                m.appendReplacement(out, java.util.regex.Matcher.quoteReplacement(rep));
+                injected++;
+            }
+            m.appendTail(out);
+            if (injected == 0) continue;
+            compile(type, out.toString(), dir);
+            count++;
+        }
+        return count;
+    }
+
     /** Kod içindeki metin sabitlerinde arar. */
     List<String> searchStrings(String query) {
         String q = query.toLowerCase(Locale.ROOT);
