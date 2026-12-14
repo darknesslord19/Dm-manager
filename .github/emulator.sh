@@ -67,5 +67,10 @@ restart; tap "Menü"; tap "Tercihler"; sleep 1; shot m1-tercihler
 tap "Ayarları dışa aktar"; sleep 2; shot m2-dısa-aktar
 back; tap "Ayarları içe aktar"; sleep 2; shot m3-ice-aktar
 
+# XML otomatik tamamlama: manifest düzenleyicide yazarken çökme olmamalı
+restart; adb push app/build/outputs/apk/debug/app-debug.apk /sdcard/Download/deneme.apk; tap "Download/"; tap "Download"; sleep 2
+tap "deneme.apk"; sleep 3; tap "İşlev"; sleep 1; tap "Manifest düzenle"; sleep 2; shot n1-manifest
+python3 .github/tap.py "#1"; sleep 1; adb shell input text "android:ex"; sleep 1; shot n2-oneri
+
 adb logcat -d > log.txt; grep -E "AndroidRuntime|dmmanager.*(Error|Exception)|dalvik.*Verif" log.txt | head -60 > shots/log.txt
 adb logcat -d -b crash > shots/cokme.txt

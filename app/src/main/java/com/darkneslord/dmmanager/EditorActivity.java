@@ -77,6 +77,7 @@ public class EditorActivity extends BaseActivity {
             @Override protected void onSelectionChanged(int a, int b) {
                 super.onSelectionChanged(a, b);
                 cursor();
+                if (loaded) updateSuggestions();
             }
         };
         root.addView(code, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -95,6 +96,7 @@ public class EditorActivity extends BaseActivity {
             }
             @Override public void onDestroyActionMode(ActionMode mode) { }
         });
+        root.addView(suggestBar(), -1, Ui.dp(this, 36));
         root.addView(symbols(), -1, Ui.dp(this, 38));
         finder = new FindBar(this, new FindBar.Host() {
             @Override public CharSequence text() { return code.getText(); }
@@ -126,7 +128,16 @@ public class EditorActivity extends BaseActivity {
                 if (undo.size() > 300) undo.removeLast();
                 redo.clear();
             }
-            @Override public void afterTextChanged(Editable e) { if (loaded) { code.changed(); refreshState(); } }
+            @Override public void afterTextChanged(Editable e) {
+                if (!loaded) return;
+                code.changed();
+                refreshState();
+                if (markup && !autoClosing) {
+                    int pos = code.getSelectionStart();
+                    if (pos == code.getSelectionEnd() && pos > 0 && code.getText().charAt(pos - 1) == '>' && autoCloseEnabled()) maybeAutoClose(pos);
+                }
+                updateSuggestions();
+            }
         });
         refreshState();
         load();
@@ -160,6 +171,105 @@ public class EditorActivity extends BaseActivity {
         if (!editable()) return;
         int a = Math.max(0, code.getSelectionStart()), b = Math.max(0, code.getSelectionEnd());
         code.getText().replace(Math.min(a, b), Math.max(a, b), s);
+    }
+
+    // ---- XML otomatik tamamlama ----
+
+    private HorizontalScrollView suggestBar;
+    private LinearLayout suggestRow;
+    /** Programatik ekleme sırasında geri çağrıların yeniden tetiklenmesini önler. */
+    private boolean autoClosing;
+
+    private View suggestBar() {
+        suggestBar = new HorizontalScrollView(this);
+        suggestBar.setHorizontalScrollBarEnabled(false);
+        suggestBar.setBackgroundColor(Ui.dark(this) ? 0xff252525 : 0xffffffff);
+        suggestRow = Ui.row(this);
+        suggestBar.addView(suggestRow, -2, -1);
+        suggestBar.setVisibility(View.GONE);
+        return suggestBar;
+    }
+
+    private boolean autoCloseEnabled() { return !forced && !readOnly && Ui.prefs(this).getBoolean("autocomplete", true); }
+
+    /** Bir etiket ">" ile kapanınca, kendiliğinden kapanmıyorsa karşılığını ekler. */
+    private void maybeAutoClose(int pos) {
+        String text = code.getText().toString();
+        int lt = text.lastIndexOf('<', pos - 2);
+        if (lt < 0) return;
+        String tag = text.substring(lt, pos);
+        if (tag.startsWith("</") || tag.endsWith("/>") || tag.startsWith("<!") || tag.startsWith("<?")) return;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^<([\\w:.\\-]+)").matcher(tag);
+        if (!m.find()) return;
+        String name = m.group(1);
+        String after = text.substring(pos, Math.min(text.length(), pos + name.length() + 3));
+        if (after.equals("</" + name + ">")) return;
+        autoClosing = true;
+        code.getText().insert(pos, "</" + name + ">");
+        code.setSelection(pos);
+        autoClosing = false;
+    }
+
+    private static boolean nameChar(char c) { return Character.isLetterOrDigit(c) || c == ':' || c == '-' || c == '_' || c == '.'; }
+
+    /** İmlecin bir etiketin içinde (ad ya da öznitelik bölgesinde) olup olmadığı. */
+    private boolean insideTag(String text, int at) {
+        int lt = text.lastIndexOf('<', at - 1), gt = text.lastIndexOf('>', at - 1);
+        return lt > gt;
+    }
+
+    /** Dosyadaki mevcut etiket ve öznitelik adlarından öneri listesi çıkarır. */
+    private void updateSuggestions() {
+        if (suggestBar == null || !loaded || !markup || autoClosing || !autoCloseEnabled() || code.length() > 300000) {
+            if (suggestBar != null) suggestBar.setVisibility(View.GONE);
+            return;
+        }
+        int pos = code.getSelectionStart();
+        if (pos != code.getSelectionEnd() || pos <= 0) { suggestBar.setVisibility(View.GONE); return; }
+        String text = code.getText().toString();
+        int tokenStart = pos;
+        while (tokenStart > 0 && nameChar(text.charAt(tokenStart - 1))) tokenStart--;
+        String token = text.substring(tokenStart, pos);
+        char before = tokenStart > 0 ? text.charAt(tokenStart - 1) : ' ';
+        List<String> candidates;
+        boolean attribute;
+        if (token.isEmpty()) { suggestBar.setVisibility(View.GONE); return; }
+        if (before == '<') { candidates = names("</?([\\w:.\\-]+)", text); attribute = false; }
+        else if ((before == ' ' || before == '\n' || before == '\t') && insideTag(text, tokenStart)) { candidates = names("([\\w:.\\-]+)=\"", text); attribute = true; }
+        else { suggestBar.setVisibility(View.GONE); return; }
+        List<String> shown = new ArrayList<>();
+        for (String c : candidates) if (c.startsWith(token) && !c.equals(token) && !shown.contains(c)) shown.add(c);
+        if (shown.isEmpty()) { suggestBar.setVisibility(View.GONE); return; }
+        fillSuggestions(shown, tokenStart, pos, attribute);
+    }
+
+    private List<String> names(String regex, String text) {
+        LinkedHashSet<String> set = new LinkedHashSet<>();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(regex).matcher(text);
+        while (m.find()) set.add(m.group(1));
+        return new ArrayList<>(set);
+    }
+
+    private void fillSuggestions(List<String> items, int from, int to, boolean attribute) {
+        suggestRow.removeAllViews();
+        for (String s : items.subList(0, Math.min(items.size(), 20))) {
+            TextView t = Ui.text(this, s, 14, Ui.tx(this));
+            t.setGravity(Gravity.CENTER);
+            Ui.pad(t, 14, 0, 14, 0);
+            Ui.ripple(t);
+            t.setOnClickListener(v -> applySuggestion(s, from, to, attribute));
+            suggestRow.addView(t, -2, -1);
+        }
+        suggestBar.setVisibility(View.VISIBLE);
+    }
+
+    private void applySuggestion(String s, int from, int to, boolean attribute) {
+        autoClosing = true;
+        String insert = attribute ? s + "=\"\"" : s;
+        code.getText().replace(from, to, insert);
+        code.setSelection(attribute ? from + s.length() + 2 : from + insert.length());
+        autoClosing = false;
+        suggestBar.setVisibility(View.GONE);
     }
 
     private boolean editable() {
@@ -547,7 +657,11 @@ public class EditorActivity extends BaseActivity {
             lock();
         });
         item(l, R.drawable.e_trend, "Sade mod", false, true, this::missing);
-        item(l, R.drawable.e_learn, "Kod tamamlama", false, true, this::missing);
+        item(l, R.drawable.e_learn, "Kod tamamlama", Ui.prefs(this).getBoolean("autocomplete", true), markup, () -> {
+            boolean on = Ui.prefs(this).getBoolean("autocomplete", true);
+            Ui.prefs(this).edit().putBoolean("autocomplete", !on).apply();
+            suggestBar.setVisibility(View.GONE);
+        });
         if (apk != null) item(l, R.drawable.e_id, "ID2Name", true, true, () -> Ui.toast(this, "Kaynak adları hep gösteriliyor; kapatma henüz yok"));
         if (code.smali) item(l, R.drawable.e_export, "Dışa ver", null, true, this::export);
         item(l, R.drawable.m_gear, "Tercihler", null, true, () -> startActivity(new Intent(this, PrefsActivity.class)));
