@@ -566,7 +566,8 @@ public class ArscActivity extends BaseActivity {
                 .setNegativeButton("İptal", null)
                 .setPositiveButton("Tamam", (x, w) -> {
                     String v = to.getText().toString();
-                    if (v.equals(from)) edits.remove(re.getResourceId());
+                    // Özgün metinle aynı olsa da çevrilmiş sayılır; boş bırakmak çeviriyi siler.
+                    if (v.isEmpty()) edits.remove(re.getResourceId());
                     else edits.put(re.getResourceId(), v);
                     fill();
                 }).create();
@@ -623,13 +624,14 @@ public class ArscActivity extends BaseActivity {
 
     private void autoTranslate() {
         if (arsc == null || source == null) return;
+        if (Translators.all(this).isEmpty()) { Translators.missing(this); return; }
         LinearLayout box = Ui.boxed(this);
         Translators.Picker picker = new Translators.Picker(this, box);
         CheckBox skip = new CheckBox(this);
         skip.setText("Çevrilen ögeleri atla");
         skip.setChecked(true);
         box.addView(skip);
-        box.addView(Ui.text(this, "Google seçiliyken metinler Google'a gönderilir (resmî olmayan adres).", 12, Ui.mu(this)));
+        box.addView(Ui.text(this, "Çeviri eklentileri metinleri kendi sunucularına gönderir.", 12, Ui.mu(this)));
         new AlertDialog.Builder(this).setTitle("Otomatik çeviri").setView(box)
                 .setNeutralButton("Eklenti", (d, w) -> startActivity(new android.content.Intent(this, PluginActivity.class)))
                 .setNegativeButton("İptal", null)

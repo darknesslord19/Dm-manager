@@ -35,7 +35,11 @@ final class TranslateDialog {
         all = Translators.all(a);
     }
 
-    static void show(Activity a, String text, Consumer<String> replace) { new TranslateDialog(a, text, replace).open(); }
+    static void show(Activity a, String text, Consumer<String> replace) {
+        TranslateDialog dialog = new TranslateDialog(a, text, replace);
+        if (dialog.all.isEmpty()) Translators.missing(a);
+        else dialog.open();
+    }
 
     private void open() {
         LinearLayout box = Ui.column(a);

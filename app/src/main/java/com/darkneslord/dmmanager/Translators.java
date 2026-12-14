@@ -5,15 +5,9 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.*;
 import bin.mt.plugin.api.translation.BaseTranslationEngine;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
-import org.json.JSONArray;
 
-/** "Sağlayıcı" listesi: yerleşik Google ve kurulu eklentiler. */
+/** "Sağlayıcı" listesi: kurulu ve açık eklentiler. */
 final class Translators {
     private Translators() { }
 
@@ -28,13 +22,8 @@ final class Translators {
         default void finish() { }
     }
 
-    private static final String[] TARGETS = {"tr", "en", "de", "fr", "es", "it", "pt", "ru", "uk", "ar", "fa", "ur", "az", "uz", "kk", "ky",
-            "tg", "ug", "ku", "el", "bg", "ro", "sr", "bs", "hr", "pl", "cs", "sk", "hu", "nl", "sv", "no", "da", "fi", "et", "lv", "lt",
-            "sq", "mk", "ka", "hy", "iw", "hi", "bn", "ta", "te", "th", "vi", "id", "ms", "tl", "zh-CN", "zh-TW", "ja", "ko", "sw", "af", "am"};
-
     static List<Translator> all(Activity a) {
         List<Translator> r = new ArrayList<>();
-        r.add(new Google());
         for (Plugins.Info info : Plugins.installed(a))
             if (Store.enabled(a, info.id)) for (String name : info.interfaces) {
                 try {
@@ -57,34 +46,20 @@ final class Translators {
             @Override public List<String> targets(String s) { return e.loadTargetLanguages(s); }
             @Override public String label(String code) { return e.getLanguageDisplayName(code); }
             @Override public void start() { e.onStart(); }
-            @Override public String translate(String t, String s, String d) throws Exception { return e.translate(t, s, d); }
+            @Override public String translate(String t, String s, String d) throws Exception {
+                // Yer tutucu koruması yalnız dil çevirisine uygulanır; şifreleme gibi eklentiler metni olduğu gibi alır.
+                List<String> to = e.loadTargetLanguages(s);
+                if (to.contains("tr") && to.contains("en")) return keepingPlaceholders(e, t, s, d);
+                return e.translate(t, s, d);
+            }
             @Override public void finish() { e.onFinish(); }
         };
-    }
-
-    private static final class Google implements Translator {
-        @Override public String name() { return "Google Translator"; }
-        @Override public List<String> sources() {
-            List<String> r = new ArrayList<>(Arrays.asList(TARGETS));
-            r.add(0, "auto");
-            return r;
-        }
-        @Override public List<String> targets(String source) { return Arrays.asList(TARGETS); }
-        @Override public String label(String code) {
-            if (code.equals("auto")) return "Otomatik";
-            if (code.equals("zh-CN")) return "Çince";
-            if (code.equals("zh-TW")) return "Çince (Geleneksel)";
-            Locale turkish = new Locale("tr");
-            String n = Locale.forLanguageTag(code).getDisplayLanguage(turkish);
-            return n.isEmpty() ? code : n.substring(0, 1).toUpperCase(turkish) + n.substring(1);
-        }
-        @Override public String translate(String text, String s, String d) throws Exception { return keepingPlaceholders(text, s, d); }
     }
 
     private static final java.util.regex.Pattern PLACEHOLDER = java.util.regex.Pattern.compile("%(\\d+\\$)?[-#+0,(]*\\d*(\\.\\d+)?[a-zA-Z%]|\\\\n|\\n");
 
     /** %1$s gibi yer tutucular çeviriye girmez; geri konamazsa null. */
-    private static String keepingPlaceholders(String text, String sl, String tl) throws Exception {
+    private static String keepingPlaceholders(BaseTranslationEngine e, String text, String sl, String tl) throws Exception {
         List<String> kept = new ArrayList<>();
         java.util.regex.Matcher m = PLACEHOLDER.matcher(text);
         StringBuffer masked = new StringBuffer();
@@ -93,7 +68,8 @@ final class Translators {
             kept.add(m.group());
         }
         m.appendTail(masked);
-        String r = google(masked.toString(), sl, tl);
+        String r = e.translate(masked.toString(), sl, tl);
+        if (r == null) return null;
         for (int i = 0; i < kept.size(); i++) {
             if (!r.contains("{" + i + "}")) return null;
             r = r.replace("{" + i + "}", kept.get(i));
@@ -101,26 +77,16 @@ final class Translators {
         return r;
     }
 
-    private static String google(String text, String from, String to) throws Exception {
-        if (text.trim().isEmpty()) return text;
-        HttpURLConnection c = (HttpURLConnection) new URL("https://translate.googleapis.com/translate_a/single?client=gtx&dt=t&sl="
-                + from + "&tl=" + to + "&q=" + URLEncoder.encode(text, "UTF-8")).openConnection();
-        c.setConnectTimeout(8000);
-        c.setReadTimeout(8000);
-        try (InputStream in = c.getInputStream()) {
-            JSONArray parts = new JSONArray(new String(Engine.readUpTo(in, 1 << 20), StandardCharsets.UTF_8)).getJSONArray(0);
-            StringBuilder r = new StringBuilder();
-            for (int i = 0; i < parts.length(); i++) r.append(parts.getJSONArray(i).getString(0));
-            return r.toString();
-        } finally {
-            c.disconnect();
-        }
-    }
-
     static String error(Throwable e) {
         String m = Ui.error(e);
         if (m.contains("/sorry/")) return "Google isteği reddetti (çok fazla istek). Biraz sonra dene.";
         return m.length() > 160 ? m.substring(0, 160) : m;
+    }
+
+    /** Hiç eklenti yoksa kullanıcıyı Eklenti Yöneticisi'ne yönlendirir. */
+    static void missing(Activity a) {
+        Ui.confirm(a, "Sağlayıcı yok", "Çeviri için Eklenti Yöneticisi > GITHUB sekmesinden bir çeviri eklentisi kur.", "Eklentiler",
+                () -> a.startActivity(new android.content.Intent(a, PluginActivity.class)));
     }
 
     /** Sağlayıcı / Kaynak / Hedef seçicileri; son seçim hatırlanır. */
@@ -140,8 +106,10 @@ final class Translators {
             for (Translator t : all) names.add(t.name());
             fill(provider, names, Math.max(0, names.indexOf(Ui.prefs(a).getString("tr_provider", ""))));
             fillSources();
-            listen(provider, this::fillSources);
-            listen(source, this::fillTargets);
+            // Seçim "Tamam" beklemeden hatırlanır.
+            listen(provider, () -> { fillSources(); remember(); });
+            listen(source, () -> { fillTargets(); remember(); });
+            listen(target, this::remember);
         }
 
         Translator translator() { return all.get(Math.max(0, provider.getSelectedItemPosition())); }
