@@ -1198,7 +1198,7 @@ public class MainActivity extends BaseActivity {
             popItem(l, R.drawable.m_sort, "Sırala", () -> Dialogs.sort(this, active, p.path, () -> { for (Pane x : panes) x.arrange(); }));
             popItem(l, R.drawable.g_delete, "Temizle", () -> Bin.clean(this));
             popItem(l, R.drawable.g_close, "Kapat", p::up);
-            popItem(l, R.drawable.i_panes, "Pencereleri değiştir", this::swapPanes);
+            popItem(l, R.drawable.i_swap, "Pencereleri değiştir", this::swapPanes);
             popItem(l, R.drawable.m_gear, "Tercihler", () -> startActivity(new Intent(this, PrefsActivity.class)));
             popItem(l, R.drawable.m_exit, "Çıkış", this::finish);
             showPopup(l, 204);
@@ -1223,7 +1223,7 @@ public class MainActivity extends BaseActivity {
             popItem(l, R.drawable.m_bmark, "Yer imi ekle", () -> mark(p.path));
             popItem(l, R.drawable.m_home, "Anasayfa yap", () -> { s.edit().putString("home", p.path).apply(); Ui.toast(this, "Anasayfa: " + p.path); });
         }
-        popItem(l, R.drawable.i_panes, "Pencereleri değiştir", this::swapPanes);
+        popItem(l, R.drawable.i_swap, "Pencereleri değiştir", this::swapPanes);
         popItem(l, R.drawable.m_gear, "Tercihler", () -> startActivity(new Intent(this, PrefsActivity.class)));
         popItem(l, R.drawable.m_exit, "Çıkış", this::finish);
         showPopup(l, 204);
