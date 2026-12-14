@@ -66,6 +66,13 @@ public class PrefsActivity extends BaseActivity {
         toggle("Yeni yer imlerini üste ekle", "Yeni yer imleri listenin üstüne eklenir.", "marksTop", false);
         choice("Alt araç çubuğunun alt kenar boşluğu", "barGap", 0, new String[]{"0 dp", "12 dp", "24 dp"}, new int[]{0, 12, 24});
 
+        category("Eklentiler");
+        option("Eklenti bağlantısı (GitHub)", Store.link(this), () -> Ui.ask(this, "Eklenti bağlantısı (GitHub)", Store.link(this), v -> {
+            s.edit().putString("pluginRepo", v).apply();
+            build();
+        }));
+        option("Eklenti Yöneticisi", "Kur, kaldır, aç / kapat.", () -> startActivity(new Intent(this, PluginActivity.class)));
+
         category("Diğer");
         option("Özel teşekkür", "Kullanılan açık kaynak projeleri.", () -> Ui.message(this, "Özel teşekkür",
                 "apksig (Apache 2.0)\nARSCLib (Apache 2.0)\nsmali / baksmali (BSD)\nApache FtpServer ve MINA (Apache 2.0)\nApache Commons Net (Apache 2.0)\nSLF4J (MIT)\nMaterial Icons (Apache 2.0)"));

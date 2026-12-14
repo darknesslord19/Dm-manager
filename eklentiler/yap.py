@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """DM Manager eklentilerini üretir: python3 yap.py <çıktı klasörü>. Her eklenti kendi başına bir .mtp'dir."""
-import os, sys, zipfile
+import json, os, sys, zipfile
 
 P = []   # (kimlik, ad, açıklama, kaynak listesi, hedefler, gövde, ayarlar)
 ENC = ["Kodla", "Çöz"]
@@ -782,7 +782,7 @@ public class Ayar implements PluginPreference {
 
 def build(out):
     os.makedirs(out, exist_ok=True)
-    made = []
+    made, index = [], {}
     for p in P:
         i, ad, aciklama, kaynak, hedef, govde, ayar = p
         files = {"manifest.json": '{"pluginSdkVersion":2,"pluginID":"dm.%s","versionCode":1,"versionName":"v1","name":%s,"description":%s,"interfaces":["dm.%s.Motor"]%s}'
@@ -790,11 +790,16 @@ def build(out):
                  "src/dm/%s/Motor.java" % i: engine(*p)}
         if ayar: files["src/dm/%s/Ayar.java" % i] = screen(i, ayar)
         path = os.path.join(out, "%s.mtp" % i)
-        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
-            for n, c in files.items(): z.writestr(n, c)
+        with zipfile.ZipFile(path, "w") as z:
+            # sabit tarih: içerik değişmedikçe dosya (ve GitHub'daki sha) aynı kalır
+            for n, c in files.items():
+                z.writestr(zipfile.ZipInfo(n, (2026, 1, 1, 0, 0, 0)), c, zipfile.ZIP_DEFLATED)
+        index["%s.mtp" % i] = {"id": "dm." + i, "name": ad, "version": "v1", "description": aciklama}
         made.append(path)
     with zipfile.ZipFile(os.path.join(out, "DM-Eklentiler.zip"), "w") as z:
         for m in made: z.write(m, os.path.basename(m))
+    with open(os.path.join(out, "index.json"), "w", encoding="utf-8") as f:
+        json.dump(index, f, ensure_ascii=False, indent=1)
     print(len(made), "eklenti")
 
 if __name__ == "__main__": build(sys.argv[1])

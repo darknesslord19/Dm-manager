@@ -12,17 +12,13 @@ adb logcat -c
 shot(){ sleep 3; adb exec-out screencap -p > shots/$1.png; }
 tap(){ sleep 1; python3 .github/tap.py "$1"; }
 restart(){ adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5; }
-# Bütün eklentiler: bilgisayar denemesi (çeviriler gerçek ağla) ve telefonda toplu yükleme
-curl -sfL -o json.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
-sh eklentiler/deneme/dene.sh "$PWD/json.jar" ag > shots/eklenti.txt 2>&1
-python3 eklentiler/yap.py ekl
-adb push ekl/DM-Eklentiler.zip /sdcard/Download/DM-Eklentiler.zip
+# GitHub sekmesi: listele, tek kur, kaldır, tümünü kur; simgeler ve tercihler
 adb shell 'printf "\"merhaba\"\n" > /sdcard/Download/m.txt'
-restart; tap "Menü"; tap "Eklenti Yöneticisi"; sleep 2; tap "Eklenti yükle"; sleep 1; tap "Download/"; tap "DM-Eklentiler.zip"; shot g1-uyari; tap "Yükle"; sleep 150; shot g2-yuklendi; tap "Kapat"; shot g3-liste
-tap "AES  v1"; tap "Ayarlar"; sleep 2; shot g4-aes; tap "Kapat"
-restart; tap "Download/"; tap "Download"; tap "m.txt"; sleep 3; tap "Seçenekler"; tap "Çevir"; sleep 8; shot g5-pencere
-tap "Sağlayıcı"; sleep 1; shot g6-saglayici; tap "Base58"; sleep 4; shot g7-base58
-tap "Sağlayıcı"; sleep 1; tap "AES"; sleep 3; shot g8-anahtarsiz
-tap "Sağlayıcı"; sleep 1; for i in 1 2 3; do adb shell input swipe 500 1500 500 500 200; sleep 1; done; shot g9-son; tap "Yandex Çeviri"; sleep 8; shot g10-yandex
+restart; tap "Menü"; shot s1-ay; tap "Tema"; sleep 4; tap "Menü"; sleep 1; shot s2-gunes
+restart; tap "Menü"; tap "Eklenti Yöneticisi"; sleep 2; shot h1-bos; tap "GITHUB"; sleep 8; shot h2-liste
+tap "A1Z26 Kur"; sleep 1; shot h3-uyari; tap "Yükle"; sleep 20; shot h4-kuruldu; tap "Kapat"; sleep 6; shot h5-kaldir
+tap "KURULU"; sleep 2; shot h6-kurulu; tap "A1Z26 açık"; shot h7-kapali; tap "GITHUB"; tap "A1Z26 Kaldır"; tap "Kaldır"; sleep 3; shot h8-kaldirildi
+tap "Tümünü kur (42)"; tap "Yükle"; sleep 170; shot h9-toplu; tap "Kapat"; sleep 6; tap "KURULU"; sleep 2; shot i1-kurulu
+restart; tap "Menü"; tap "Çekmece seçenekleri"; tap "Tercihler"; sleep 2; for i in 1 2 3 4 5; do adb shell input swipe 500 1800 500 300 200; sleep 1; done; shot i2-tercih
 adb logcat -d > log.txt; grep -E "AndroidRuntime|dmmanager.*(Error|Exception)|dalvik.*Verif" log.txt | head -60 > shots/log.txt
 adb logcat -d -b crash > shots/cokme.txt

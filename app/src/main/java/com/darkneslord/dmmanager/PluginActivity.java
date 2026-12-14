@@ -9,6 +9,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.*;
 import bin.mt.plugin.api.LocalString;
@@ -22,19 +23,69 @@ import java.util.zip.ZipFile;
 public class PluginActivity extends BaseActivity {
     private LinearLayout list;
 
+    private int tab;
+    private final TextView[] tabs = new TextView[2];
+    private final View[] lines = new View[2];
+    /** GitHub listesi; null: henüz alınmadı. */
+    private List<Store.Item> remote;
+    private String problem, loaded = "";
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         LinearLayout root = Ui.column(this);
         LinearLayout h = header("Eklenti Yöneticisi");
+        action(h, R.drawable.m_refresh, "Yenile", this::reload);
         action(h, R.drawable.i_plus, "Eklenti yükle", () -> Chooser.pick(this, new File(MainActivity.STORAGE), "Eklenti (.mtp ya da .zip) seç",
                 f -> f.getName().toLowerCase(Locale.ROOT).matches(".*\\.(mtp|zip)"), f -> install(this, f, this::fill)));
         root.addView(h);
+        LinearLayout bar = Ui.row(this);
+        bar.setBackgroundColor(Ui.bar(this));
+        String[] names = {"KURULU", "GITHUB"};
+        for (int i = 0; i < 2; i++) {
+            int k = i;
+            LinearLayout col = Ui.column(this);
+            Ui.ripple(col);
+            tabs[i] = Ui.text(this, names[i], 14, Ui.onBar(this));
+            tabs[i].setGravity(Gravity.CENTER);
+            col.addView(tabs[i], new LinearLayout.LayoutParams(-1, 0, 1));
+            lines[i] = new View(this);
+            col.addView(lines[i], -1, Ui.dp(this, 2));
+            col.setOnClickListener(v -> {
+                tab = k;
+                if (k == 1 && remote == null && problem == null) reload();
+                fill();
+            });
+            bar.addView(col, new LinearLayout.LayoutParams(0, -1, 1));
+        }
+        root.addView(bar, -1, Ui.dp(this, 44));
         list = Ui.column(this);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(list);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root);
         fill();
+    }
+
+    private void reload() {
+        if (tab == 0) { fill(); return; }
+        remote = null;
+        problem = null;
+        String link = loaded = Store.link(this);
+        Context app = getApplicationContext();
+        fill();
+        Ui.IO.execute(() -> {
+            List<Store.Item> result = null;
+            String error = null;
+            try { result = Store.list(app); } catch (Exception e) { error = Ui.error(e); }
+            List<Store.Item> r = result;
+            String m = error;
+            Ui.MAIN.post(() -> {
+                if (isDestroyed() || !link.equals(loaded)) return;
+                remote = r;
+                problem = m;
+                fill();
+            });
+        });
     }
 
     /** Uyarır, derler ve kurar; .zip verilirse içindeki bütün .mtp dosyalarını. */
@@ -92,42 +143,133 @@ public class PluginActivity extends BaseActivity {
 
     private void fill() {
         list.removeAllViews();
-        List<Plugins.Info> all = Plugins.installed(this);
-        if (all.isEmpty()) {
-            TextView t = Ui.text(this, "Kurulu eklenti yok.\n+ ile bir .mtp dosyası yükle.", 14, Ui.mu(this));
-            Ui.pad(t, 20, 30, 20, 0);
-            list.addView(t);
+        for (int i = 0; i < 2; i++) {
+            tabs[i].setAlpha(i == tab ? 1f : 0.65f);
+            lines[i].setBackgroundColor(i == tab ? Ui.accent(this) : 0);
         }
-        for (Plugins.Info i : all) {
-            LinearLayout r = Ui.row(this);
-            Ui.pad(r, 14, 10, 14, 10);
-            Ui.ripple(r);
-            ImageView icon = new ImageView(this);
-            File png = new File(i.dir, "icon.png");
-            if (png.isFile()) icon.setImageBitmap(BitmapFactory.decodeFile(png.getPath()));
-            else icon.setImageDrawable(Ui.icon(this, R.drawable.i_plugin, Ui.tx(this)));
-            r.addView(icon, Ui.dp(this, 38), Ui.dp(this, 38));
-            LinearLayout col = Ui.column(this);
-            Ui.pad(col, 12, 0, 0, 0);
-            col.addView(Ui.text(this, i.name + "  " + i.version, 16, Ui.tx(this)));
-            TextView d = Ui.text(this, i.description, 12, Ui.mu(this));
+        if (tab == 0) installed();
+        else github();
+    }
+
+    private void note(String s) {
+        TextView t = Ui.text(this, s, 14, Ui.mu(this));
+        Ui.pad(t, 20, 24, 20, 0);
+        list.addView(t);
+    }
+
+    /** MT'deki gibi kart: simge, ad ve sürüm, açıklama, sağda anahtar ya da düğme. */
+    private LinearLayout card(File png, String name, String version, String description, View right) {
+        LinearLayout r = Ui.row(this);
+        Ui.pad(r, 14, 12, 10, 12);
+        r.setBackground(Ui.round(Ui.card(this), Ui.dp(this, 4)));
+        r.setElevation(Ui.dp(this, 2));
+        ImageView icon = new ImageView(this);
+        if (png != null && png.isFile()) icon.setImageBitmap(BitmapFactory.decodeFile(png.getPath()));
+        else icon.setImageDrawable(Ui.icon(this, R.drawable.i_plugin, Ui.tx(this)));
+        r.addView(icon, Ui.dp(this, 36), Ui.dp(this, 36));
+        LinearLayout col = Ui.column(this);
+        Ui.pad(col, 12, 0, 8, 0);
+        col.addView(Ui.text(this, name + (version.isEmpty() ? "" : "  " + version), 16, Ui.tx(this)));
+        if (!description.isEmpty()) {
+            TextView d = Ui.text(this, description, 12, Ui.mu(this));
             d.setMaxLines(3);
             col.addView(d);
-            r.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
-            r.setOnClickListener(v -> {
+        }
+        r.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
+        r.addView(right);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        p.setMargins(Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8), 0);
+        list.addView(r, p);
+        return r;
+    }
+
+    private void installed() {
+        List<Plugins.Info> all = Plugins.installed(this);
+        if (all.isEmpty()) note("Kurulu eklenti yok.\n+ ile .mtp ya da .zip dosyası yükle, ya da GITHUB sekmesinden kur.");
+        for (Plugins.Info i : all) {
+            android.widget.Switch on = new android.widget.Switch(this);
+            on.setChecked(Store.enabled(this, i.id));
+            on.setContentDescription(i.name + " açık");
+            on.setOnCheckedChangeListener((v, checked) -> Store.enable(this, i.id, checked));
+            card(new File(i.dir, "icon.png"), i.name, i.version, i.description, on).setOnClickListener(v -> {
                 List<String> items = new ArrayList<>();
                 if (!i.preference.isEmpty()) items.add("Ayarlar");
                 items.add("Kaldır");
                 Ui.list(this, i.name, items, k -> {
                     if (items.get(k).equals("Ayarlar")) settings(i);
-                    else Ui.confirm(this, i.name + " kaldırılsın mı?", "", "Kaldır", () -> {
-                        try { Plugins.remove(this, i); } catch (Exception e) { Ui.toast(this, Ui.error(e)); }
-                        fill();
-                    });
+                    else remove(i);
                 });
             });
-            list.addView(r);
         }
+    }
+
+    private void remove(Plugins.Info i) {
+        Ui.confirm(this, i.name + " kaldırılsın mı?", "Yalnız telefondan kaldırılır.", "Kaldır", () -> {
+            try { Plugins.remove(this, i); } catch (Exception e) { Ui.toast(this, Ui.error(e)); }
+            fill();
+        });
+    }
+
+    private void github() {
+        TextView link = Ui.text(this, Store.link(this), 12, Ui.accent(this));
+        Ui.pad(link, 14, 10, 14, 2);
+        link.setContentDescription("Eklenti bağlantısı");
+        link.setOnClickListener(v -> Ui.ask(this, "Eklenti bağlantısı (GitHub)", Store.link(this), value -> {
+            Ui.prefs(this).edit().putString("pluginRepo", value).apply();
+            reload();
+        }));
+        list.addView(link);
+        if (problem != null) { note(problem); return; }
+        if (remote == null) { note("Liste alınıyor…"); return; }
+        if (remote.isEmpty()) { note("Bu klasörde .mtp dosyası yok."); return; }
+        Map<String, Plugins.Info> have = new HashMap<>();
+        for (Plugins.Info i : Plugins.installed(this)) have.put(i.id, i);
+        List<Store.Item> missing = new ArrayList<>();
+        for (Store.Item item : remote) if (!have.containsKey(item.id)) missing.add(item);
+        if (missing.size() > 1) {
+            Button all = new Button(this);
+            all.setText("Tümünü kur (" + missing.size() + ")");
+            all.setOnClickListener(v -> fetch(missing));
+            list.addView(all);
+        }
+        for (Store.Item item : remote) {
+            Plugins.Info mine = have.get(item.id);
+            boolean update = mine != null && Store.outdated(this, item);
+            Button b = new Button(this);
+            b.setText(mine == null ? "Kur" : update ? "Güncelle" : "Kaldır");
+            b.setContentDescription(item.name + " " + b.getText());
+            b.setOnClickListener(v -> {
+                if (mine != null && !update) remove(mine);
+                else fetch(Collections.singletonList(item));
+            });
+            card(mine == null ? null : new File(mine.dir, "icon.png"), item.name, item.version, item.description, b);
+        }
+    }
+
+    /** İndirip kurar; her seferinde uyarır. */
+    private void fetch(List<Store.Item> items) {
+        String what = items.size() == 1 ? items.get(0).name : items.size() + " eklenti";
+        Ui.confirm(this, "Eklenti yüklensin mi?", what + "\n" + Store.link(this)
+                + "\n\nEklentiler uygulamanın bütün izinleriyle çalışır. Yalnız güvendiğin adresten yükle.", "Yükle", () -> {
+            Context app = getApplicationContext();
+            Ui.task(this, () -> {
+                List<String> failed = new ArrayList<>();
+                int done = 0;
+                for (Store.Item item : items) {
+                    try {
+                        Store.install(app, item);
+                        done++;
+                    } catch (Exception | LinkageError e) {
+                        failed.add(item.name + ": " + e.getMessage());
+                    }
+                }
+                return done + " eklenti yüklendi" + (failed.isEmpty() ? "" : "\n\nYüklenemeyen:\n" + String.join("\n", failed));
+            }, message -> {
+                if (message == null) return;
+                Ui.message(this, "Eklenti", message);
+                reload();
+            });
+        });
     }
 
     private void settings(Plugins.Info info) {

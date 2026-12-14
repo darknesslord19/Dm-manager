@@ -1,0 +1,254 @@
+{
+ "base64.mtp": {
+  "id": "dm.base64",
+  "name": "Base64",
+  "version": "v1",
+  "description": "Base64 kodlar ve çözer (standart ve URL güvenli)."
+ },
+ "base32.mtp": {
+  "id": "dm.base32",
+  "name": "Base32",
+  "version": "v1",
+  "description": "RFC 4648 Base32."
+ },
+ "base58.mtp": {
+  "id": "dm.base58",
+  "name": "Base58",
+  "version": "v1",
+  "description": "Bitcoin alfabesiyle Base58."
+ },
+ "base85.mtp": {
+  "id": "dm.base85",
+  "name": "Base85",
+  "version": "v1",
+  "description": "Ascii85 (Adobe) kodlaması."
+ },
+ "hex.mtp": {
+  "id": "dm.hex",
+  "name": "Hex",
+  "version": "v1",
+  "description": "Onaltılık (Base16) kodlama."
+ },
+ "binary.mtp": {
+  "id": "dm.binary",
+  "name": "Binary",
+  "version": "v1",
+  "description": "Her baytı 2 tabanında yazar."
+ },
+ "octal.mtp": {
+  "id": "dm.octal",
+  "name": "Octal",
+  "version": "v1",
+  "description": "Her baytı 8 tabanında yazar."
+ },
+ "decimal.mtp": {
+  "id": "dm.decimal",
+  "name": "Decimal ASCII",
+  "version": "v1",
+  "description": "Her baytı 10 tabanında yazar."
+ },
+ "url.mtp": {
+  "id": "dm.url",
+  "name": "URL Kodlama",
+  "version": "v1",
+  "description": "%XX biçiminde URL kodlar ve çözer."
+ },
+ "html.mtp": {
+  "id": "dm.html",
+  "name": "HTML Varlık",
+  "version": "v1",
+  "description": "&amp; ve &#...; dönüşümü."
+ },
+ "unicode.mtp": {
+  "id": "dm.unicode",
+  "name": "Unicode Kaçış",
+  "version": "v1",
+  "description": "\\uXXXX dönüşümü (smali metinleri için)."
+ },
+ "morse.mtp": {
+  "id": "dm.morse",
+  "name": "Mors Alfabesi",
+  "version": "v1",
+  "description": "Harf ve rakamları mors koduna çevirir; kelimeler / ile ayrılır."
+ },
+ "gzip.mtp": {
+  "id": "dm.gzip",
+  "name": "GZip Base64",
+  "version": "v1",
+  "description": "Metni GZip ile sıkıştırıp Base64 yazar."
+ },
+ "caesar.mtp": {
+  "id": "dm.caesar",
+  "name": "Sezar",
+  "version": "v1",
+  "description": "Harfleri seçilen sayı kadar kaydırır."
+ },
+ "rot13.mtp": {
+  "id": "dm.rot13",
+  "name": "ROT13",
+  "version": "v1",
+  "description": "Harfleri 13 kaydırır."
+ },
+ "rot47.mtp": {
+  "id": "dm.rot47",
+  "name": "ROT47",
+  "version": "v1",
+  "description": "Görünen ASCII karakterleri 47 kaydırır."
+ },
+ "atbash.mtp": {
+  "id": "dm.atbash",
+  "name": "Atbash",
+  "version": "v1",
+  "description": "Alfabeyi ters çevirir (A↔Z)."
+ },
+ "vigenere.mtp": {
+  "id": "dm.vigenere",
+  "name": "Vigenere",
+  "version": "v1",
+  "description": "Anahtar kelimeyle kaydırma."
+ },
+ "affine.mtp": {
+  "id": "dm.affine",
+  "name": "Affine",
+  "version": "v1",
+  "description": "(a·x + b) mod 26 şifresi."
+ },
+ "railfence.mtp": {
+  "id": "dm.railfence",
+  "name": "Rail Fence",
+  "version": "v1",
+  "description": "Zikzak sıralama şifresi."
+ },
+ "bacon.mtp": {
+  "id": "dm.bacon",
+  "name": "Bacon",
+  "version": "v1",
+  "description": "Her harfi 5 adet A/B ile yazar."
+ },
+ "a1z26.mtp": {
+  "id": "dm.a1z26",
+  "name": "A1Z26",
+  "version": "v1",
+  "description": "Harfleri alfabe sırasına çevirir (A=1)."
+ },
+ "ters.mtp": {
+  "id": "dm.ters",
+  "name": "Ters Çevir",
+  "version": "v1",
+  "description": "Metni sondan başa yazar."
+ },
+ "xor.mtp": {
+  "id": "dm.xor",
+  "name": "XOR",
+  "version": "v1",
+  "description": "Anahtarla XOR; şifreli metin Hex ya da Base64."
+ },
+ "aes.mtp": {
+  "id": "dm.aes",
+  "name": "AES",
+  "version": "v1",
+  "description": "AES şifreleme ve çözme (CBC, ECB, CTR, GCM)."
+ },
+ "des.mtp": {
+  "id": "dm.des",
+  "name": "DES",
+  "version": "v1",
+  "description": "DES şifreleme ve çözme."
+ },
+ "tripledes.mtp": {
+  "id": "dm.tripledes",
+  "name": "3DES",
+  "version": "v1",
+  "description": "Triple DES şifreleme ve çözme."
+ },
+ "blowfish.mtp": {
+  "id": "dm.blowfish",
+  "name": "Blowfish",
+  "version": "v1",
+  "description": "Blowfish şifreleme ve çözme."
+ },
+ "aesparola.mtp": {
+  "id": "dm.aesparola",
+  "name": "AES Parola",
+  "version": "v1",
+  "description": "Yalnız parolayla güvenli şifreleme (AES-256-GCM)."
+ },
+ "rc4.mtp": {
+  "id": "dm.rc4",
+  "name": "RC4",
+  "version": "v1",
+  "description": "RC4 akış şifresi."
+ },
+ "chacha20.mtp": {
+  "id": "dm.chacha20",
+  "name": "ChaCha20",
+  "version": "v1",
+  "description": "ChaCha20 (RFC 8439): 32 bayt anahtar, 12 bayt nonce."
+ },
+ "xxtea.mtp": {
+  "id": "dm.xxtea",
+  "name": "XXTEA",
+  "version": "v1",
+  "description": "Oyun ve uygulamalarda sık görülen XXTEA."
+ },
+ "rsa.mtp": {
+  "id": "dm.rsa",
+  "name": "RSA",
+  "version": "v1",
+  "description": "Genel anahtarla şifreler, özel anahtarla çözer (Base64 anahtar)."
+ },
+ "md5.mtp": {
+  "id": "dm.md5",
+  "name": "MD5",
+  "version": "v1",
+  "description": "MD5 özeti. Özetler geri çözülemez."
+ },
+ "sha1.mtp": {
+  "id": "dm.sha1",
+  "name": "SHA-1",
+  "version": "v1",
+  "description": "SHA-1 özeti. Özetler geri çözülemez."
+ },
+ "sha256.mtp": {
+  "id": "dm.sha256",
+  "name": "SHA-256",
+  "version": "v1",
+  "description": "SHA-256 özeti. Özetler geri çözülemez."
+ },
+ "sha512.mtp": {
+  "id": "dm.sha512",
+  "name": "SHA-512",
+  "version": "v1",
+  "description": "SHA-512 özeti. Özetler geri çözülemez."
+ },
+ "crc32.mtp": {
+  "id": "dm.crc32",
+  "name": "CRC32",
+  "version": "v1",
+  "description": "CRC32 sağlama değeri."
+ },
+ "hmac.mtp": {
+  "id": "dm.hmac",
+  "name": "HMAC",
+  "version": "v1",
+  "description": "Anahtarlı özet (MD5, SHA-1, SHA-256, SHA-512)."
+ },
+ "google.mtp": {
+  "id": "dm.google",
+  "name": "Google Çeviri",
+  "version": "v1",
+  "description": "Google'ın ücretsiz çeviri adresi (anahtar gerekmez)."
+ },
+ "yandex.mtp": {
+  "id": "dm.yandex",
+  "name": "Yandex Çeviri",
+  "version": "v1",
+  "description": "Yandex çevirisi. Anahtarsız adres resmî değildir; anahtar girilirse Yandex Cloud kullanılır."
+ },
+ "deepseek.mtp": {
+  "id": "dm.deepseek",
+  "name": "DeepSeek Çeviri",
+  "version": "v1",
+  "description": "DeepSeek API ile çeviri. Kendi API anahtarını ayarlardan gir (ücretlidir)."
+ }
+}

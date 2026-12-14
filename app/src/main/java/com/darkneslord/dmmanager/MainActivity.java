@@ -1196,8 +1196,7 @@ public class MainActivity extends BaseActivity {
         head.addView(who, new LinearLayout.LayoutParams(0, -2, 1));
         // Karanlıkta güneş (aydınlığa geç), aydınlıkta ay gösterilir.
         boolean night = Ui.dark(this);
-        int tint = on != 0xffffffff ? on : night ? 0xffffca28 : 0xffbbdefb;
-        ImageView mode = Ui.button(this, night ? R.drawable.i_sun : R.drawable.i_moon, tint, "Tema", () -> {
+        ImageView mode = Ui.button(this, night ? R.drawable.i_sun : R.drawable.i_moon, on, "Tema", () -> {
             Ui.prefs(this).edit().putInt("theme", Ui.dark(this) ? 1 : 2).apply();
             recreate();
         });
