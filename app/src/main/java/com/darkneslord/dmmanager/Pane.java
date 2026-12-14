@@ -32,6 +32,8 @@ final class Pane extends BaseAdapter {
     private SimpleDateFormat date;
     private int downX, downY, downPos;
     private boolean swiping, atTop, pulling;
+    /** Parmak altında simgesi dışarı kaymış satır ve bırakınca geri girecek satır; yoksa -1. */
+    private int slidPos = -1, returnPos = -1;
     private final Balloon balloon;
     /** Klasör -> {ilk satır, üstten boşluk}: geri dönünce aynı yerde durulur. */
     private final Map<String, int[]> positions = new HashMap<>();
@@ -94,6 +96,9 @@ final class Pane extends BaseAdapter {
                         cancel.setAction(MotionEvent.ACTION_CANCEL);
                         view.onTouchEvent(cancel);
                         cancel.recycle();
+                        slidPos = downPos;
+                        View held = view.getChildAt(downPos - view.getFirstVisiblePosition());
+                        if (held != null) slide(held, true);
                     }
                     if (swiping) return true;
                     break;
@@ -105,13 +110,21 @@ final class Pane extends BaseAdapter {
                         return true;
                     }
                     if (swiping) {
-                        if (Math.abs(x - downX) > Ui.dp(app, 40) && downPos - 1 < items.size()) swipeSelect(downPos - 1);
                         swiping = false;
+                        returnPos = slidPos;
+                        slidPos = -1;
+                        if (Math.abs(x - downX) > Ui.dp(app, 40) && downPos - 1 < items.size()) swipeSelect(downPos - 1);
+                        else notifyDataSetChanged();
                         return true;
                     }
                     break;
                 case MotionEvent.ACTION_CANCEL:
                     swiping = false;
+                    if (slidPos >= 0) {
+                        returnPos = slidPos;
+                        slidPos = -1;
+                        notifyDataSetChanged();
+                    }
                     // Kendi gönderdiğimiz iptal olayı çekmeyi bitirmesin.
                     break;
                 default:
@@ -119,6 +132,21 @@ final class Pane extends BaseAdapter {
             }
             return false;
         });
+    }
+
+    /** Simgeyi sola, dışarı kaydırır; yazı onun yerine gelir. out=false ise geri girer. */
+    private void slide(View row, boolean out) {
+        if (!(row.getTag() instanceof Row)) return;
+        Row h = (Row) row.getTag();
+        View text = (View) h.name.getParent();
+        int size = h.tile.getLayoutParams().width;
+        float tileX = -(size + row.getPaddingLeft()), textX = -size;
+        if (!out) {
+            h.tile.setTranslationX(tileX);
+            text.setTranslationX(textX);
+        }
+        h.tile.animate().translationX(out ? tileX : 0).setDuration(out ? 80 : 150).start();
+        text.animate().translationX(out ? textX : 0).setDuration(out ? 80 : 150).start();
     }
 
     String parent() {
@@ -408,12 +436,22 @@ final class Pane extends BaseAdapter {
             return convert;
         }
         Engine.Item i = items.get(position - 1);
+        h.tile.animate().cancel();
+        View text = (View) h.name.getParent();
+        text.animate().cancel();
+        int size = h.tile.getLayoutParams().width;
+        h.tile.setTranslationX(position == slidPos ? -(size + convert.getPaddingLeft()) : 0);
+        text.setTranslationX(position == slidPos ? -size : 0);
+        if (position == returnPos) {
+            returnPos = -1;
+            slide(convert, false);
+        }
         h.name.setText(i.name);
         h.name.setTextColor(fresh.contains(i.name) ? 0xff43a047 : Ui.tx(app));
         h.info.setVisibility(View.VISIBLE);
         h.info.setText(date.format(new Date(i.time)) + (i.dir && !i.archived ? "" : "  " + Ui.mt(i.size)));
         h.tile.show(i);
-        convert.setBackgroundColor(sel.contains(i.name) || i.name.equals(came) ? Ui.sel(app) : 0);
+        convert.setBackgroundColor(sel.contains(i.name) ? (Ui.dark(app) ? 0xff2f6f80 : 0xff6cc8db) : i.name.equals(came) ? Ui.sel(app) : 0);
         return convert;
     }
 }

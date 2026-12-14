@@ -41,5 +41,7 @@ python3 .github/tap.py "K.java" uzun; sleep 1; shot j2-menu
 tap "<- Ekle •"; sleep 2; shot j3-ekle; tap "Tamam"; sleep 12; shot j4-sonuc; sleep 2; shot j5-icerik
 # seçim: kaydırınca alt çubuk simgelere döner
 restart; for y in 455 565 785 1115; do adb shell input swipe 100 $y 450 $y 200; sleep 1; done; shot k1-secim
+# parmak satırdayken simge dışarı kaymış olmalı
+adb shell input swipe 450 1335 150 1335 6000 & sleep 3; shot k2-kayarken; wait; sleep 1; shot k3-birakinca
 adb logcat -d > log.txt; grep -E "AndroidRuntime|dmmanager.*(Error|Exception)|dalvik.*Verif" log.txt | head -60 > shots/log.txt
 adb logcat -d -b crash > shots/cokme.txt
