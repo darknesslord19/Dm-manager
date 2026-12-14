@@ -81,7 +81,7 @@ public class ArscActivity extends BaseActivity {
         names.addView(title);
         names.addView(subtitle);
         h.addView(names, new LinearLayout.LayoutParams(0, -2, 1));
-        if (mode.equals("plus")) action(h, R.drawable.e_hammer, "Oluştur", this::save);
+        if (mode.equals("plus")) action(h, R.drawable.e_box, "Oluştur", this::save);
         action(h, R.drawable.i_more, "Seçenekler", this::more);
         root.addView(h);
         if (mode.equals("plus")) {

@@ -17,6 +17,11 @@ import com.android.tools.smali.dexlib2.writer.pool.DexPool;
 import com.android.tools.smali.smali.Smali;
 import com.android.tools.smali.smali.SmaliOptions;
 import java.io.*;
+import com.android.tools.smali.dexlib2.rewriter.DexRewriter;
+import com.android.tools.smali.dexlib2.rewriter.Rewriter;
+import com.android.tools.smali.dexlib2.rewriter.RewriterModule;
+import com.android.tools.smali.dexlib2.rewriter.Rewriters;
+import com.android.tools.smali.dexlib2.rewriter.TypeRewriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.*;
@@ -39,6 +44,9 @@ final class DexEdit {
     final TreeMap<String, String> where = new TreeMap<>();
     private final Map<String, ClassDef> original = new HashMap<>(), changed = new HashMap<>();
     private final Map<String, String> texts = new HashMap<>();
+
+    /** Yapısı değişen (sınıf eklenen, silinen, adlandırılan) dex'ler ve yeni sınıflar. */
+    private final Set<String> dirty = new HashSet<>(), touched = new HashSet<>();
 
     private DexEdit(File source, boolean apk) {
         this.source = source;
@@ -245,9 +253,9 @@ final class DexEdit {
 
     List<String> classes() { List<String> r = new ArrayList<>(where.keySet()); Collections.sort(r); return r; }
 
-    boolean isChanged(String type) { return changed.containsKey(type); }
+    boolean isChanged(String type) { return changed.containsKey(type) || touched.contains(type); }
 
-    int changes() { return changed.size(); }
+    int changes() { return changed.size() + dirty.size(); }
 
     String smali(String type) throws IOException {
         String t = texts.get(type);
@@ -261,13 +269,21 @@ final class DexEdit {
 
     /** Metni derler; hata varsa satır bilgisiyle birlikte fırlatır. */
     synchronized void compile(String type, String text, File dir) throws Exception {
+        ClassDef found = assemble(text, files.get(where.get(type)).getOpcodes().api, dir);
+        if (!found.getType().equals(type)) throw new IOException("Sınıf adı değiştirilemez: " + type);
+        changed.put(type, found);
+        texts.put(type, text);
+    }
+
+    /** Tek sınıflık smali metninden sınıf tanımı. */
+    private static ClassDef assemble(String text, int api, File dir) throws Exception {
         File in = File.createTempFile("sinif", ".smali", dir), out = File.createTempFile("sinif", ".dex", dir);
         PrintStream err = System.err;
         ByteArrayOutputStream log = new ByteArrayOutputStream();
         try {
             Files.write(in.toPath(), text.getBytes(StandardCharsets.UTF_8));
             SmaliOptions o = new SmaliOptions();
-            o.apiLevel = files.get(where.get(type)).getOpcodes().api;
+            o.apiLevel = api;
             o.outputDexFile = out.getPath();
             o.jobs = 1;
             boolean ok;
@@ -275,24 +291,159 @@ final class DexEdit {
             try { ok = Smali.assemble(o, in.getPath()); }
             finally { System.setErr(err); }
             if (!ok) throw new IOException(log.toString("UTF-8").replace(in.getPath() + ":", "Satır ").trim());
-            DexBackedDexFile built = new DexBackedDexFile((Opcodes) null, Files.readAllBytes(out.toPath()));
-            ClassDef found = null;
-            for (ClassDef c : built.getClasses()) if (c.getType().equals(type)) found = c;
-            if (found == null) throw new IOException("Sınıf adı değiştirilemez: " + type);
-            changed.put(type, found);
-            texts.put(type, text);
+            for (ClassDef c : new DexBackedDexFile((Opcodes) null, Files.readAllBytes(out.toPath())).getClasses()) return c;
+            throw new IOException("Sınıf bulunamadı");
         } finally {
             in.delete();
             out.delete();
         }
     }
 
+    // ---- sınıf ekleme, silme, adlandırma ----
+
+    List<String> dexList() { return new ArrayList<>(files.keySet()); }
+
+    /** Paket öneki ("a/b/") altındaki ya da verilen ("La/b/C;") sınıflar. */
+    List<String> under(String key) {
+        if (key.startsWith("L") && key.endsWith(";")) return new ArrayList<>(Collections.singletonList(key));
+        return new ArrayList<>(where.subMap("L" + key, "L" + key + '\uffff').keySet());
+    }
+
+    void create(String type, String dexName, File dir) throws Exception {
+        if (where.containsKey(type)) throw new IOException("Bu sınıf zaten var");
+        String text = ".class public " + type + "\n.super Ljava/lang/Object;\n\n# direct methods\n"
+                + ".method public constructor <init>()V\n    .registers 1\n\n"
+                + "    invoke-direct {p0}, Ljava/lang/Object;-><init>()V\n\n    return-void\n.end method\n";
+        ClassDef c = assemble(text, files.get(dexName).getOpcodes().api, dir);
+        rebuild(Collections.emptySet(), Collections.emptyMap(), Collections.singletonMap(dexName, Collections.singletonList(c)), dir);
+        touched.add(type);
+    }
+
+    /** Bir .smali ya da içinde .smali olan .zip; var olan sınıfların üzerine yazar. */
+    int importSmali(File file, String dexName, File dir) throws Exception {
+        List<String> sources = new ArrayList<>();
+        if (file.getName().toLowerCase(Locale.ROOT).endsWith(".zip")) {
+            try (ZipFile z = new ZipFile(file)) {
+                for (ZipEntry e : Collections.list(z.entries())) {
+                    if (e.isDirectory() || !e.getName().endsWith(".smali")) continue;
+                    try (InputStream in = z.getInputStream(e)) { sources.add(new String(Engine.readUpTo(in, 8 << 20), StandardCharsets.UTF_8)); }
+                }
+            }
+        } else sources.add(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+        if (sources.isEmpty()) throw new IOException("Zip içinde .smali yok");
+        Set<String> old = new HashSet<>(), types = new HashSet<>();
+        Map<String, List<ClassDef>> adds = new HashMap<>();
+        for (String text : sources) {
+            ClassDef c = assemble(text, files.get(dexName).getOpcodes().api, dir);
+            if (!types.add(c.getType())) throw new IOException("Sınıf iki kez var: " + c.getType());
+            String target = where.containsKey(c.getType()) ? where.get(c.getType()) : dexName;
+            if (where.containsKey(c.getType())) old.add(c.getType());
+            adds.computeIfAbsent(target, k -> new ArrayList<>()).add(c);
+        }
+        rebuild(old, Collections.emptyMap(), adds, dir);
+        touched.addAll(types);
+        return types.size();
+    }
+
+    void delete(Collection<String> types, File dir) throws Exception {
+        rebuild(new HashSet<>(types), Collections.emptyMap(), Collections.emptyMap(), dir);
+    }
+
+    /** eski tür -> yeni tür. Bütün başvurular da güncellenir. */
+    void rename(Map<String, String> names, File dir) throws Exception {
+        Set<String> targets = new HashSet<>();
+        for (Map.Entry<String, String> e : names.entrySet())
+            if (!targets.add(e.getValue()) || where.containsKey(e.getValue()) && !names.containsKey(e.getValue()))
+                throw new IOException("Bu ad zaten kullanılıyor: " + e.getValue());
+        rebuild(Collections.emptySet(), names, Collections.emptyMap(), dir);
+        touched.removeAll(names.keySet());
+        touched.addAll(names.values());
+    }
+
+    private boolean refers(String name, Set<String> types) {
+        for (String type : changed.keySet()) if (name.equals(where.get(type))) return true;
+        DexBackedDexFile dex = files.get(name);
+        for (int i = 0, n = dex.getStringSection().size(); i < n; i++) {
+            String s = dex.getStringSection().get(i);
+            int k = 0;
+            while (k < s.length() && s.charAt(k) == '[') k++;
+            if (types.contains(s.substring(k))) return true;
+        }
+        return false;
+    }
+
+    /** Etkilenen dex'leri bellekte yeniden kurar; hepsi başarılı olursa oturuma uygular. */
+    private synchronized void rebuild(Set<String> delete, Map<String, String> renames, Map<String, List<ClassDef>> adds, File work) throws Exception {
+        DexRewriter rewriter = new DexRewriter(new RewriterModule() {
+            @Override public Rewriter<String> getTypeRewriter(Rewriters r) {
+                return new TypeRewriter() {
+                    @Override protected String rewriteUnwrappedType(String value) { return renames.getOrDefault(value, value); }
+                };
+            }
+        });
+        Map<String, DexBackedDexFile> built = new LinkedHashMap<>();
+        for (String name : files.keySet()) {
+            boolean affected = adds.containsKey(name);
+            for (String t : delete) affected |= name.equals(where.get(t));
+            if (!affected && !renames.isEmpty()) affected = refers(name, renames.keySet());
+            if (!affected) continue;
+            DexBackedDexFile dex = files.get(name);
+            DexPool pool = new DexPool(dex.getOpcodes());
+            for (ClassDef c : dex.getClasses()) {
+                boolean primary = name.equals(where.get(c.getType()));
+                if (primary && delete.contains(c.getType())) continue;
+                ClassDef now = primary && changed.containsKey(c.getType()) ? changed.get(c.getType()) : c;
+                pool.internClass(renames.isEmpty() ? now : rewriter.getClassDefRewriter().rewrite(now));
+            }
+            if (adds.containsKey(name)) for (ClassDef c : adds.get(name)) pool.internClass(c);
+            File tmp = File.createTempFile("dex", ".dex", work);
+            try {
+                pool.writeTo(new FileDataStore(tmp));
+                built.put(name, new DexBackedDexFile((Opcodes) null, Files.readAllBytes(tmp.toPath())));
+            } finally {
+                tmp.delete();
+            }
+        }
+        for (String type : new ArrayList<>(where.keySet())) {
+            if (!built.containsKey(where.get(type))) continue;
+            changed.remove(type);
+            texts.remove(type);
+        }
+        files.putAll(built);
+        dirty.addAll(built.keySet());
+        touched.removeAll(delete);
+        where.clear();
+        original.clear();
+        for (Map.Entry<String, DexBackedDexFile> e : files.entrySet())
+            for (ClassDef c : e.getValue().getClasses()) {
+                if (where.containsKey(c.getType())) continue;
+                where.put(c.getType(), e.getKey());
+                original.put(c.getType(), c);
+            }
+        List<String> history = new ArrayList<>(opened);
+        opened.clear();
+        for (String type : history) {
+            String now = renames.getOrDefault(type, type);
+            if (where.containsKey(now)) opened.add(now);
+        }
+    }
+
+    /** Sınıfları klasör yapısıyla .smali olarak yazar. */
+    void export(Collection<String> types, File out) throws IOException {
+        for (String type : types) {
+            File f = new File(out, type.substring(1, type.length() - 1) + ".smali");
+            if (!f.getCanonicalPath().startsWith(out.getCanonicalPath() + "/")) throw new IOException("Geçersiz sınıf adı: " + type);
+            f.getParentFile().mkdirs();
+            Files.write(f.toPath(), smali(type).getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
     /** Yalnız değişen DEX'leri yeniden yazar; kaynak dosyaya dokunmaz. */
     File save(File work) throws Exception {
         Map<String, byte[]> built = new LinkedHashMap<>();
-        Set<String> dirty = new HashSet<>();
-        for (String type : changed.keySet()) dirty.add(where.get(type));
-        for (String name : dirty) {
+        Set<String> write = new HashSet<>(dirty);
+        for (String type : changed.keySet()) write.add(where.get(type));
+        for (String name : write) {
             DexBackedDexFile dex = files.get(name);
             DexPool pool = new DexPool(dex.getOpcodes());
             for (ClassDef c : dex.getClasses()) {

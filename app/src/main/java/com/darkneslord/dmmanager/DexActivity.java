@@ -77,7 +77,10 @@ public class DexActivity extends BaseActivity {
         subtitle.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         names.addView(subtitle);
         h.addView(names, new LinearLayout.LayoutParams(0, -2, 1));
-        h.addView(button(R.drawable.e_hammer, "Oluştur", this::save), Ui.dp(this, 48), Ui.dp(this, 56));
+        ImageView build = button(R.drawable.e_box, "Oluştur", this::save);
+        if (on == 0xffffffff) build.setImageDrawable(Ui.icon(this, R.drawable.e_box, 0xffffca28));
+        Ui.pad(build, 11, 15, 11, 15);
+        h.addView(build, Ui.dp(this, 48), Ui.dp(this, 56));
         h.addView(button(R.drawable.i_more, "Seçenekler", this::more), Ui.dp(this, 48), Ui.dp(this, 56));
         root.addView(h);
         LinearLayout bar = Ui.row(this);
@@ -107,7 +110,27 @@ public class DexActivity extends BaseActivity {
         };
         list.setAdapter(adapter);
         list.setOnItemClickListener((p, v, i, id) -> click(rows.get(i)));
-        root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+        list.setOnItemLongClickListener((p, v, i, id) -> {
+            Row r = rows.get(i);
+            if (tab != 0 || batch || r.kind != FOLDER && r.kind != CLASS) return false;
+            rowMenu(v, r);
+            return true;
+        });
+        FrameLayout body = new FrameLayout(this);
+        body.addView(list, new FrameLayout.LayoutParams(-1, -1));
+        fabs = Ui.column(this);
+        fab(R.drawable.i_selall, "Tümünü seç", 0xff78909c, () -> { checked.addAll(dex.where.keySet()); fill(); });
+        fab(R.drawable.i_swap, "Seçimi ters çevir", 0xff78909c, () -> {
+            for (String type : dex.where.keySet()) if (!checked.remove(type)) checked.add(type);
+            fill();
+        });
+        fab(R.drawable.e_export, "Dışa aktar", 0xff42a5f5, () -> export(new ArrayList<>(checked)));
+        fab(R.drawable.e_delete, "Seçilenleri sil", 0xffe53935, () -> delete(new ArrayList<>(checked), checked.size() + " sınıf"));
+        fabs.setVisibility(View.GONE);
+        FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
+        at.setMargins(0, 0, Ui.dp(this, 14), Ui.dp(this, 10));
+        body.addView(fabs, at);
+        root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root);
         select(0);
         if (DexEdit.current != null && DexEdit.current.source.equals(source) && DexEdit.current.selected.equals(wanted)) loaded(DexEdit.current);
@@ -141,6 +164,7 @@ public class DexActivity extends BaseActivity {
     }
 
     private void select(int k) {
+        if (k != 0) batch(false);
         tab = k;
         for (int i = 0; i < TABS.length; i++) {
             tabs[i].setTextColor(i == k ? Ui.tx(this) : Ui.mu(this));
@@ -263,7 +287,11 @@ public class DexActivity extends BaseActivity {
             r.depth = depth;
             if (open.contains(path)) tree(path, depth + 1);
         }
-        for (String type : classes) add(CLASS, type.substring(1 + prefix.length(), type.length() - 1), type).depth = depth;
+        for (String type : classes) {
+            Row c = add(CLASS, type.substring(1 + prefix.length(), type.length() - 1), type);
+            c.depth = depth;
+            c.badge = true;
+        }
     }
 
     private String onlyFolder(String prefix) {
@@ -350,6 +378,10 @@ public class DexActivity extends BaseActivity {
             if (v == null) {
                 LinearLayout line = Ui.row(this);
                 line.addView(new ImageView(this), Ui.dp(this, 16), Ui.dp(this, 16));
+                ImageView box = new ImageView(this);
+                LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(Ui.dp(this, 18), Ui.dp(this, 18));
+                bp.setMargins(Ui.dp(this, 4), 0, Ui.dp(this, 10), 0);
+                line.addView(box, bp);
                 line.addView(new Tile(this, 20), Ui.dp(this, 20), Ui.dp(this, 20));
                 TextView t = Ui.text(this, "", 14, Ui.tx(this));
                 t.setSingleLine(true);
@@ -362,7 +394,10 @@ public class DexActivity extends BaseActivity {
             ViewGroup line = (ViewGroup) v;
             line.setPadding(Ui.dp(this, 4 + 16 * r.depth), 0, 0, 0);
             ImageView arrow = (ImageView) line.getChildAt(0);
-            Tile tile = (Tile) line.getChildAt(1);
+            ImageView box = (ImageView) line.getChildAt(1);
+            Tile tile = (Tile) line.getChildAt(2);
+            box.setVisibility(batch && tab == 0 ? View.VISIBLE : View.GONE);
+            if (batch && tab == 0) mark(box, r);
             if (r.kind == FOLDER) {
                 arrow.setImageDrawable(Ui.icon(this, R.drawable.e_chev, Ui.tx(this)));
                 arrow.setRotation((r.key.startsWith("r:") ? !folded.contains(r.key) : open.contains(r.key)) ? 90 : 0);
@@ -372,7 +407,7 @@ public class DexActivity extends BaseActivity {
                 if (r.badge) tile.badge("C", 0xff3961ac);
                 else tile.code();
             }
-            ((TextView) line.getChildAt(2)).setText(r.text + (r.kind == CLASS && dex.isChanged(r.key) ? "  •" : ""));
+            ((TextView) line.getChildAt(3)).setText(r.text + (r.kind == CLASS && dex.isChanged(r.key) ? "  •" : ""));
         }
         return v;
     }
@@ -384,7 +419,8 @@ public class DexActivity extends BaseActivity {
             Set<String> set = r.key.startsWith("r:") ? folded : open;
             if (!set.remove(r.key)) set.add(r.key);
             fill();
-        } else if (r.kind == CLASS) openClass(r.key, 0);
+        } else if (r.kind == CLASS && batch) toggle(r.key);
+        else if (r.kind == CLASS) openClass(r.key, 0);
         else if (r.kind == MATCH) openClass(r.key, r.line);
         else if (r.kind == TEXT) editString(r.key);
     }
@@ -402,6 +438,172 @@ public class DexActivity extends BaseActivity {
         }, out -> {
             if (out != null) startActivity(new Intent(this, EditorActivity.class)
                     .putExtra("path", out.getPath()).putExtra("dexType", type).putExtra("line", line));
+        });
+    }
+
+    // ---- paket ve sınıf işlemleri ----
+
+    private void rowMenu(View anchor, Row r) {
+        LinearLayout l = Ui.column(this);
+        PopupWindow menu = new PopupWindow(l, Ui.dp(this, 200), -2, true);
+        boolean folder = r.kind == FOLDER;
+        String path = folder ? r.key.substring(0, r.key.length() - 1) : r.key.substring(1, r.key.length() - 1);
+        String parent = folder ? path : path.contains("/") ? path.substring(0, path.lastIndexOf('/')) : "";
+        String[] names = {"Ara", "Ekle", "İçe al", "Sil", "Adlandır", "Toplu işlemler"};
+        Runnable[] runs = {
+                () -> { searchPath = "/" + path; search(false); },
+                () -> addClass(parent.replace('/', '.')),
+                this::importClass,
+                () -> delete(dex.under(r.key), path.replace('/', '.')),
+                () -> rename(r.key, path.replace('/', '.')),
+                () -> { checked.clear(); checked.addAll(dex.under(r.key)); batch(true); }};
+        for (int i = 0; i < names.length; i++) {
+            Runnable run = runs[i];
+            TextView t = Ui.text(this, names[i], 16, Ui.tx(this));
+            Ui.pad(t, 18, 0, 18, 0);
+            t.setGravity(Gravity.CENTER_VERTICAL);
+            Ui.ripple(t);
+            t.setOnClickListener(v -> { menu.dismiss(); run.run(); });
+            l.addView(t, -1, Ui.dp(this, 48));
+        }
+        menu.setBackgroundDrawable(new ColorDrawable(Ui.card(this)));
+        menu.setElevation(Ui.dp(this, 12));
+        menu.showAsDropDown(anchor);
+    }
+
+    private void toggle(String key) {
+        List<String> types = dex.under(key);
+        if (checked.containsAll(types)) checked.removeAll(types);
+        else checked.addAll(types);
+        adapter.notifyDataSetChanged();
+    }
+
+    /** Boş, seçili ya da (pakette bir kısmı seçiliyse) kısmi onay kutusu. */
+    private void mark(ImageView box, Row r) {
+        List<String> types = dex.under(r.key);
+        int n = 0;
+        for (String type : types) if (checked.contains(type)) n++;
+        android.graphics.drawable.GradientDrawable back = Ui.round(n == 0 ? 0 : Ui.accent(this), Ui.dp(this, 2));
+        if (n == 0) back.setStroke(Ui.dp(this, 2), Ui.tx(this));
+        box.setBackground(back);
+        box.setImageDrawable(n == 0 ? null : n == types.size() ? Ui.icon(this, R.drawable.i_check, 0xffffffff)
+                : new android.graphics.drawable.InsetDrawable(new ColorDrawable(0xffffffff), Ui.dp(this, 3), Ui.dp(this, 8), Ui.dp(this, 3), Ui.dp(this, 8)));
+        box.setOnClickListener(v -> toggle(r.key));
+        box.setFocusable(false);
+    }
+
+    private void fab(int icon, String label, int color, Runnable run) {
+        ImageView v = Ui.button(this, icon, 0xffffffff, label, () -> { if (dex != null) run.run(); });
+        Ui.pad(v, 14, 14, 14, 14);
+        v.setBackground(Ui.round(color, Ui.dp(this, 26)));
+        v.setElevation(Ui.dp(this, 5));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(Ui.dp(this, 52), Ui.dp(this, 52));
+        p.setMargins(0, Ui.dp(this, 10), 0, 0);
+        fabs.addView(v, p);
+    }
+
+    private void batch(boolean on) {
+        if (fabs == null || batch == on) return;
+        batch = on;
+        if (!on) checked.clear();
+        fabs.setVisibility(on ? View.VISIBLE : View.GONE);
+        fill();
+    }
+
+    private void restructured(String message) {
+        pool = null;
+        found = null;
+        checked.clear();
+        batch(false);
+        fill();
+        Ui.toast(this, message);
+    }
+
+    private interface DexPick { void use(String name); }
+
+    private void pickDex(DexPick then) {
+        List<String> names = dex.dexList();
+        if (names.size() == 1) then.use(names.get(0));
+        else Ui.list(this, "Ekleyin", names, i -> then.use(names.get(i)));
+    }
+
+    private void addClass(String pkg) {
+        EditText a = Ui.field(this, pkg, null), b = Ui.field(this, "", null);
+        Spinner target = new Spinner(this);
+        List<String> names = dex.dexList();
+        target.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, names));
+        LinearLayout where = Ui.row(this);
+        where.addView(Ui.text(this, "Ekleyin", 15, Ui.tx(this)));
+        where.addView(target, new LinearLayout.LayoutParams(0, -2, 1));
+        new AlertDialog.Builder(this).setTitle("Ekle")
+                .setView(Ui.boxed(this, Ui.text(this, "Paket ismi", 15, Ui.tx(this)), a, Ui.text(this, "Class adı", 15, Ui.tx(this)), b, where))
+                .setNegativeButton("İptal", null)
+                .setPositiveButton("Tamam", (d, w) -> {
+                    String p = a.getText().toString().trim(), n = b.getText().toString().trim();
+                    if (!p.isEmpty() && !PACKAGE.matcher(p).matches() || !NAME.matcher(n).matches()) { Ui.toast(this, "Geçersiz ad"); return; }
+                    String type = "L" + (p.isEmpty() ? "" : p.replace('.', '/') + "/") + n + ";";
+                    String name = names.get(target.getSelectedItemPosition());
+                    Ui.task(this, () -> { dex.create(type, name, getCacheDir()); return true; },
+                            ok -> { if (ok != null) { reveal(type); restructured("Eklendi"); } });
+                }).show();
+    }
+
+    /** Sınıfın bulunduğu paketleri ağaçta açar. */
+    private void reveal(String type) {
+        for (int i = type.indexOf('/'); i > 0; i = type.indexOf('/', i + 1)) open.add(type.substring(1, i + 1));
+    }
+
+    private void importClass() {
+        File start = new File(Ui.prefs(this).getString("dexImport", "/storage/emulated/0"));
+        if (!start.isDirectory()) start = new File("/storage/emulated/0");
+        Ui.toast(this, "Birden fazla dosya için önce zip yapın");
+        Chooser.pick(this, start, "İçe al", f -> f.getName().toLowerCase(Locale.ROOT).matches(".*\\.(smali|zip)"), f -> {
+            Ui.prefs(this).edit().putString("dexImport", f.getParent()).apply();
+            pickDex(name -> Ui.task(this, () -> dex.importSmali(f, name, getCacheDir()),
+                    n -> { if (n != null) restructured(n + " sınıf içe alındı"); }));
+        });
+    }
+
+    private void delete(List<String> types, String what) {
+        if (types.isEmpty()) { Ui.toast(this, "Seçim yok"); return; }
+        Ui.confirm(this, "Silinsin mi?", what + " (" + types.size() + " sınıf)", "Sil",
+                () -> Ui.task(this, () -> { dex.delete(types, getCacheDir()); return true; },
+                        ok -> { if (ok != null) restructured("Silindi"); }));
+    }
+
+    private void rename(String key, String old) {
+        boolean folder = !key.endsWith(";");
+        Ui.ask(this, "Adlandır", old, now -> {
+            String name = now.trim();
+            if (name.equals(old)) return;
+            if (!PACKAGE.matcher(name).matches()) { Ui.toast(this, "Geçersiz ad"); return; }
+            String to = name.replace('.', '/');
+            Map<String, String> map = new HashMap<>();
+            if (folder) for (String type : dex.under(key)) map.put(type, "L" + to + "/" + type.substring(1 + key.length()));
+            else {
+                // İç sınıflar (Ad$1, Ad$Alt) da birlikte adlandırılır.
+                String base = key.substring(0, key.length() - 1);
+                map.put(key, "L" + to + ";");
+                for (String type : dex.under(base.substring(1) + "$")) map.put(type, "L" + to + type.substring(base.length()));
+            }
+            Ui.task(this, () -> { dex.rename(map, getCacheDir()); return true; }, ok -> {
+                if (ok == null) return;
+                reveal("L" + to + (folder ? "/x;" : ";"));
+                restructured("Adlandırıldı. Manifest ve XML'deki adlar değişmez.");
+            });
+        });
+    }
+
+    private void export(List<String> types) {
+        if (types.isEmpty()) { Ui.toast(this, "Seçim yok"); return; }
+        Ui.task(this, () -> {
+            File out = Engine.unique(new File("/storage/emulated/0/Download"), "DM_smali");
+            dex.export(types, out);
+            return out;
+        }, out -> {
+            if (out == null) return;
+            batch(false);
+            Ui.message(this, "Dışa aktarıldı", types.size() + " sınıf\n" + out.getPath());
         });
     }
 
@@ -437,7 +639,7 @@ public class DexActivity extends BaseActivity {
             if (n == null) return;
             fill();
             Ui.message(this, "Değiştir", n == 0 ? "Bu metin kodda sabit olarak kullanılmıyor."
-                    : n + " sınıf değiştirildi. APK için çekiç düğmesine bas; dize listesi ondan sonra yenilenir.");
+                    : n + " sınıf değiştirildi. APK için kutu düğmesine bas; dize listesi ondan sonra yenilenir.");
         });
     }
 
@@ -469,7 +671,8 @@ public class DexActivity extends BaseActivity {
         exclude.setTextColor(Ui.accent(this));
         pathHead.addView(exclude);
         box.addView(pathHead);
-        EditText path = Ui.field(this, "/", null);
+        EditText path = Ui.field(this, searchPath, null);
+        searchPath = "/";
         box.addView(path);
         LinearLayout kinds = Ui.row(this);
         kinds.addView(Ui.text(this, "Arama Tipi", 16, Ui.tx(this)));
@@ -524,6 +727,13 @@ public class DexActivity extends BaseActivity {
         return c;
     }
 
+    private static final Pattern PACKAGE = Pattern.compile("[\\p{L}\\p{N}_$-]+([./][\\p{L}\\p{N}_$-]+)*");
+    private static final Pattern NAME = Pattern.compile("[\\p{L}\\p{N}_$-]+");
+    private final TreeSet<String> checked = new TreeSet<>();
+    private boolean batch;
+    private String searchPath = "/";
+    private LinearLayout fabs;
+
     private static final Pattern NUMBER = Pattern.compile("(?<![\\w])-?0x[0-9a-f]+");
 
     private void run(String q, String path, boolean exclude, int kind, boolean deep, boolean matchCase, boolean regex,
@@ -550,7 +760,7 @@ public class DexActivity extends BaseActivity {
             List<Hit> r = new ArrayList<>();
             int total = 0;
             for (String type : scope) {
-                boolean inside = type.startsWith(prefix) && (deep || type.indexOf('/', prefix.length()) < 0);
+                boolean inside = type.startsWith(prefix) && (deep || type.indexOf('/', prefix.length()) < 0) || type.equals("L" + p + ";");
                 if (inside == exclude) continue;
                 String full = type.substring(1, type.length() - 1).replace('/', '.');
                 boolean hit;
@@ -662,7 +872,7 @@ public class DexActivity extends BaseActivity {
                         if (n == null) return;
                         found = null;
                         fill();
-                        Ui.message(this, "Değiştir", n + " sınıf değiştirildi. APK için çekiç düğmesine bas.");
+                        Ui.message(this, "Değiştir", n + " sınıf değiştirildi. APK için kutu düğmesine bas.");
                     });
                 }).show();
     }
@@ -698,7 +908,7 @@ public class DexActivity extends BaseActivity {
 
     private void more() {
         LinearLayout l = Ui.column(this);
-        item(l, R.drawable.e_hammer, "Oluştur", this::save);
+        item(l, R.drawable.e_box, "Oluştur", this::save);
         item(l, R.drawable.i_search, "Ara", () -> search(false));
         item(l, R.drawable.m_gear, "Tercihler", () -> startActivity(new Intent(this, PrefsActivity.class)));
         item(l, R.drawable.e_close, "Kapat", this::close);
@@ -729,7 +939,8 @@ public class DexActivity extends BaseActivity {
     }
 
     @Override public void onBackPressed() {
-        if (tab != 0) select(0);
+        if (batch) batch(false);
+        else if (tab != 0) select(0);
         else close();
     }
 }

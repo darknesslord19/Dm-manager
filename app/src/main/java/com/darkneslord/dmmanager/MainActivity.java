@@ -1194,10 +1194,15 @@ public class MainActivity extends BaseActivity {
         Ui.ripple(who);
         who.setOnClickListener(v -> { drawer(false); About.show(this); });
         head.addView(who, new LinearLayout.LayoutParams(0, -2, 1));
-        head.addView(Ui.button(this, R.drawable.i_moon, on, "Tema", () -> {
+        // Karanlıkta güneş (aydınlığa geç), aydınlıkta ay gösterilir.
+        boolean night = Ui.dark(this);
+        int tint = on != 0xffffffff ? on : night ? 0xffffca28 : 0xffbbdefb;
+        ImageView mode = Ui.button(this, night ? R.drawable.i_sun : R.drawable.i_moon, tint, "Tema", () -> {
             Ui.prefs(this).edit().putInt("theme", Ui.dark(this) ? 1 : 2).apply();
             recreate();
-        }), Ui.dp(this, 46), Ui.dp(this, 46));
+        });
+        Ui.pad(mode, 10, 10, 10, 10);
+        head.addView(mode, Ui.dp(this, 48), Ui.dp(this, 48));
         head.addView(Ui.button(this, R.drawable.i_more, on, "Çekmece seçenekleri", this::drawerMenu), Ui.dp(this, 46), Ui.dp(this, 46));
         l.addView(head, -1, Ui.dp(this, 62));
 
