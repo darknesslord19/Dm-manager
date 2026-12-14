@@ -12,7 +12,7 @@ adb logcat -c
 shot(){ sleep 3; adb exec-out screencap -p > shots/$1.png; }
 tap(){ sleep 1; python3 .github/tap.py "$1"; }
 restart(){ adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5; }
-arsc(){ # Deneme eklentisi (kütüphane jar'lı, ayar ekranlı)
+# Deneme eklentisi (kütüphane jar'lı, ayar ekranlı)
 mkdir -p ek/src/deneme ek/assets ek/libs lib/x
 cat > lib/x/Ters.java <<'J'
 package x; public class Ters { public static String cevir(String s){ return new StringBuilder(s).reverse().toString(); } }
