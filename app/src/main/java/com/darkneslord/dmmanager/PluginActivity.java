@@ -13,8 +13,10 @@ import android.view.View;
 import android.widget.*;
 import bin.mt.plugin.api.LocalString;
 import bin.mt.plugin.api.preference.PluginPreference;
-import java.io.File;
+import java.io.*;
 import java.util.*;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 /** Eklenti Yöneticisi. */
 public class PluginActivity extends BaseActivity {
@@ -24,8 +26,8 @@ public class PluginActivity extends BaseActivity {
         super.onCreate(state);
         LinearLayout root = Ui.column(this);
         LinearLayout h = header("Eklenti Yöneticisi");
-        action(h, R.drawable.i_plus, "Eklenti yükle", () -> Chooser.pick(this, new File(MainActivity.STORAGE), "Eklenti (.mtp) seç",
-                f -> f.getName().toLowerCase(Locale.ROOT).endsWith(".mtp"), f -> install(this, f, this::fill)));
+        action(h, R.drawable.i_plus, "Eklenti yükle", () -> Chooser.pick(this, new File(MainActivity.STORAGE), "Eklenti (.mtp ya da .zip) seç",
+                f -> f.getName().toLowerCase(Locale.ROOT).matches(".*\\.(mtp|zip)"), f -> install(this, f, this::fill)));
         root.addView(h);
         list = Ui.column(this);
         ScrollView scroll = new ScrollView(this);
@@ -35,8 +37,12 @@ public class PluginActivity extends BaseActivity {
         fill();
     }
 
-    /** Uyarır, derler ve kurar. */
+    /** Uyarır, derler ve kurar; .zip verilirse içindeki bütün .mtp dosyalarını. */
     static void install(android.app.Activity a, File mtp, Runnable after) {
+        if (mtp.getName().toLowerCase(Locale.ROOT).endsWith(".zip")) {
+            installAll(a, mtp, after);
+            return;
+        }
         Ui.confirm(a, "Eklenti yüklensin mi?", mtp.getName()
                 + "\n\nEklenti, uygulamanın bütün izinleriyle çalışır (dosyaların ve internet dahil). Yalnız güvendiğin eklentileri yükle.", "Yükle",
                 () -> {
@@ -44,6 +50,41 @@ public class PluginActivity extends BaseActivity {
                     Ui.task(a, () -> Plugins.install(app, mtp), i -> {
                         if (i == null) return;
                         Ui.toast(a, i.name + " yüklendi");
+                        after.run();
+                    });
+                });
+    }
+
+    private static void installAll(android.app.Activity a, File archive, Runnable after) {
+        Ui.confirm(a, "Eklentiler yüklensin mi?", archive.getName()
+                + "\n\nİçindeki bütün .mtp dosyaları yüklenir; her biri uygulamanın bütün izinleriyle çalışır. Yalnız güvendiğin eklentileri yükle. Birkaç dakika sürebilir.", "Yükle",
+                () -> {
+                    Context app = a.getApplicationContext();
+                    Ui.task(a, () -> {
+                        int done = 0;
+                        List<String> failed = new ArrayList<>();
+                        File one = new File(app.getCacheDir(), "toplu.mtp");
+                        try (ZipFile zip = new ZipFile(archive)) {
+                            for (ZipEntry e : Collections.list(zip.entries())) {
+                                if (e.isDirectory() || !e.getName().toLowerCase(Locale.ROOT).endsWith(".mtp")) continue;
+                                try {
+                                    try (InputStream in = zip.getInputStream(e); OutputStream out = new FileOutputStream(one)) {
+                                        out.write(Engine.readUpTo(in, 20 << 20));
+                                    }
+                                    Plugins.install(app, one);
+                                    done++;
+                                } catch (Exception | LinkageError x) {
+                                    failed.add(e.getName() + ": " + x.getMessage());
+                                }
+                            }
+                        } finally {
+                            one.delete();
+                        }
+                        if (done == 0 && failed.isEmpty()) throw new IOException("Zip içinde .mtp yok");
+                        return done + " eklenti yüklendi" + (failed.isEmpty() ? "" : "\n\nYüklenemeyen:\n" + String.join("\n", failed));
+                    }, message -> {
+                        if (message == null) return;
+                        Ui.message(a, "Eklenti", message);
                         after.run();
                     });
                 });

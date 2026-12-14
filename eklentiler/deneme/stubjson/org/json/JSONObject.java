@@ -1,0 +1,1 @@
+package org.json; public class JSONObject { public JSONObject(){} public JSONObject(String s){} public JSONObject put(String k,Object v){return this;} public JSONArray getJSONArray(String k){return null;} public JSONObject getJSONObject(String k){return this;} public String getString(String k){return "";} }
