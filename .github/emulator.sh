@@ -7,11 +7,7 @@ adb shell appops set $P MANAGE_EXTERNAL_STORAGE allow
 adb shell mkdir -p /sdcard/Download /sdcard/DCIM/Camera /sdcard/Projeler
 adb shell 'printf "public class K {\n  // selam\n  int x = 5;\n  String s = \"merhaba\";\n}\n" > /sdcard/Download/K.java'
 adb shell 'echo merhaba > /sdcard/notlar.txt; for i in $(seq 1 800); do echo $i > /sdcard/Projeler/dosya_$i.txt; done'
-cp app/build/outputs/apk/debug/app-debug.apk /tmp/deneme.apk
-mkdir -p /tmp/htmlwork/assets
-echo '<html><body>deneme sayfasi</body></html>' > /tmp/htmlwork/assets/test.html
-(cd /tmp/htmlwork && zip -q /tmp/deneme.apk assets/test.html)
-adb push /tmp/deneme.apk /sdcard/Download/deneme.apk
+adb push app/build/outputs/apk/debug/app-debug.apk /sdcard/Download/deneme.apk
 adb logcat -c
 shot(){ sleep 3; adb exec-out screencap -p > shots/$1.png; }
 back(){ sleep 1; adb shell input keyevent 4; }
@@ -29,6 +25,12 @@ tap "Xml Toplu Değiştirme"; sleep 1; shot h4-xml; tap "İptal"
 tap "deneme.apk"; sleep 3; tap "İşlev"; sleep 1
 tap "Doküman sağlayıcı yerleştir"; sleep 1; shot h5-saglayici; tap "Ekle"; sleep 10; shot h6-sonuc; tap "SONRA"
 tap "deneme.apk"; sleep 3; tap "İşlev"; sleep 1
-tap "HTML şifrele (AES)"; sleep 2; shot h7-htmlliste; tap "assets/test.html"; sleep 1; shot h8-onay; tap "Şifrele"; sleep 6; shot h9-kod
+tap "HTML şifrele (AES)"; sleep 2; shot h7-htmlbos
+# APK imzala: adlandırılmış anahtar, şema listesi, Yönet
+tap "deneme.apk"; sleep 3; tap "İşlev"; sleep 1
+tap "APK imzala"; sleep 1; shot i1-imzala
+tap "Şema"; sleep 1; shot i2-sema; tap "V1 + V2"; sleep 1; shot i3-secildi
+tap "Yönet"; sleep 1; shot i4-yonet; tap "+  Anahtar içe aktar"; sleep 1; shot i5-ekle; tap "İptal"; sleep 1; tap "Kapat"; sleep 1
+tap "Tamam"; sleep 8; shot i6-sonuc
 adb logcat -d > log.txt; grep -E "AndroidRuntime|dmmanager.*(Error|Exception)|dalvik.*Verif" log.txt | head -60 > shots/log.txt
 adb logcat -d -b crash > shots/cokme.txt
