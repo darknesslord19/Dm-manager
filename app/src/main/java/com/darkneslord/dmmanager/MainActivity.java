@@ -517,7 +517,9 @@ public class MainActivity extends BaseActivity {
     }
 
     private void apkActions(Pane p, Engine.Item item) {
-        Ui.list(this, "İşlev", Arrays.asList("Hızlı düzenleme (klonla)", "APK imzala", "İmzayı doğrula", "Arşiv olarak aç", "Manifest düzenle", "Metinleri düzenle (ARSC)", "DEX düzenle (smali)"), k0 -> {
+        Ui.list(this, "İşlev", Arrays.asList("Hızlı düzenleme (klonla)", "APK imzala", "İmzayı doğrula", "Arşiv olarak aç",
+                "Manifest düzenle", "Metinleri düzenle (ARSC)", "DEX düzenle (smali)",
+                "Dex Anti-Karıştırma (ad çözme)", "Xml Toplu Değiştirme", "Doküman sağlayıcı yerleştir", "HTML şifrele (AES)"), k0 -> {
             if (k0 == 0) { QuickEdit.open(this, new File(item.path), this::refresh); return; }
             int k = k0 - 1;
             if (k == 5) { openWith(new File(item.path), "classes.dex"); return; }
@@ -525,6 +527,10 @@ public class MainActivity extends BaseActivity {
             else if (k == 3) editManifest(new File(item.path));
             else if (k == 4) strings(new File(item.path));
             else if (k == 1) Ui.task(this, () -> Signer.verify(new File(item.path)), r -> { if (r != null) Ui.message(this, "İmza", r); });
+            else if (k == 6) deobfuscate(new File(item.path));
+            else if (k == 7) xmlBatchReplace(new File(item.path));
+            else if (k == 8) addProvider(new File(item.path));
+            else if (k == 9) htmlEncrypt(new File(item.path));
             else p.go(item.path);
         });
     }
@@ -620,18 +626,6 @@ public class MainActivity extends BaseActivity {
 
     // ---- APK araçları ----
 
-    private void apkTools(File apk) {
-        List<String> labels = Arrays.asList(
-                "Dex Anti-Karıştırma (ad çözme)",
-                "Xml Toplu Değiştirme",
-                "Doküman sağlayıcı yerleştir");
-        Ui.list(this, "APK Araçları", labels, i -> {
-            if (i == 0) deobfuscate(apk);
-            else if (i == 1) xmlBatchReplace(apk);
-            else addProvider(apk);
-        });
-    }
-
     private void deobfuscate(File apk) {
         Ui.confirm(this, "Dex Anti-Karıştırma",
                 "Kısa, anlamsız paket ve sınıf adları (a.b.C gibi) okunur adlarla değiştirilir ve eşleme bir metin dosyasına yazılır. "
@@ -691,6 +685,56 @@ public class MainActivity extends BaseActivity {
                     Ui.message(this, "Eklendi", "Yetki (authorities): paket_adı.dmpaths");
                     SignDialog.offer(this, out);
                 }));
+    }
+
+    private void htmlEncrypt(File apk) {
+        Ui.task(this, () -> ApkEdit.htmlAssets(apk), names -> {
+            if (names == null) return;
+            if (names.isEmpty()) { Ui.toast(this, "assets/ içinde .html dosyası yok"); return; }
+            Ui.list(this, "Şifrelenecek HTML", names, i -> {
+                String entry = names.get(i);
+                java.security.SecureRandom rnd = new java.security.SecureRandom();
+                byte[] key = new byte[32], iv = new byte[16];
+                rnd.nextBytes(key);
+                rnd.nextBytes(iv);
+                Ui.confirm(this, "HTML şifrele (AES)",
+                        entry + " AES-256/CBC ile şifrelenip aynı adın üzerine yazılır. Anahtar APK'nın kendi dex'ine gömülmez; "
+                                + "aşağıda anahtar ve çözme kodu verilecek, WebView'in yüklediği yeri kendi projende bu kodla değiştirmen gerekir.",
+                        "Şifrele", () -> Ui.task(this, () -> ApkEdit.inPlace(apk, tmp -> ApkEdit.encryptAsset(apk, entry, key, iv, tmp)), out -> {
+                            if (out == null) return;
+                            refresh();
+                            String hex = "0123456789abcdef";
+                            StringBuilder kh = new StringBuilder(), ih = new StringBuilder();
+                            for (byte b : key) kh.append(hex.charAt((b >> 4) & 0xf)).append(hex.charAt(b & 0xf));
+                            for (byte b : iv) ih.append(hex.charAt((b >> 4) & 0xf)).append(hex.charAt(b & 0xf));
+                            String code = "// " + entry + " artık şifreli. WebView'e yüklerken önce bunu kullanarak çöz:\n\n"
+                                    + "public static String decryptHtml(android.content.Context c) throws Exception {\n"
+                                    + "    byte[] key = hex(\"" + kh + "\");\n"
+                                    + "    java.io.InputStream in = c.getAssets().open(\"" + entry.substring(7) + "\");\n"
+                                    + "    java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();\n"
+                                    + "    byte[] tmp = new byte[4096]; int n;\n"
+                                    + "    while ((n = in.read(tmp)) > 0) buf.write(tmp, 0, n);\n"
+                                    + "    in.close();\n"
+                                    + "    byte[] all = buf.toByteArray();\n"
+                                    + "    byte[] iv = java.util.Arrays.copyOfRange(all, 0, 16);\n"
+                                    + "    byte[] enc = java.util.Arrays.copyOfRange(all, 16, all.length);\n"
+                                    + "    javax.crypto.Cipher ci = javax.crypto.Cipher.getInstance(\"AES/CBC/PKCS5Padding\");\n"
+                                    + "    ci.init(javax.crypto.Cipher.DECRYPT_MODE, new javax.crypto.spec.SecretKeySpec(key, \"AES\"),\n"
+                                    + "            new javax.crypto.spec.IvParameterSpec(iv));\n"
+                                    + "    return new String(ci.doFinal(enc), \"UTF-8\");\n"
+                                    + "}\n"
+                                    + "private static byte[] hex(String s) {\n"
+                                    + "    byte[] b = new byte[s.length() / 2];\n"
+                                    + "    for (int i = 0; i < b.length; i++) b[i] = (byte) Integer.parseInt(s.substring(i * 2, i * 2 + 2), 16);\n"
+                                    + "    return b;\n"
+                                    + "}\n\n"
+                                    + "// kullanım: webview.loadDataWithBaseURL(\"file:///android_asset/\", decryptHtml(context), \"text/html\", \"utf-8\", null);\n"
+                                    + "// Anahtar (hex, 32 bayt): " + kh + "\n"
+                                    + "// IV (hex, 16 bayt): " + ih;
+                            mono(entry + " — AES anahtarı ve çözme kodu", code);
+                        }));
+            });
+        });
     }
 
     private final rikka.shizuku.Shizuku.OnRequestPermissionResultListener granted = (code, result) -> refresh();
@@ -948,11 +992,6 @@ public class MainActivity extends BaseActivity {
         if (names.size() > 1) {
             labels.add("Dosya adlarını değiştir");
             runs.add(() -> batch(names));
-        }
-        if (file != null && Pane.ext(file.name).equals("apk")) {
-            labels.add("APK Araçları");
-            Engine.Item apkItem = file;
-            runs.add(() -> apkTools(new File(apkItem.path)));
         }
         if (names.size() == 2) {
             labels.add("Metinleri karşılaştır");

@@ -16,6 +16,7 @@ import com.reandroid.arsc.value.ValueType;
 import com.reandroid.xml.XMLFactory;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.*;
 
 /** Manifest, ikili XML ve resources.arsc okuma/yazma (ARSCLib). Kaynak APK'ya dokunulmaz. */
@@ -255,6 +256,35 @@ final class ApkEdit {
             replace(m, MANIFEST, compileManifest(m, manifest.getPackageBlock(), newManifest));
             table.refresh();
             replace(m, TABLE, table.getBytes());
+            write(m, out);
+        }
+    }
+
+    /** assets/ altındaki .htm(l) dosyaları. */
+    static List<String> htmlAssets(File apk) throws IOException {
+        List<String> r = new ArrayList<>();
+        try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(apk)) {
+            z.stream().map(java.util.zip.ZipEntry::getName)
+                    .filter(n -> n.startsWith("assets/") && n.toLowerCase(Locale.ROOT).matches(".*\\.html?"))
+                    .forEach(r::add);
+        }
+        return r;
+    }
+
+    /** Bir assets girdisini AES/CBC/PKCS5Padding ile şifreler; IV baytların başına eklenir. */
+    static void encryptAsset(File apk, String entry, byte[] key, byte[] iv, File out) throws Exception {
+        byte[] data;
+        try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(apk); InputStream in = z.getInputStream(z.getEntry(entry))) {
+            data = Engine.readUpTo(in, 64 << 20);
+        }
+        javax.crypto.Cipher c = javax.crypto.Cipher.getInstance("AES/CBC/PKCS5Padding");
+        c.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(key, "AES"), new javax.crypto.spec.IvParameterSpec(iv));
+        byte[] enc = c.doFinal(data);
+        byte[] whole = new byte[iv.length + enc.length];
+        System.arraycopy(iv, 0, whole, 0, iv.length);
+        System.arraycopy(enc, 0, whole, iv.length, enc.length);
+        try (ApkModule m = ApkModule.loadApkFile(apk)) {
+            replace(m, entry, whole);
             write(m, out);
         }
     }
