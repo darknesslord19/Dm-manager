@@ -192,8 +192,12 @@ public class PluginActivity extends BaseActivity {
         b.setMinWidth(Ui.dp(this, 84));
         b.setMinHeight(Ui.dp(this, 36));
         Ui.pad(b, 14, 6, 14, 6);
+        android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
+        shape.setColor(Ui.bar(this));
+        shape.setCornerRadius(Ui.dp(this, 6));
+        shape.setStroke(Ui.dp(this, 1), 0x66999999); // koyu temada zeminden ayrılsın
         b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x44888888),
-                Ui.round(Ui.bar(this), Ui.dp(this, 6)), null));
+                shape, null));
         b.setClickable(true);
         b.setFocusable(true);
         return b;
