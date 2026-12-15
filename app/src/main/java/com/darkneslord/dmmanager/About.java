@@ -56,7 +56,7 @@ final class About {
             LinearLayout vip = Ui.row(a);
             Ui.pad(vip, 0, 5, 0, 5);
             vip.addView(Ui.text(a, "VIP", 16, Ui.tx(a)), new LinearLayout.LayoutParams(0, -2, 1));
-            boolean vipOn = Premium.isActive(a);
+            boolean vipOn = Premium.effectiveActive(a);
             vip.addView(Ui.bold(Ui.text(a, Premium.status(a), 16, vipOn ? 0xffc98a12 : Ui.mu(a))));
             pairs.addView(vip);
             // Kayıt: KEYS'in son elemanı.

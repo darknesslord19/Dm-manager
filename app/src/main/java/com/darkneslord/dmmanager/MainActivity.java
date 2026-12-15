@@ -1418,7 +1418,7 @@ public class MainActivity extends BaseActivity {
         LinearLayout names = Ui.column(this);
         Ui.pad(names, 12, 0, 0, 0);
         names.addView(Ui.text(this, "DM Manager", 18, on));
-        boolean premiumOn = Premium.isActive(this);
+        boolean premiumOn = Premium.effectiveActive(this); // gerçek lisans ya da hâlâ süren deneme
         names.addView(Ui.text(this, premiumOn ? Ui.prefs(this).getString("user0", "kullanici") : "Giriş yapılmadı",
                 11, (on & 0x00ffffff) | 0xbb000000));
         who.addView(names);

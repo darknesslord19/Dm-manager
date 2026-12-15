@@ -10,6 +10,7 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -32,6 +33,7 @@ public class LoginActivity extends BaseActivity {
         Ui.pad(body, 20, 10, 20, 24);
 
         boolean active = Premium.isActive(this);
+        boolean trial = Premium.isTrialActive(this);
         if (active) {
             LinearLayout banner = Ui.row(this);
             banner.setBackground(Ui.round(0x22d4a017, Ui.dp(this, 12)));
@@ -39,8 +41,35 @@ public class LoginActivity extends BaseActivity {
             banner.addView(Ui.text(this, "Premium zaten aktif — " + Premium.status(this), 13.5f, Ui.tx(this)),
                     new LinearLayout.LayoutParams(0, -2, 1));
             body.addView(banner);
-            View gap = new View(this);
-            body.addView(gap, -1, Ui.dp(this, 16));
+            body.addView(spacer(16));
+        } else if (trial) {
+            int left = Premium.trialDaysLeft(this);
+            int pct = Math.max(3, Math.min(100, 100 - (int) Math.round(left * 100.0 / Premium.TRIAL_DAYS)));
+            LinearLayout banner = Ui.column(this);
+            banner.setBackground(Ui.round(0xff2b2d31, Ui.dp(this, 14)));
+            Ui.pad(banner, 16, 14, 16, 14);
+            LinearLayout titleRow = Ui.row(this);
+            ImageView star = new ImageView(this);
+            star.setImageDrawable(Ui.icon(this, R.drawable.i_star, 0xfff2c14e));
+            titleRow.addView(star, Ui.dp(this, 16), Ui.dp(this, 16));
+            TextView titleTx = Ui.bold(Ui.text(this, "  Ücretsiz Deneme", 13, Color.WHITE));
+            titleRow.addView(titleTx);
+            banner.addView(titleRow);
+            TextView days = Ui.bold(Ui.text(this, left + " gün kaldı", 22, 0xfff2c14e));
+            Ui.pad(days, 0, 8, 0, 2);
+            banner.addView(days);
+            banner.addView(Ui.text(this, "Tüm premium özellikler açık. Süre dolunca otomatik olarak ücretsiz sürüme döner.",
+                    11.5f, 0xffc7c9ce));
+            LinearLayout track = Ui.row(this);
+            track.setBackground(Ui.round(0xff55585e, Ui.dp(this, 3)));
+            View fill = new View(this);
+            fill.setBackground(Ui.round(0xfff2c14e, Ui.dp(this, 3)));
+            track.addView(fill, new LinearLayout.LayoutParams(0, Ui.dp(this, 5), pct));
+            track.addView(new View(this), new LinearLayout.LayoutParams(0, Ui.dp(this, 5), 100 - pct));
+            Ui.pad(track, 0, 10, 0, 0);
+            banner.addView(track, new LinearLayout.LayoutParams(-1, -2));
+            body.addView(banner);
+            body.addView(spacer(16));
         }
 
         label(body, "Kullanıcı adı");

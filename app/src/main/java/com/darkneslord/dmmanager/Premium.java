@@ -49,6 +49,31 @@ final class Premium {
         return true;
     }
 
+    /** Yeni kurulumda tüm premium özelliklerin otomatik açık kaldığı süre (gün). */
+    static final int TRIAL_DAYS = 3;
+
+    /** Denemenin başladığı an; ilk çağrıda (genelde ilk açılışta) otomatik kaydedilir. */
+    static long trialStart(Context c) {
+        SharedPreferences p = Ui.prefs(c);
+        long t = p.getLong("trialStart", 0);
+        if (t == 0) { t = System.currentTimeMillis(); p.edit().putLong("trialStart", t).apply(); }
+        return t;
+    }
+
+    private static long trialEnd(Context c) { return trialStart(c) + TRIAL_DAYS * 24L * 60 * 60 * 1000; }
+
+    /** Gerçek bir lisans zaten aktifse deneme süresi anlamsızdır; yoksa süre dolana kadar true. */
+    static boolean isTrialActive(Context c) { return !isActive(c) && System.currentTimeMillis() < trialEnd(c); }
+
+    /** Deneme bitimine kalan gün sayısı (yukarı yuvarlanır), bitmişse 0. */
+    static int trialDaysLeft(Context c) {
+        long msLeft = trialEnd(c) - System.currentTimeMillis();
+        return msLeft <= 0 ? 0 : (int) Math.ceil(msLeft / (24.0 * 60 * 60 * 1000));
+    }
+
+    /** Çekmece/SFTP-SMB gibi yerlerin sorması gereken asıl fonksiyon: gerçek lisans VEYA hâlâ süren deneme. */
+    static boolean effectiveActive(Context c) { return isActive(c) || isTrialActive(c); }
+
     static String plan(Context c) { return Ui.prefs(c).getString("premiumPlan", ""); }
 
     static String planLabel(String plan) {
@@ -61,10 +86,11 @@ final class Premium {
         }
     }
 
-    /** Kullanıcı Bilgisi penceresindeki "VIP" satırı için: "Yıllık · Aktif" ya da "Yok". */
+    /** Kullanıcı Bilgisi penceresindeki "VIP" satırı için: "Yıllık · Aktif", "Deneme · 2 gün kaldı" ya da "Yok". */
     static String status(Context c) {
-        if (!isActive(c)) return "Yok";
-        return planLabel(plan(c)) + " · Aktif";
+        if (isActive(c)) return planLabel(plan(c)) + " · Aktif";
+        if (isTrialActive(c)) return "Deneme · " + trialDaysLeft(c) + " gün kaldı";
+        return "Yok";
     }
 
     /**
