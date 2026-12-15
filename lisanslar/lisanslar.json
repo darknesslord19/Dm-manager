@@ -1,0 +1,18 @@
+{
+  "_aciklama": "DM Manager lisans listesi. Uygulama bu dosyayı GitHub'dan (main dalı) okuyup girilen anahtar + cihaz ID'yi burada arar. Yeni müşteri eklemek için 'lisanslar' dizisine yeni bir kayıt ekleyip commit/push yeterlidir. Uygulama tarafında hiçbir gizli/sabit anahtar yoktur; kontrol tamamen bu dosyadadır.",
+  "_alanlar": {
+    "anahtar": "Kullanıcıya verilen lisans anahtarı (ör. DM-XXXX-XXXX-XXXX).",
+    "cihazId": "Uygulamanın Giriş/Lisans ekranında gösterdiği Cihaz ID. '*' yazılırsa herhangi bir cihazda çalışır (promosyon/sahip anahtarı için).",
+    "plan": "aylik | yillik | omur_boyu | owner",
+    "bitis": "aylik/yillik planlar için bitiş tarihi, 'yyyy-MM-dd'. omur_boyu ve owner için gereksiz, boş bırakılabilir."
+  },
+  "lisanslar": [
+    {
+      "anahtar": "SAHIP-MASTER-KEY",
+      "cihazId": "CIHAZ-ID-BURAYA-YAZILACAK",
+      "plan": "owner",
+      "bitis": "",
+      "_not": "Bu, uygulama sahibinin kendi cihazı için süresiz anahtarıdır. Telefonda Giriş/Lisans ekranındaki gerçek Cihaz ID'yi kopyalayıp buraya yapıştır, istersen 'anahtar' değerini de kendi seçtiğin bir anahtarla değiştir, sonra commit/push et."
+    }
+  ]
+}

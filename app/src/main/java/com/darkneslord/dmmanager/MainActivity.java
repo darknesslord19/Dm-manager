@@ -1131,6 +1131,7 @@ public class MainActivity extends BaseActivity {
         if (Ui.prefs(this).getBoolean("menuHint", true)) box.addView(top);
         box.addView(g);
         d.setContentView(box);
+        d.getWindow().setBackgroundDrawableResource(Ui.dark(this) ? R.drawable.dialog_bg_rounded_dark : R.drawable.dialog_bg_rounded);
         d.show();
         d.getWindow().setLayout(Math.min(Ui.dp(this, 340), getResources().getDisplayMetrics().widthPixels - Ui.dp(this, 24)), -2);
     }
@@ -1417,7 +1418,9 @@ public class MainActivity extends BaseActivity {
         LinearLayout names = Ui.column(this);
         Ui.pad(names, 12, 0, 0, 0);
         names.addView(Ui.text(this, "DM Manager", 18, on));
-        names.addView(Ui.text(this, Ui.prefs(this).getString("user0", "kullanici"), 11, (on & 0x00ffffff) | 0xbb000000));
+        boolean premiumOn = Premium.isActive(this);
+        names.addView(Ui.text(this, premiumOn ? Ui.prefs(this).getString("user0", "kullanici") : "Giriş yapılmadı",
+                11, (on & 0x00ffffff) | 0xbb000000));
         who.addView(names);
         Ui.ripple(who);
         who.setOnClickListener(v -> { drawer(false); About.show(this); });
@@ -1443,6 +1446,7 @@ public class MainActivity extends BaseActivity {
                     () -> Ui.confirm(this, "Yer imi silinsin mi?", m, "Sil", () -> { List<String> x = marks(); x.remove(m); saveMarks(x); }));
         }
         LinearLayout tools = section(l, "Araçlar");
+        if (!premiumOn) premiumEntry(tools);
         place(tools, R.drawable.i_trash, "Geri dönüşüm Kutusu", null, false, () -> pane().go(Bin.PATH), null);
         place(tools, R.drawable.i_layers, "Yüklü Uygulamalar", null, false, () -> startActivity(new Intent(this, AppsActivity.class).putExtra("to", pane().path)), null);
         place(tools, R.drawable.i_text, "Metin Editörü", null, false, this::newText, null);
@@ -1453,8 +1457,8 @@ public class MainActivity extends BaseActivity {
         place(tools, R.drawable.g_layers, "Düzen inceleyici", null, false, this::inspector, null);
         place(tools, R.drawable.g_dns, "FTP sunucusu", null, false, () -> startActivity(new Intent(this, ServerActivity.class)), null);
         place(tools, R.drawable.g_cloud, "FTP istemcisi", null, false, () -> startActivity(new Intent(this, FtpClientActivity.class).putExtra("local", pane().path)), null);
-        place(tools, R.drawable.g_cloud, "SFTP istemcisi", null, false, () -> startActivity(new Intent(this, SftpClientActivity.class).putExtra("local", pane().path)), null);
-        place(tools, R.drawable.g_cloud, "SMB istemcisi", null, false, () -> startActivity(new Intent(this, SmbClientActivity.class).putExtra("local", pane().path)), null);
+        badge(place(tools, R.drawable.g_cloud, "SFTP istemcisi", null, false, () -> startActivity(new Intent(this, SftpClientActivity.class).putExtra("local", pane().path)), null), premiumOn);
+        badge(place(tools, R.drawable.g_cloud, "SMB istemcisi", null, false, () -> startActivity(new Intent(this, SmbClientActivity.class).putExtra("local", pane().path)), null), premiumOn);
         place(tools, R.drawable.i_remote, "Uzak Yönetici", null, false, () -> soon("Uzak Yönetici"), null);
         place(tools, R.drawable.i_send, "Hızlı aktarım", null, false, () -> soon("Hızlı aktarım"), null);
         place(tools, R.drawable.i_link, "MCP Hizmeti", null, false, () -> startActivity(new Intent(this, ServerActivity.class).putExtra("mcp", true)), null);
@@ -1486,8 +1490,8 @@ public class MainActivity extends BaseActivity {
         return body;
     }
 
-    private void place(LinearLayout l, int icon, String name, String path, boolean usage, Runnable run, Runnable remove) {
-        if (path == null && Ui.prefs(this).getStringSet("hiddenTools", new HashSet<>()).contains(name)) return;
+    private LinearLayout place(LinearLayout l, int icon, String name, String path, boolean usage, Runnable run, Runnable remove) {
+        if (path == null && Ui.prefs(this).getStringSet("hiddenTools", new HashSet<>()).contains(name)) return null;
         LinearLayout r = Ui.row(this);
         Ui.pad(r, 14, 8, 14, 8);
         Ui.ripple(r);
@@ -1517,6 +1521,34 @@ public class MainActivity extends BaseActivity {
         r.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
         r.setOnClickListener(x -> { drawer(false); run.run(); });
         if (remove != null) r.setOnLongClickListener(x -> { drawer(false); remove.run(); return true; });
+        l.addView(r);
+        return r;
+    }
+
+    /** SFTP/SMB gibi premium'a bağlı araçların satırına "PRO" (kilitli) ya da "AÇIK" (premium aktif) etiketi ekler. */
+    private void badge(LinearLayout row, boolean open) {
+        if (row == null) return;
+        TextView t = Ui.bold(Ui.text(this, open ? "AÇIK" : "PRO", 10, open ? 0xff241900 : Ui.mu(this)));
+        Ui.pad(t, 8, 3, 8, 3);
+        t.setBackground(Ui.round(open ? 0xfff2c14e : Ui.line(this), Ui.dp(this, 7)));
+        row.addView(t);
+    }
+
+    /** Premium aktif değilken Araçlar'ın en üstünde görünen, giriş/lisans ekranını açan özel altın renkli giriş. */
+    private void premiumEntry(LinearLayout l) {
+        LinearLayout r = Ui.row(this);
+        r.setBackgroundColor(0x1af2c14e);
+        Ui.pad(r, 14, 8, 14, 8);
+        Ui.ripple(r);
+        ImageView v = new ImageView(this);
+        v.setImageDrawable(Ui.icon(this, R.drawable.i_star, 0xff241900));
+        v.setBackground(Ui.round(0xfff2c14e, Ui.dp(this, 15)));
+        Ui.pad(v, 7, 7, 7, 7);
+        r.addView(v, Ui.dp(this, 30), Ui.dp(this, 30));
+        TextView t = Ui.bold(Ui.text(this, "Premium'a Geç", 14, Ui.tx(this)));
+        Ui.pad(t, 12, 0, 0, 0);
+        r.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        r.setOnClickListener(x -> { drawer(false); startActivity(new Intent(this, LoginActivity.class)); });
         l.addView(r);
     }
 

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Ana uygulama teması: eskisiyle (Theme.Material.Light.NoActionBar) birebir aynı,
+         tek fark tüm AlertDialog popup'larına hafif köşe yuvarlama uygulayan
+         AppAlertDialogTheme'i devreye sokması. Bu, BaseActivity.onCreate çalışmadan önceki
+         çok kısa an için (ya da BaseActivity kullanmayan bileşenler için) geçerlidir. -->
+    <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:alertDialogTheme">@style/AppAlertDialogTheme</item>
+    </style>
+
+    <style name="AppAlertDialogTheme" parent="android:Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_bg_rounded</item>
+    </style>
+
+    <style name="AppAlertDialogThemeDark" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_bg_rounded_dark</item>
+    </style>
+
+    <!-- BaseActivity her ekranda setTheme()+applyStyle() ile kendi temasını (açık/koyu) kurduğu
+         için (bkz. BaseActivity.onCreate), yukarıdaki AppTheme'in alertDialogTheme'i o noktada
+         ezilir. Bu iki ek katman, BaseActivity tarafından geçerli açık/koyu moda göre applyStyle
+         ile enjekte edilerek tüm ekranlarda AlertDialog köşelerinin doğru renkte ve yuvarlak
+         kalmasını sağlar. -->
+    <style name="RoundedDialogOverlay">
+        <item name="android:alertDialogTheme">@style/AppAlertDialogTheme</item>
+    </style>
+    <style name="RoundedDialogOverlayDark">
+        <item name="android:alertDialogTheme">@style/AppAlertDialogThemeDark</item>
+    </style>
+</resources>

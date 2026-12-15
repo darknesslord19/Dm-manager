@@ -157,6 +157,7 @@ public class PrefsActivity extends BaseActivity {
         ScrollView sv = new ScrollView(this);
         sv.addView(box);
         d.setContentView(sv);
+        d.getWindow().setBackgroundDrawableResource(Ui.dark(this) ? R.drawable.dialog_bg_rounded_dark : R.drawable.dialog_bg_rounded);
         d.show();
         d.getWindow().setLayout(Math.min(Ui.dp(this, 340), getResources().getDisplayMetrics().widthPixels - Ui.dp(this, 32)), -2);
     }

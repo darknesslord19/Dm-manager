@@ -16,8 +16,9 @@ import java.util.function.Consumer;
 final class About {
     private About() { }
 
-    private static final String[] KEYS = {"Kullanıcı adı", "Rumuz", "E-posta", "VIP", "Kayıt"};
-    private static final String[] DEFAULTS = {"kullanici", "kullanici", "ornek@eposta.com", "Ömür boyu", "-"};
+    // "VIP" artık burada düzenlenmiyor: Premium sınıfı tarafından gerçek lisans durumundan hesaplanıyor.
+    private static final String[] KEYS = {"Kullanıcı adı", "Rumuz", "E-posta", "Kayıt"};
+    private static final String[] DEFAULTS = {"kullanici", "kullanici", "ornek@eposta.com", "-"};
 
     static void show(Activity a) {
         LinearLayout root = Ui.column(a);
@@ -44,17 +45,32 @@ final class About {
             user.addView(line, new LinearLayout.LayoutParams(-1, 1));
             LinearLayout pairs = Ui.column(a);
             Ui.pad(pairs, 24, 10, 24, 14);
-            for (int i = 0; i < KEYS.length; i++) {
+            for (int i = 0; i < KEYS.length - 1; i++) {
                 LinearLayout r = Ui.row(a);
                 Ui.pad(r, 0, 5, 0, 5);
                 r.addView(Ui.text(a, KEYS[i], 16, Ui.tx(a)), new LinearLayout.LayoutParams(0, -2, 1));
                 r.addView(Ui.text(a, Ui.prefs(a).getString("user" + i, DEFAULTS[i]), 16, Ui.tx(a)));
                 pairs.addView(r);
             }
+            // VIP: artık elle yazılmıyor, Premium sınıfından (gerçek lisans durumu) geliyor.
+            LinearLayout vip = Ui.row(a);
+            Ui.pad(vip, 0, 5, 0, 5);
+            vip.addView(Ui.text(a, "VIP", 16, Ui.tx(a)), new LinearLayout.LayoutParams(0, -2, 1));
+            boolean vipOn = Premium.isActive(a);
+            vip.addView(Ui.bold(Ui.text(a, Premium.status(a), 16, vipOn ? 0xffc98a12 : Ui.mu(a))));
+            pairs.addView(vip);
+            // Kayıt: KEYS'in son elemanı.
+            LinearLayout kayit = Ui.row(a);
+            Ui.pad(kayit, 0, 5, 0, 5);
+            kayit.addView(Ui.text(a, KEYS[KEYS.length - 1], 16, Ui.tx(a)), new LinearLayout.LayoutParams(0, -2, 1));
+            kayit.addView(Ui.text(a, Ui.prefs(a).getString("user" + (KEYS.length - 1), DEFAULTS[KEYS.length - 1]), 16, Ui.tx(a)));
+            pairs.addView(kayit);
             LinearLayout buttons = Ui.row(a);
             Ui.pad(buttons, 0, 10, 0, 0);
             buttons.addView(link(a, "DAHA FAZLA", () -> edit(a, fill[0])), new LinearLayout.LayoutParams(-2, -2));
             buttons.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
+            if (!vipOn) buttons.addView(link(a, "PREMIUM'A GEÇ", () -> a.startActivity(new Intent(a, LoginActivity.class))),
+                    new LinearLayout.LayoutParams(-2, -2));
             buttons.addView(link(a, "YİNELE", () -> { fill[0].run(); Ui.toast(a, "Bilgiler yenilendi"); }));
             pairs.addView(buttons);
             user.addView(pairs);

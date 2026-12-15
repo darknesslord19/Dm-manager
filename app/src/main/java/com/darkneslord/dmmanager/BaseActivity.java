@@ -22,6 +22,8 @@ public class BaseActivity extends Activity {
         String hex = String.format("A_%06x", Ui.accent(this) & 0xffffff);
         int overlay = getResources().getIdentifier(hex, "style", getPackageName());
         if (overlay != 0) getTheme().applyStyle(overlay, true);
+        // Popup (AlertDialog) pencerelerine hafif köşe yuvarlama; açık/koyu moda göre doğru renk.
+        getTheme().applyStyle(Ui.dark(this) ? R.style.RoundedDialogOverlayDark : R.style.RoundedDialogOverlay, true);
         super.onCreate(state);
         look = look();
         getWindow().setStatusBarColor(Ui.bar(this));
