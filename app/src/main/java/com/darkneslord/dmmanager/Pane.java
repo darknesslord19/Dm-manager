@@ -167,6 +167,11 @@ final class Pane extends BaseAdapter {
     }
 
     void go(String to) {
+        // Gizli (PIN kilitli) klasörse önce PIN doğrulanır, asıl gezinme ancak ondan sonra olur.
+        PinLock.ensureUnlocked(app, to, () -> goUnlocked(to));
+    }
+
+    private void goUnlocked(String to) {
         if (to.equals(path)) { reload(null); return; }
         back.push(path);
         forward.clear();

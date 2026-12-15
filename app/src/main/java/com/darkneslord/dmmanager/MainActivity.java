@@ -1117,6 +1117,16 @@ public class MainActivity extends BaseActivity {
         item(g, d, R.drawable.i_key, "İmza dosyası", !many && !p.archive && Pane.ext(i.name).equals("apk") ? () -> sign(i.path) : null, null);
         item(g, d, R.drawable.g_done, "İle aç...", many || i.dir ? null : () -> openWith(p, i), null);
         item(g, d, R.drawable.g_bookmarks, "Yer imi ekle", () -> mark(!many && i.dir ? i.path : p.path), null);
+        if (!many && i.dir && !p.archive) {
+            boolean locked = PinLock.isLocked(this, i.path);
+            item(g, d, R.drawable.i_key, locked ? "Kilidi Kaldır" : "Gizli Klasör Yap", () -> {
+                if (locked) PinLock.ensureUnlocked(this, i.path, () -> {
+                    PinLock.setLocked(this, i.path, false);
+                    Ui.toast(this, "Kilit kaldırıldı");
+                });
+                else PinLock.ensurePinThenLock(this, i.path, () -> { });
+            }, null);
+        }
         LinearLayout box = Ui.column(this);
         LinearLayout top = Ui.row(this);
         Ui.pad(top, 14, 10, 6, 8);
