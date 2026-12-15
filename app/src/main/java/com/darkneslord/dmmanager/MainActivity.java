@@ -358,8 +358,41 @@ public class MainActivity extends BaseActivity {
         else if (!p.archive && Tile.isImage(i.name)) view(p, i);
         else if (!p.archive && Tile.isAudio(i.name)) music(p, i);
         else if (!p.archive && e.matches("mp4|mkv|webm|3gp|pdf|docx?|xlsx?|pptx?")) external(i.path, false);
-        else if (p.archive && (Tile.isImage(i.name) || Tile.isAudio(i.name) || Tile.isVideo(i.name))) Ui.toast(this, "Önce arşivden çıkart");
+        else if (p.archive && (Tile.isImage(i.name) || Tile.isAudio(i.name) || Tile.isVideo(i.name))) previewArchived(i);
         else text(i);
+    }
+
+    /**
+     * Arşiv (zip/jar/apks) içindeyken resim/ses/video dosyasına dokunulduğunda, elle "Çıkart"
+     * yapmaya gerek kalmadan önizleme: dosya sessizce önbelleğe (cache) tek seferlik gerçek bir
+     * dosya olarak çıkarılır, sonra normal görüntüleyici/müzik/harici oynatıcı o gerçek dosyayla
+     * açılır (ViewerActivity/MusicActivity/harici oynatıcılar sanal arşiv yollarını okuyamaz).
+     */
+    private void previewArchived(Engine.Item i) {
+        File archive = Engine.archiveOf(i.path);
+        String rel = archive == null ? i.name : i.path.substring(archive.getPath().length());
+        File dest = new File(new File(getCacheDir(), "arsiv_onizleme"),
+                ((archive == null ? "" : archive.getName() + "_") + rel).replaceAll("[\\\\/]+", "_"));
+        if (dest.exists() && dest.length() == i.size) { openExtractedPreview(i, dest); return; }
+        Ui.task(this, () -> {
+            dest.getParentFile().mkdirs();
+            try (java.io.InputStream in = Engine.open(new File(i.path)); java.io.OutputStream out = new java.io.FileOutputStream(dest)) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+            }
+            return dest;
+        }, (File result) -> { if (result != null) openExtractedPreview(i, result); });
+    }
+
+    private void openExtractedPreview(Engine.Item i, File temp) {
+        ArrayList<String> paths = new ArrayList<>();
+        paths.add(temp.getPath());
+        if (Tile.isImage(i.name))
+            startActivity(new Intent(this, ViewerActivity.class).putStringArrayListExtra("paths", paths).putExtra("index", 0));
+        else if (Tile.isAudio(i.name))
+            startActivity(new Intent(this, MusicActivity.class).putStringArrayListExtra("paths", paths).putExtra("index", 0));
+        else external(temp.getPath(), false);
     }
 
     private void text(Engine.Item i) {
