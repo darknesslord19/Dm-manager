@@ -141,12 +141,30 @@ final class Premium {
 
     // ------------------------------------------------------------------ liste
 
+    /**
+     * GitHub API üzerinden doğrudan okur: raw.githubusercontent.com'daki ~5 dakikalık CDN önbelleği yüzünden
+     * panelde eklenen/silinen anahtarlar geç görünüyordu. API saatte 60 isteğe kadar ücretsiz; aşılırsa ya da
+     * başka bir hata olursa eski raw adresine düşer.
+     */
+    private static final String API_URL =
+            "https://api.github.com/repos/darknesslord19/Dm-manager/contents/lisanslar/lisanslar.json?ref=main";
+
     private static JSONArray fetchList() throws Exception {
-        HttpURLConnection con = (HttpURLConnection) new URL(LICENSE_URL + "?t=" + System.currentTimeMillis()).openConnection();
+        try {
+            return read(API_URL + "&t=" + System.currentTimeMillis(), true);
+        } catch (Exception apiFailed) {
+            return read(LICENSE_URL + "?t=" + System.currentTimeMillis(), false);
+        }
+    }
+
+    private static JSONArray read(String url, boolean api) throws Exception {
+        HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
         con.setConnectTimeout(8000);
         con.setReadTimeout(8000);
         con.setUseCaches(false);
         con.setRequestProperty("Cache-Control", "no-cache");
+        con.setRequestProperty("User-Agent", "DM-Manager");
+        if (api) con.setRequestProperty("Accept", "application/vnd.github.raw");
         try (InputStream in = con.getInputStream()) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buf = new byte[4096];
