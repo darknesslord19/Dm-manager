@@ -25,6 +25,9 @@ import java.util.UUID;
  *  - Uygulama her açılışta listeyi yeniden kontrol eder (recheck); kayıt silinmiş/yasaklanmış/süresi
  *    dolmuş ya da bu cihaz listeden çıkarılmışsa premium kapanır.
  *  - İnternet yoksa son başarılı kontrolden itibaren GRACE_DAYS gün daha açık kalır, sonra kilitlenir.
+ *  - Otomatik deneme süresi yoktur; deneme vermek için panelden kısa süreli (dakika/saat) bir anahtar verilir.
+ *  - "bitis": "yyyy-MM-dd" (gün sonuna kadar) ya da "yyyy-MM-ddTHH:mm+03:00" (dakika hassasiyetinde).
+ *  - "sure": panelde verilen süre etiketi ("1 Ay", "3 Saat"); VIP satırında aynen gösterilir.
  */
 final class Premium {
     private Premium() { }
@@ -35,9 +38,6 @@ final class Premium {
     /** İnternetsiz geçebilecek en uzun süre (son başarılı kontrolden itibaren). */
     static final int GRACE_DAYS = 3;
     private static final long DAY = 24L * 60 * 60 * 1000;
-
-    /** Yeni kurulumda tüm premium özelliklerin otomatik açık kaldığı süre (gün). */
-    static final int TRIAL_DAYS = 3;
 
     /** Cihaza özel, ilk açılışta üretilip kalıcı saklanan kimlik. */
     static String deviceId(Context c) {
@@ -70,24 +70,8 @@ final class Premium {
         return true;
     }
 
-    static long trialStart(Context c) {
-        SharedPreferences p = Ui.prefs(c);
-        long t = p.getLong("trialStart", 0);
-        if (t == 0) { t = System.currentTimeMillis(); p.edit().putLong("trialStart", t).apply(); }
-        return t;
-    }
-
-    private static long trialEnd(Context c) { return trialStart(c) + TRIAL_DAYS * DAY; }
-
-    static boolean isTrialActive(Context c) { return !isActive(c) && System.currentTimeMillis() < trialEnd(c); }
-
-    static int trialDaysLeft(Context c) {
-        long msLeft = trialEnd(c) - System.currentTimeMillis();
-        return msLeft <= 0 ? 0 : (int) Math.ceil(msLeft / (double) DAY);
-    }
-
-    /** Özellik kilitlerinin sorduğu asıl fonksiyon: gerçek lisans VEYA hâlâ süren deneme. */
-    static boolean effectiveActive(Context c) { return isActive(c) || isTrialActive(c); }
+    /** Özellik kilitlerinin sorduğu fonksiyon. Otomatik deneme yok: premium yalnızca geçerli bir lisansla açılır. */
+    static boolean effectiveActive(Context c) { return isActive(c); }
 
     static String plan(Context c) { return Ui.prefs(c).getString("premiumPlan", ""); }
 
@@ -97,14 +81,33 @@ final class Premium {
             case "yillik": return "Yıllık";
             case "omur_boyu": return "Ömür Boyu";
             case "owner": return "Sahip";
+            case "sureli": return "Süreli";
             default: return plan == null || plan.isEmpty() ? "-" : plan;
         }
     }
 
+    /** VIP satırı: sahip için "Sonsuz", ömür boyu için "Ömür Boyu", süreli lisansta panelde verilen süre ("1 Ay"). */
     static String status(Context c) {
-        if (isActive(c)) return planLabel(plan(c)) + " · Aktif";
-        if (isTrialActive(c)) return "Deneme · " + trialDaysLeft(c) + " gün kaldı";
-        return "Yok";
+        if (!isActive(c)) return "Yok";
+        String plan = plan(c);
+        if (plan.equals("owner")) return "Sonsuz";
+        if (plan.equals("omur_boyu")) return "Ömür Boyu";
+        String sure = Ui.prefs(c).getString("premiumSure", "");
+        return sure.isEmpty() ? planLabel(plan) : sure;
+    }
+
+    /** Süreli lisansın bitiş anı (ms); süresizse 0. */
+    static long expiry(Context c) { return isActive(c) ? Ui.prefs(c).getLong("premiumBitis", 0) : 0; }
+
+    /** "29 gün", "5 saat 12 dk", "8 dk" gibi kalan süre; süresiz ya da aktif değilse boş. */
+    static String remaining(Context c) {
+        long end = expiry(c);
+        if (end == 0) return "";
+        long ms = Math.max(0, end - System.currentTimeMillis());
+        long min = ms / 60000, h = min / 60, d = h / 24;
+        if (d >= 2) return d + " gün";
+        if (h >= 1) return h + " saat " + (min % 60) + " dk";
+        return Math.max(1, min) + " dk";
     }
 
     private static void deactivate(Context c, String reason) {
@@ -124,7 +127,7 @@ final class Premium {
         if (effectiveActive(a)) return true;
         String why = lastReason(a);
         String msg = "\"" + feature + "\" Premium üyelere özel bir özellik.\n\n"
-                + (why.isEmpty() ? TRIAL_DAYS + " günlük ücretsiz deneme süren doldu." : why)
+                + (why.isEmpty() ? "Kullanmak için geçerli bir lisans anahtarı gerekiyor." : why)
                 + "\n\nPremium ile tüm APK araçları, ağ araçları, eklentiler ve gelişmiş özellikler açılır.";
         new AlertDialog.Builder(a).setTitle("⭐ Premium özellik").setMessage(msg)
                 .setNegativeButton("Kapat", null)
@@ -192,6 +195,9 @@ final class Premium {
         String plan = e.optString("plan", "aylik");
         String s = e.optString("bitis", "");
         if (s.isEmpty() || plan.equals("owner") || plan.equals("omur_boyu")) return 0;
+        for (String f : new String[]{"yyyy-MM-dd'T'HH:mm:ssXXX", "yyyy-MM-dd'T'HH:mmXXX", "yyyy-MM-dd'T'HH:mm"}) {
+            try { return new SimpleDateFormat(f, Locale.US).parse(s).getTime(); } catch (Exception ignored) { }
+        }
         try { return new SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(s).getTime() + DAY - 1; } // gün sonuna kadar geçerli
         catch (Exception ignored) { return 0; }
     }
@@ -218,6 +224,7 @@ final class Premium {
         ed.putBoolean("premiumActive", true);
         ed.putString("premiumPlan", e.optString("plan", "aylik"));
         ed.putLong("premiumBitis", parseBitis(e));
+        ed.putString("premiumSure", e.optString("sure", ""));
         ed.putLong("premiumLastOk", System.currentTimeMillis());
         ed.putString("lisansAnahtari", key);
         ed.remove("premiumReason");
@@ -234,7 +241,7 @@ final class Premium {
             apply(a, k, entry);
             if (Ui.prefs(a).getString("user3", "-").equals("-"))
                 Ui.prefs(a).edit().putString("user3", new SimpleDateFormat("dd.MM.yyyy", Locale.US).format(new java.util.Date())).apply();
-            Ui.toast(a, "Premium aktifleştirildi (" + planLabel(entry.optString("plan", "")) + ")");
+            Ui.toast(a, "Premium aktifleştirildi (" + status(a) + ")");
             onSuccess.run();
         });
     }
@@ -251,7 +258,7 @@ final class Premium {
         Context app = a.getApplicationContext();
         String myDevice = deviceId(a);
         boolean before = isActive(app);
-        String planBefore = plan(app);
+        String planBefore = plan(app), statusBefore = status(app);
         Ui.IO.execute(() -> {
             JSONArray list;
             try { list = fetchList(); } catch (Exception offline) { return; } // internet yok: grace süresi işler
@@ -261,7 +268,7 @@ final class Premium {
                 deactivate(app, Ui.error(invalid));
             }
             boolean after = isActive(app);
-            if (after != before || !plan(app).equals(planBefore)) {
+            if (after != before || !plan(app).equals(planBefore) || !status(app).equals(statusBefore)) {
                 Ui.MAIN.post(() -> {
                     if (a.isFinishing() || a.isDestroyed()) return;
                     if (!after) Ui.toast(a, "Premium kapandı: " + lastReason(app));

@@ -32,54 +32,8 @@ public class LoginActivity extends BaseActivity {
         LinearLayout body = Ui.column(this);
         Ui.pad(body, 20, 10, 20, 24);
 
-        boolean active = Premium.isActive(this);
-        boolean trial = Premium.isTrialActive(this);
-        if (active) {
-            LinearLayout banner = Ui.row(this);
-            banner.setBackground(Ui.round(0x22d4a017, Ui.dp(this, 12)));
-            Ui.pad(banner, 16, 14, 16, 14);
-            banner.addView(Ui.text(this, "Premium zaten aktif — " + Premium.status(this), 13.5f, Ui.tx(this)),
-                    new LinearLayout.LayoutParams(0, -2, 1));
-            body.addView(banner);
-            body.addView(spacer(16));
-        } else if (trial) {
-            int left = Premium.trialDaysLeft(this);
-            int pct = Math.max(3, Math.min(100, 100 - (int) Math.round(left * 100.0 / Premium.TRIAL_DAYS)));
-            LinearLayout banner = Ui.column(this);
-            banner.setBackground(Ui.round(0xff2b2d31, Ui.dp(this, 14)));
-            Ui.pad(banner, 16, 14, 16, 14);
-            LinearLayout titleRow = Ui.row(this);
-            ImageView star = new ImageView(this);
-            star.setImageDrawable(Ui.icon(this, R.drawable.i_star, 0xfff2c14e));
-            titleRow.addView(star, Ui.dp(this, 16), Ui.dp(this, 16));
-            TextView titleTx = Ui.bold(Ui.text(this, "  Ücretsiz Deneme", 13, Color.WHITE));
-            titleRow.addView(titleTx);
-            banner.addView(titleRow);
-            TextView days = Ui.bold(Ui.text(this, left + " gün kaldı", 22, 0xfff2c14e));
-            Ui.pad(days, 0, 8, 0, 2);
-            banner.addView(days);
-            banner.addView(Ui.text(this, "Tüm premium özellikler açık. Süre dolunca otomatik olarak ücretsiz sürüme döner.",
-                    11.5f, 0xffc7c9ce));
-            LinearLayout track = Ui.row(this);
-            track.setBackground(Ui.round(0xff55585e, Ui.dp(this, 3)));
-            View fill = new View(this);
-            fill.setBackground(Ui.round(0xfff2c14e, Ui.dp(this, 3)));
-            track.addView(fill, new LinearLayout.LayoutParams(0, Ui.dp(this, 5), pct));
-            track.addView(new View(this), new LinearLayout.LayoutParams(0, Ui.dp(this, 5), 100 - pct));
-            Ui.pad(track, 0, 10, 0, 0);
-            banner.addView(track, new LinearLayout.LayoutParams(-1, -2));
-            body.addView(banner);
-            body.addView(spacer(16));
-        } else if (!Premium.lastReason(this).isEmpty()) {
-            // Lisans iptal/yasak/süre dolumu ya da uzun süre çevrimdışı kalma yüzünden kapandıysa sebebini göster.
-            LinearLayout banner = Ui.row(this);
-            banner.setBackground(Ui.round(0x22e4564a, Ui.dp(this, 12)));
-            Ui.pad(banner, 16, 14, 16, 14);
-            banner.addView(Ui.text(this, "Premium kapalı — " + Premium.lastReason(this), 13.5f, 0xffe4564a),
-                    new LinearLayout.LayoutParams(0, -2, 1));
-            body.addView(banner);
-            body.addView(spacer(16));
-        }
+        body.addView(statusCard());
+        body.addView(spacer(18));
 
         label(body, "Kullanıcı adı");
         adEdit = field(body, p.getString("user0", ""), "Adın Soyadın");
@@ -184,5 +138,61 @@ public class LoginActivity extends BaseActivity {
         Ui.pad(e, 13, 11, 13, 11);
         parent.addView(e);
         return e;
+    }
+
+    /**
+     * Üstteki durum kartı: uygulamanın kendi temasına (açık/koyu, vurgu rengi) uyar.
+     * Aktifken verilen süreyi (sahip: Sonsuz), kalan süreyi ve bitişi; değilken sebebi gösterir.
+     */
+    private View statusCard() {
+        boolean active = Premium.isActive(this);
+        int accent = Ui.accent(this);
+        int tone = active ? accent : Ui.mu(this);
+
+        LinearLayout card = Ui.row(this);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Ui.card(this));
+        bg.setCornerRadius(Ui.dp(this, 14));
+        bg.setStroke(Ui.dp(this, 1), active ? (accent & 0x00ffffff) | 0x55000000 : Ui.line(this));
+        card.setBackground(bg);
+        Ui.pad(card, 16, 16, 16, 16);
+
+        ImageView icon = new ImageView(this);
+        icon.setImageDrawable(Ui.icon(this, R.drawable.i_star, tone));
+        icon.setBackground(Ui.round((tone & 0x00ffffff) | 0x22000000, Ui.dp(this, 22)));
+        Ui.pad(icon, 11, 11, 11, 11);
+        card.addView(icon, Ui.dp(this, 44), Ui.dp(this, 44));
+
+        LinearLayout texts = Ui.column(this);
+        Ui.pad(texts, 14, 0, 0, 0);
+        TextView title = Ui.text(this, active ? "Premium aktif" : "Premium değil", 16, Ui.tx(this));
+        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        texts.addView(title);
+
+        String sub;
+        if (active) {
+            String left = Premium.remaining(this);
+            long end = Premium.expiry(this);
+            sub = Premium.status(this)
+                    + (left.isEmpty() ? "" : " · " + left + " kaldı")
+                    + (end == 0 ? "" : "\nBitiş: " + new java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.US).format(new java.util.Date(end)));
+        } else {
+            String why = Premium.lastReason(this);
+            sub = why.isEmpty() ? "Lisans anahtarını girip doğrulayarak tüm özellikleri aç." : why;
+        }
+        TextView subTx = Ui.text(this, sub, 13, active ? Ui.mu(this) : (Premium.lastReason(this).isEmpty() ? Ui.mu(this) : 0xffe4564a));
+        Ui.pad(subTx, 0, 3, 0, 0);
+        texts.addView(subTx);
+        card.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
+
+        if (active) {
+            TextView pill = Ui.text(this, "AKTİF", 10.5f, accent);
+            pill.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            pill.setBackground(Ui.round((accent & 0x00ffffff) | 0x1f000000, Ui.dp(this, 10)));
+            Ui.pad(pill, 9, 4, 9, 4);
+            card.addView(pill);
+        }
+        return card;
     }
 }

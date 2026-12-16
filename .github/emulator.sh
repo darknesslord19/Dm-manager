@@ -15,6 +15,14 @@ shot(){ sleep 3; adb exec-out screencap -p > shots/$1.png; }
 back(){ sleep 1; adb shell input keyevent 4; }
 tap(){ sleep 1; python3 .github/tap.py "$1"; }
 restart(){ adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 5; }
+# Otomatik deneme yok: premium özellik testleri için premium'u tercih dosyasına doğrudan yaz (on/off)
+premium(){
+  adb shell am force-stop $P
+  adb exec-out "run-as $P cat shared_prefs/dm.xml" > /tmp/dm.xml 2>/dev/null || true
+  python3 .github/premium.py $1 /tmp/dm.xml
+  adb exec-in "run-as $P sh -c 'mkdir -p shared_prefs; cat > shared_prefs/dm.xml'" < /tmp/dm.xml
+}
+premium on
 # eklenti ekranı: bağlantı gizli, temalı düğmeler
 restart; tap "Menü"; tap "Eklenti Yöneticisi"; sleep 2; tap "PLUGIN"; sleep 8; shot p1-liste; tap "3DES KUR"; sleep 1; shot p2-onay; tap "Yükle"; sleep 15; tap "Kapat"; sleep 6; shot p3-kurulu
 restart; tap "Menü"; tap "Tema"; sleep 5; restart; tap "Menü"; tap "Eklenti Yöneticisi"; sleep 2; tap "PLUGIN"; sleep 8; shot p4-koyu
@@ -149,18 +157,22 @@ adb shell input text "TxtFiltre"; sleep 1; tap "Tamam"; sleep 1; shot w5-kaydedi
 back; tap "Seçenekler"; sleep 1; tap "Ara"; sleep 1; shot w6-chip-gorunuyor
 
 # Premium'a Geç ekranı: deneme süresi aktifken "Doğrula ve Aktifleştir" butonu gerçekten görünüyor mu?
-restart; tap "Menü"; sleep 1; tap "Premium'a Geç"; sleep 2; shot x1-giris-ekrani-ust
+premium off; restart; tap "Menü"; sleep 1; tap "Premium'a Geç"; sleep 2; shot x1-giris-ekrani-ust
 adb shell input swipe 540 1800 540 600 400; sleep 1; shot x2-giris-ekrani-asagi-kaydirilmis
 python3 .github/tap.py "Doğrula ve Aktifleştir"; sleep 2; shot x3-dokunma-sonrasi
+premium on
 
 # Premium kilitleri: deneme süresini geçmişe çekip (bitmiş say) kilitli görünümü test et
-adb shell am force-stop $P
-adb shell "run-as $P sed -i -E 's/(name=\"trialStart\" value=\")[0-9]+/\\11000/' shared_prefs/dm.xml"
+premium off
 restart; tap "Menü"; sleep 1; shot y1-kilitli-cekmece
 scrolldrawer; shot y2-kilitli-pro-rozetleri
 tap "SFTP istemcisi"; sleep 2; shot y3-premium-penceresi
 back; back; tap "Seçenekler"; sleep 1; shot y4-kilitli-secenekler
 back; restart; tap "Menü"; tap "Eklenti Yöneticisi"; sleep 3; shot y5-kilitli-eklentiler
+restart; tap "Menü"; sleep 1; tap "Premium'a Geç"; sleep 2; shot y6-hesap-kilitli
+premium on; restart; tap "Menü"; sleep 1; shot y7-premium-cekmece
+tap "Premium · Sonsuz"; sleep 2; shot y8-hesap-aktif
+back; tap "Menü"; sleep 1
 
 adb logcat -d > log.txt; grep -E "AndroidRuntime|dmmanager.*(Error|Exception)|dalvik.*Verif" log.txt | head -60 > shots/log.txt
 adb logcat -d -b crash > shots/cokme.txt

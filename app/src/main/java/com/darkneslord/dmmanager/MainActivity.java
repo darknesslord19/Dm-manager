@@ -1608,9 +1608,7 @@ public class MainActivity extends BaseActivity {
                     () -> Ui.confirm(this, "Yer imi silinsin mi?", m, "Sil", () -> { List<String> x = marks(); x.remove(m); saveMarks(x); }));
         }
         LinearLayout tools = section(l, "Araçlar");
-        // Deneme süresi boyunca da kullanıcı Cihaz ID'sini görüp gerçek bir anahtar girebilsin diye
-        // bu giriş yalnızca GERÇEK bir plan (deneme değil) aktifken gizleniyor.
-        if (!Premium.isActive(this)) premiumEntry(tools);
+        premiumEntry(tools); // premium değilken "Premium'a Geç", aktifken "Premium · <süre>" (hesap/lisans ekranı)
         place(tools, R.drawable.i_trash, "Geri dönüşüm Kutusu", null, false, () -> pane().go(Bin.PATH), null);
         place(tools, R.drawable.i_layers, "Yüklü Uygulamalar", null, false, () -> startActivity(new Intent(this, AppsActivity.class).putExtra("to", pane().path)), null);
         place(tools, R.drawable.i_text, "Metin Editörü", null, false, this::newText, null);
@@ -1712,7 +1710,7 @@ public class MainActivity extends BaseActivity {
         v.setBackground(Ui.round(0xfff2c14e, Ui.dp(this, 15)));
         Ui.pad(v, 7, 7, 7, 7);
         r.addView(v, Ui.dp(this, 30), Ui.dp(this, 30));
-        TextView t = Ui.bold(Ui.text(this, "Premium'a Geç", 14, Ui.tx(this)));
+        TextView t = Ui.bold(Ui.text(this, Premium.isActive(this) ? "Premium · " + Premium.status(this) : "Premium'a Geç", 14, Ui.tx(this)));
         Ui.pad(t, 12, 0, 0, 0);
         r.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
         r.setOnClickListener(x -> { drawer(false); startActivity(new Intent(this, LoginActivity.class)); });
