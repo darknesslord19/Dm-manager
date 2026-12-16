@@ -1682,9 +1682,8 @@ public class MainActivity extends BaseActivity {
     /** Premium aktif değilken Araçlar'ın en üstünde görünen, giriş/lisans ekranını açan özel altın renkli giriş. */
     private void premiumEntry(LinearLayout l) {
         LinearLayout r = Ui.row(this);
-        r.setBackgroundColor(0x1af2c14e);
         Ui.pad(r, 14, 8, 14, 8);
-        Ui.ripple(r);
+        Ui.rippleOver(r, new ColorDrawable(0x1af2c14e));
         ImageView v = new ImageView(this);
         v.setImageDrawable(Ui.icon(this, R.drawable.i_star, 0xff241900));
         v.setBackground(Ui.round(0xfff2c14e, Ui.dp(this, 15)));

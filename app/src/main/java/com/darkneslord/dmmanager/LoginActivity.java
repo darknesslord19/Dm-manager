@@ -115,9 +115,8 @@ public class LoginActivity extends BaseActivity {
         body.addView(spacer(22));
         LinearLayout cta = Ui.row(this);
         cta.setGravity(Gravity.CENTER);
-        cta.setBackground(Ui.round(Ui.accent(this), Ui.dp(this, 12)));
         Ui.pad(cta, 14, 14, 14, 14);
-        Ui.ripple(cta);
+        Ui.rippleOver(cta, Ui.round(Ui.accent(this), Ui.dp(this, 12)));
         TextView ctaText = Ui.text(this, "Doğrula ve Aktifleştir", 14.5f, Color.WHITE);
         Ui.bold(ctaText);
         cta.addView(ctaText);
