@@ -133,5 +133,20 @@ tap "Eklenti yükle"; sleep 1; tap "Download/"; tap "Download"; sleep 2; tap "te
 tap "Yükle"; sleep 30; shot u2-kurulum-sonucu
 back; sleep 1; shot u3-kurulu-liste
 
+# Klasör karşılaştırma: sağ (aktif) paneli Download'a götür, sol kökte kalsın, karşılaştır
+restart; tap "Download/"; tap "Download"; sleep 2
+tap "Menü"; sleep 1; scrolldrawer
+tap "Klasörleri Karşılaştır"; sleep 2; shot v1-karsilastirma
+
+# Arama filtreleri: ad girmeden yalnızca uzantıya göre filtrele, sonra filtreyi adla kaydet
+restart; tap "Seçenekler"; sleep 1; tap "Ara"; sleep 1; shot w1-dialog
+python3 .github/tap.py "#2"; sleep 1; adb shell input text "txt"; sleep 1; shot w2-uzanti-girildi
+tap "Ara"; sleep 2; shot w3-sonuc
+back; tap "Seçenekler"; sleep 1; tap "Ara"; sleep 1
+python3 .github/tap.py "#2"; sleep 1; adb shell input text "txt"; sleep 1
+tap "FİLTREYİ KAYDET"; sleep 1; shot w4-kaydet-dialog
+adb shell input text "TxtFiltre"; sleep 1; tap "Tamam"; sleep 1; shot w5-kaydedildi
+back; tap "Seçenekler"; sleep 1; tap "Ara"; sleep 1; shot w6-chip-gorunuyor
+
 adb logcat -d > log.txt; grep -E "AndroidRuntime|dmmanager.*(Error|Exception)|dalvik.*Verif" log.txt | head -60 > shots/log.txt
 adb logcat -d -b crash > shots/cokme.txt
