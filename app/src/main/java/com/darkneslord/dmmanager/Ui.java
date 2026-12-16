@@ -107,7 +107,7 @@ final class Ui {
     /** ripple(v) gibi ama renkli/çizilmiş bir arka planı SİLMEDEN üzerine dokunma efekti bindirir.
      *  (Düz ripple(v), setBackgroundResource ile önceden ayarlanmış rengi tamamen değiştirip yok eder.) */
     static void rippleOver(View v, Drawable background) {
-        v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff), background, null));
+        v.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x33ffffff), background, null));
     }
 
     static ImageView button(Context c, int res, int color, String label, Runnable run) {
