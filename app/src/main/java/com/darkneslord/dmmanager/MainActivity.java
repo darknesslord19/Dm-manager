@@ -1359,18 +1359,55 @@ public class MainActivity extends BaseActivity {
 
     private void search() {
         String base = pane().path;
+        Locale tr = new Locale("tr");
         EditText q = Ui.field(this, "", "Dosya adı");
         CheckBox content = new CheckBox(this);
         content.setText("İçerikte de ara");
-        new AlertDialog.Builder(this).setTitle("Ara: " + base).setView(Ui.boxed(this, q, content))
+        EditText extField = Ui.field(this, "", "Uzantı (ör: docx,pdf)");
+        EditText sizeField = Ui.field(this, "", "Min boyut (MB)");
+        sizeField.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        EditText daysField = Ui.field(this, "", "Son kaç gün");
+        daysField.setInputType(InputType.TYPE_CLASS_NUMBER);
+        TextView saveLink = Ui.text(this, "FİLTREYİ KAYDET", 11, Ui.accent(this));
+        Ui.pad(saveLink, 0, 10, 0, 4);
+        LinearLayout savedRow = Ui.row(this);
+        renderSavedFilters(savedRow, extField, sizeField, daysField);
+        saveLink.setOnClickListener(v -> Ui.ask(this, "Filtre adı", "", name -> {
+            if (name.isEmpty()) return;
+            saveFilter(name, extField.getText().toString().trim(), sizeField.getText().toString().trim(), daysField.getText().toString().trim());
+            savedRow.removeAllViews();
+            renderSavedFilters(savedRow, extField, sizeField, daysField);
+        }));
+        new AlertDialog.Builder(this).setTitle("Ara: " + base)
+                .setView(Ui.boxed(this, q, content, extField, sizeField, daysField, saveLink, savedRow))
                 .setNegativeButton("İptal", null).setPositiveButton("Ara", (d, w) -> {
-                    String text = q.getText().toString().trim().toLowerCase(new Locale("tr"));
-                    if (text.isEmpty()) return;
+                    String text = q.getText().toString().trim().toLowerCase(tr);
+                    Set<String> exts = new HashSet<>();
+                    for (String e : extField.getText().toString().trim().toLowerCase(tr).split(","))
+                        if (!e.trim().isEmpty()) exts.add(e.trim().startsWith(".") ? e.trim().substring(1) : e.trim());
+                    long minBytes = 0;
+                    try { minBytes = (long) (Double.parseDouble(sizeField.getText().toString().trim()) * 1024 * 1024); } catch (Exception ignored) { }
+                    long since = 0;
+                    try { since = System.currentTimeMillis() - Long.parseLong(daysField.getText().toString().trim()) * 24L * 60 * 60 * 1000; } catch (Exception ignored) { }
+                    if (text.isEmpty() && exts.isEmpty() && minBytes <= 0 && since <= 0) return;
                     boolean deep = content.isChecked();
+                    long fMin = minBytes, fSince = since;
                     Ui.task(this, () -> {
                         List<File> hits = new ArrayList<>();
                         Engine.search(new File(base), text, deep, hits);
-                        return hits;
+                        List<File> out = new ArrayList<>();
+                        for (File f : hits) {
+                            if (f.isDirectory()) continue; // filtreler (uzantı/boyut/tarih) yalnızca dosyalar için anlamlı
+                            if (!exts.isEmpty()) {
+                                String n = f.getName().toLowerCase(tr);
+                                int dot = n.lastIndexOf('.');
+                                if (!exts.contains(dot < 0 ? "" : n.substring(dot + 1))) continue;
+                            }
+                            if (fMin > 0 && f.length() < fMin) continue;
+                            if (fSince > 0 && f.lastModified() < fSince) continue;
+                            out.add(f);
+                        }
+                        return out;
                     }, hits -> {
                         if (hits == null) return;
                         if (hits.isEmpty()) { Ui.toast(this, "Sonuç yok"); return; }
@@ -1388,6 +1425,67 @@ public class MainActivity extends BaseActivity {
                         });
                     });
                 }).show();
+    }
+
+    private static final String FILTERS_KEY = "searchFilters";
+
+    /** Kayıtlı arama filtrelerini (uzantı/boyut/gün) {ad, ext, mb, gun} olarak JSON dizisi halinde tutar. */
+    private List<org.json.JSONObject> loadFilters() {
+        List<org.json.JSONObject> r = new ArrayList<>();
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(Ui.prefs(this).getString(FILTERS_KEY, "[]"));
+            for (int i = 0; i < a.length(); i++) r.add(a.getJSONObject(i));
+        } catch (Exception ignored) { }
+        return r;
+    }
+
+    private void saveFilter(String name, String ext, String mb, String gun) {
+        List<org.json.JSONObject> all = loadFilters();
+        all.removeIf(o -> o.optString("ad").equalsIgnoreCase(name));
+        try {
+            org.json.JSONObject o = new org.json.JSONObject();
+            o.put("ad", name).put("ext", ext).put("mb", mb).put("gun", gun);
+            all.add(o);
+        } catch (Exception ignored) { }
+        org.json.JSONArray a = new org.json.JSONArray();
+        for (org.json.JSONObject o : all) a.put(o);
+        Ui.prefs(this).edit().putString(FILTERS_KEY, a.toString()).apply();
+    }
+
+    private void removeFilter(String name) {
+        List<org.json.JSONObject> all = loadFilters();
+        all.removeIf(o -> o.optString("ad").equalsIgnoreCase(name));
+        org.json.JSONArray a = new org.json.JSONArray();
+        for (org.json.JSONObject o : all) a.put(o);
+        Ui.prefs(this).edit().putString(FILTERS_KEY, a.toString()).apply();
+    }
+
+    /** Kayıtlı filtre varsa küçük etiketler (chip) halinde gösterir; dokununca alanları doldurur,
+     *  uzun basınca siler. Hiç kayıtlı filtre yoksa satır boş kalır. */
+    private void renderSavedFilters(LinearLayout row, EditText extField, EditText sizeField, EditText daysField) {
+        List<org.json.JSONObject> all = loadFilters();
+        for (org.json.JSONObject o : all) {
+            String name = o.optString("ad");
+            TextView chip = Ui.text(this, name, 12, Ui.tx(this));
+            Ui.pad(chip, 10, 4, 10, 4);
+            chip.setBackground(Ui.round(Ui.line(this), Ui.dp(this, 10)));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+            p.setMargins(0, Ui.dp(this, 6), Ui.dp(this, 8), 0);
+            chip.setOnClickListener(v -> {
+                extField.setText(o.optString("ext"));
+                sizeField.setText(o.optString("mb"));
+                daysField.setText(o.optString("gun"));
+            });
+            chip.setOnLongClickListener(v -> {
+                Ui.confirm(this, name + " silinsin mi?", "Kayıtlı filtre kaldırılır.", "Sil", () -> {
+                    removeFilter(name);
+                    row.removeAllViews();
+                    renderSavedFilters(row, extField, sizeField, daysField);
+                });
+                return true;
+            });
+            row.addView(chip, p);
+        }
     }
 
     private void analyze() {
