@@ -1587,7 +1587,9 @@ public class MainActivity extends BaseActivity {
                     () -> Ui.confirm(this, "Yer imi silinsin mi?", m, "Sil", () -> { List<String> x = marks(); x.remove(m); saveMarks(x); }));
         }
         LinearLayout tools = section(l, "Araçlar");
-        if (!premiumOn) premiumEntry(tools);
+        // Deneme süresi boyunca da kullanıcı Cihaz ID'sini görüp gerçek bir anahtar girebilsin diye
+        // bu giriş yalnızca GERÇEK bir plan (deneme değil) aktifken gizleniyor.
+        if (!Premium.isActive(this)) premiumEntry(tools);
         place(tools, R.drawable.i_trash, "Geri dönüşüm Kutusu", null, false, () -> pane().go(Bin.PATH), null);
         place(tools, R.drawable.i_layers, "Yüklü Uygulamalar", null, false, () -> startActivity(new Intent(this, AppsActivity.class).putExtra("to", pane().path)), null);
         place(tools, R.drawable.i_text, "Metin Editörü", null, false, this::newText, null);

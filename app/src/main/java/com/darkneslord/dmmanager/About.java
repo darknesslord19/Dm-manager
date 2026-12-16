@@ -69,7 +69,9 @@ final class About {
             Ui.pad(buttons, 0, 10, 0, 0);
             buttons.addView(link(a, "DAHA FAZLA", () -> edit(a, fill[0])), new LinearLayout.LayoutParams(-2, -2));
             buttons.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
-            if (!vipOn) buttons.addView(link(a, "PREMIUM'A GEÇ", () -> a.startActivity(new Intent(a, LoginActivity.class))),
+            // Deneme süresi boyunca da Cihaz ID görünebilsin/anahtar girilebilsin diye bu buton
+            // yalnızca GERÇEK bir plan (deneme değil) aktifken gizleniyor.
+            if (!Premium.isActive(a)) buttons.addView(link(a, "PREMIUM'A GEÇ", () -> a.startActivity(new Intent(a, LoginActivity.class))),
                     new LinearLayout.LayoutParams(-2, -2));
             buttons.addView(link(a, "YİNELE", () -> { fill[0].run(); Ui.toast(a, "Bilgiler yenilendi"); }));
             pairs.addView(buttons);
