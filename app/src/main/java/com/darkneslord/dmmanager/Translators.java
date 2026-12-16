@@ -25,7 +25,7 @@ final class Translators {
     static List<Translator> all(Activity a) {
         List<Translator> r = new ArrayList<>();
         for (Plugins.Info info : Plugins.installed(a))
-            if (Store.enabled(a, info.id)) for (String name : info.interfaces) {
+            if (Premium.effectiveActive(a) && Store.enabled(a, info.id)) for (String name : info.interfaces) {
                 try {
                     Object o = Plugins.create(a, info, name);
                     if (!(o instanceof BaseTranslationEngine)) continue;

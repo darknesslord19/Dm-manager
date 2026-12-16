@@ -153,5 +153,14 @@ restart; tap "Menü"; sleep 1; tap "Premium'a Geç"; sleep 2; shot x1-giris-ekra
 adb shell input swipe 540 1800 540 600 400; sleep 1; shot x2-giris-ekrani-asagi-kaydirilmis
 python3 .github/tap.py "Doğrula ve Aktifleştir"; sleep 2; shot x3-dokunma-sonrasi
 
+# Premium kilitleri: deneme süresini geçmişe çekip (bitmiş say) kilitli görünümü test et
+adb shell am force-stop $P
+adb shell "run-as $P sed -i -E 's/(name=\"trialStart\" value=\")[0-9]+/\\11000/' shared_prefs/dm.xml"
+restart; tap "Menü"; sleep 1; shot y1-kilitli-cekmece
+scrolldrawer; shot y2-kilitli-pro-rozetleri
+tap "SFTP istemcisi"; sleep 2; shot y3-premium-penceresi
+back; back; tap "Seçenekler"; sleep 1; shot y4-kilitli-secenekler
+back; restart; tap "Menü"; tap "Eklenti Yöneticisi"; sleep 3; shot y5-kilitli-eklentiler
+
 adb logcat -d > log.txt; grep -E "AndroidRuntime|dmmanager.*(Error|Exception)|dalvik.*Verif" log.txt | head -60 > shots/log.txt
 adb logcat -d -b crash > shots/cokme.txt

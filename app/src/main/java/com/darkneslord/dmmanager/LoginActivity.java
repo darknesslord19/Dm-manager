@@ -70,6 +70,15 @@ public class LoginActivity extends BaseActivity {
             banner.addView(track, new LinearLayout.LayoutParams(-1, -2));
             body.addView(banner);
             body.addView(spacer(16));
+        } else if (!Premium.lastReason(this).isEmpty()) {
+            // Lisans iptal/yasak/süre dolumu ya da uzun süre çevrimdışı kalma yüzünden kapandıysa sebebini göster.
+            LinearLayout banner = Ui.row(this);
+            banner.setBackground(Ui.round(0x22e4564a, Ui.dp(this, 12)));
+            Ui.pad(banner, 16, 14, 16, 14);
+            banner.addView(Ui.text(this, "Premium kapalı — " + Premium.lastReason(this), 13.5f, 0xffe4564a),
+                    new LinearLayout.LayoutParams(0, -2, 1));
+            body.addView(banner);
+            body.addView(spacer(16));
         }
 
         label(body, "Kullanıcı adı");

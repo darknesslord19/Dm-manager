@@ -49,6 +49,8 @@ public class MainActivity extends BaseActivity {
         build();
         if (state != null && state.getBoolean("drawer")) drawer(true);
         if (!allowed()) askPermission();
+        // Her açılışta lisansı GitHub'daki listeyle yeniden doğrula; durum değişirse çekmeceyi tazele.
+        Premium.recheck(this, this::fillDrawer);
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
@@ -353,7 +355,7 @@ public class MainActivity extends BaseActivity {
         else if (insideApk(p, i)) { }
         else if (!p.archive && e.equals("dex")) openWith(new File(i.path), null);
         else if (!p.archive && e.equals("bak")) backupFile(p, i);
-        else if (!p.archive && e.equals("mtp")) PluginActivity.install(this, new File(i.path), this::refresh);
+        else if (!p.archive && e.equals("mtp")) Premium.run(this, "Eklenti yükleme", () -> PluginActivity.install(this, new File(i.path), this::refresh));
         else if (e.matches("zip|jar|apks") && !p.archive) p.go(i.path);
         else if (!p.archive && Tile.isImage(i.name)) view(p, i);
         else if (!p.archive && Tile.isAudio(i.name)) music(p, i);
@@ -369,6 +371,7 @@ public class MainActivity extends BaseActivity {
      * açılır (ViewerActivity/MusicActivity/harici oynatıcılar sanal arşiv yollarını okuyamaz).
      */
     private void previewArchived(Engine.Item i) {
+        if (!Premium.gate(this, "Arşiv içinden önizleme")) return;
         File archive = Engine.archiveOf(i.path);
         String rel = archive == null ? i.name : i.path.substring(archive.getPath().length());
         File dest = new File(new File(getCacheDir(), "arsiv_onizleme"),
@@ -418,6 +421,7 @@ public class MainActivity extends BaseActivity {
     }
 
     private void hex(Engine.Item i) {
+        if (!Premium.gate(this, "Hex editör")) return;
         startActivity(new Intent(this, HexActivity.class).putExtra("path", i.path));
     }
 
@@ -521,21 +525,26 @@ public class MainActivity extends BaseActivity {
     }
 
     private void apkActions(Pane p, Engine.Item item) {
-        Ui.list(this, "İşlev", Arrays.asList("Hızlı düzenleme (klonla)", "APK imzala", "İmzayı doğrula", "Arşiv olarak aç",
+        // Ücretsiz: İmzayı doğrula, Arşiv olarak aç. Diğer tüm APK araçları Premium.
+        String[] names = {"Hızlı düzenleme (klonla)", "APK imzala", "İmzayı doğrula", "Arşiv olarak aç",
                 "Manifest düzenle", "Metinleri düzenle (ARSC)", "DEX düzenle (smali)",
-                "Dex Anti-Karıştırma (ad çözme)", "Xml Toplu Değiştirme", "Doküman sağlayıcı yerleştir", "HTML şifrele (AES)"), k0 -> {
-            if (k0 == 0) { QuickEdit.open(this, new File(item.path), this::refresh); return; }
-            int k = k0 - 1;
-            if (k == 5) { openWith(new File(item.path), "classes.dex"); return; }
-            if (k == 0) sign(item.path);
-            else if (k == 3) editManifest(new File(item.path));
-            else if (k == 4) strings(new File(item.path));
-            else if (k == 1) Ui.task(this, () -> Signer.verify(new File(item.path)), r -> { if (r != null) Ui.message(this, "İmza", r); });
-            else if (k == 6) deobfuscate(new File(item.path));
-            else if (k == 7) xmlBatchReplace(new File(item.path));
-            else if (k == 8) addProvider(new File(item.path));
-            else if (k == 9) htmlEncrypt(new File(item.path));
-            else p.go(item.path);
+                "Dex Anti-Karıştırma (ad çözme)", "Xml Toplu Değiştirme", "Doküman sağlayıcı yerleştir", "HTML şifrele (AES)"};
+        List<String> labels = new ArrayList<>();
+        for (int i = 0; i < names.length; i++) labels.add(i == 2 || i == 3 ? names[i] : Premium.label(this, names[i]));
+        File apk = new File(item.path);
+        Ui.list(this, "İşlev", labels, k -> {
+            if (k == 2) { Ui.task(this, () -> Signer.verify(apk), r -> { if (r != null) Ui.message(this, "İmza", r); }); return; }
+            if (k == 3) { p.go(item.path); return; }
+            if (!Premium.gate(this, names[k])) return;
+            if (k == 0) QuickEdit.open(this, apk, this::refresh);
+            else if (k == 1) sign(item.path);
+            else if (k == 4) editManifest(apk);
+            else if (k == 5) strings(apk);
+            else if (k == 6) openWith(apk, "classes.dex");
+            else if (k == 7) deobfuscate(apk);
+            else if (k == 8) xmlBatchReplace(apk);
+            else if (k == 9) addProvider(apk);
+            else if (k == 10) htmlEncrypt(apk);
         });
     }
 
@@ -616,17 +625,22 @@ public class MainActivity extends BaseActivity {
     }
 
     private void dex(File source, ArrayList<String> pick, String title) {
+        if (!Premium.gate(this, "DEX düzenle (smali)")) return;
         startActivity(new Intent(this, DexActivity.class).putExtra("source", source.getPath()).putStringArrayListExtra("dexes", pick).putExtra("title", title));
     }
 
     private void strings(File apk) {
+        if (!Premium.gate(this, "Metinleri düzenle (ARSC)")) return;
         new AlertDialog.Builder(this).setTitle("İle aç…").setSingleChoiceItems(ArscActivity.MODES, -1, (d, k) -> {
             d.dismiss();
             startActivity(new Intent(this, ArscActivity.class).putExtra("apk", apk.getPath()).putExtra("mode", ArscActivity.KEYS[k]));
         }).show();
     }
 
-    private void sign(String path) { SignDialog.open(this, new File(path), this::refresh); }
+    private void sign(String path) {
+        if (!Premium.gate(this, "APK imzala")) return;
+        SignDialog.open(this, new File(path), this::refresh);
+    }
 
     // ---- APK araçları ----
 
@@ -997,6 +1011,7 @@ public class MainActivity extends BaseActivity {
     private void batch(List<String> names) {
         Pane p = pane();
         if (readOnly(p)) return;
+        if (!Premium.gate(this, "Toplu yeniden adlandırma")) return;
         Ui.ask(this, "Toplu adlandır  {n} {name} {ext}", "dosya_{n}{ext}", pattern -> {
             List<String> news = new ArrayList<>();
             for (int i = 0; i < names.size(); i++) {
@@ -1152,12 +1167,14 @@ public class MainActivity extends BaseActivity {
         item(g, d, R.drawable.g_bookmarks, "Yer imi ekle", () -> mark(!many && i.dir ? i.path : p.path), null);
         if (!many && i.dir && !p.archive) {
             boolean locked = PinLock.isLocked(this, i.path);
+            // Kilit kaldırma ve kilitli klasöre girme premium bitse de HER ZAMAN çalışır (kullanıcı kendi dosyasına
+            // kilitli kalmasın); yalnızca YENİ kilit oluşturmak Premium.
             item(g, d, R.drawable.i_key, locked ? "Kilidi Kaldır" : "Gizli Klasör Yap", () -> {
                 if (locked) PinLock.ensureUnlocked(this, i.path, () -> {
                     PinLock.setLocked(this, i.path, false);
                     Ui.toast(this, "Kilit kaldırıldı");
                 });
-                else PinLock.ensurePinThenLock(this, i.path, () -> { });
+                else if (Premium.gate(this, "Gizli klasör (PIN kilidi)")) PinLock.ensurePinThenLock(this, i.path, () -> { });
             }, null);
         }
         LinearLayout box = Ui.column(this);
@@ -1252,7 +1269,7 @@ public class MainActivity extends BaseActivity {
         popItem(l, R.drawable.m_search, "Ara", this::search);
         File archive = p.archive ? Engine.archiveOf(p.path) : null;
         boolean apk = archive != null && Pane.ext(archive.getName()).equals("apk");
-        if (apk) popItem(l, R.drawable.m_search, "XML ara", () -> searchXml(archive));
+        if (apk) popItem(l, R.drawable.m_search, Premium.label(this, "XML ara"), () -> searchXml(archive));
         popItem(l, R.drawable.m_selall, "Hepsini seç", this::selectAll);
         popItem(l, R.drawable.i_filter, "Filtre", this::filter);
         if (archive != null) popItem(l, R.drawable.g_bolt, "Test et", () ->
@@ -1262,7 +1279,7 @@ public class MainActivity extends BaseActivity {
             popItem(l, R.drawable.g_code, "Karakter seti", () -> charset(p, archive));
             popItem(l, R.drawable.g_close, "Dosyayı kapat", () -> p.go(archive.getParent()));
         } else {
-            popItem(l, R.drawable.i_term, "Terminal aç", this::terminal);
+            popItem(l, R.drawable.i_term, Premium.label(this, "Terminal aç"), this::terminal);
             popItem(l, R.drawable.m_eye, "Gizli dosyalar  ▸", this::hiddenMenu);
             popItem(l, R.drawable.m_bmark, "Yer imi ekle", () -> mark(p.path));
             popItem(l, R.drawable.m_home, "Anasayfa yap", () -> { s.edit().putString("home", p.path).apply(); Ui.toast(this, "Anasayfa: " + p.path); });
@@ -1293,6 +1310,7 @@ public class MainActivity extends BaseActivity {
 
     /** APK içindeki ikili XML'lerde metin arar. */
     private void searchXml(File apk) {
+        if (!Premium.gate(this, "XML ara")) return;
         Ui.ask(this, "XML ara", "", q -> {
             if (q.isEmpty()) return;
             Ui.task(this, () -> ApkEdit.searchXml(apk, q), hits -> {
@@ -1372,12 +1390,12 @@ public class MainActivity extends BaseActivity {
         Ui.pad(saveLink, 0, 10, 0, 4);
         LinearLayout savedRow = Ui.row(this);
         renderSavedFilters(savedRow, extField, sizeField, daysField);
-        saveLink.setOnClickListener(v -> Ui.ask(this, "Filtre adı", "", name -> {
+        saveLink.setOnClickListener(v -> { if (Premium.gate(this, "Kayıtlı arama filtreleri")) Ui.ask(this, "Filtre adı", "", name -> {
             if (name.isEmpty()) return;
             saveFilter(name, extField.getText().toString().trim(), sizeField.getText().toString().trim(), daysField.getText().toString().trim());
             savedRow.removeAllViews();
             renderSavedFilters(savedRow, extField, sizeField, daysField);
-        }));
+        }); });
         new AlertDialog.Builder(this).setTitle("Ara: " + base)
                 .setView(Ui.boxed(this, q, content, extField, sizeField, daysField, saveLink, savedRow))
                 .setNegativeButton("İptal", null).setPositiveButton("Ara", (d, w) -> {
@@ -1391,6 +1409,8 @@ public class MainActivity extends BaseActivity {
                     try { since = System.currentTimeMillis() - Long.parseLong(daysField.getText().toString().trim()) * 24L * 60 * 60 * 1000; } catch (Exception ignored) { }
                     if (text.isEmpty() && exts.isEmpty() && minBytes <= 0 && since <= 0) return;
                     boolean deep = content.isChecked();
+                    // Ada göre basit arama ücretsiz; içerikte arama ve uzantı/boyut/tarih filtreleri Premium.
+                    if ((deep || !exts.isEmpty() || minBytes > 0 || since > 0) && !Premium.gate(this, "Gelişmiş arama (içerik ve filtreler)")) return;
                     long fMin = minBytes, fSince = since;
                     Ui.task(this, () -> {
                         List<File> hits = new ArrayList<>();
@@ -1512,6 +1532,7 @@ public class MainActivity extends BaseActivity {
     }
 
     private void terminal() {
+        if (!Premium.gate(this, "Terminal")) return;
         startActivity(new Intent(this, MonoActivity.class).putExtra("title", "Terminal").putExtra("cwd", pane().path));
     }
 
@@ -1593,20 +1614,20 @@ public class MainActivity extends BaseActivity {
         place(tools, R.drawable.i_trash, "Geri dönüşüm Kutusu", null, false, () -> pane().go(Bin.PATH), null);
         place(tools, R.drawable.i_layers, "Yüklü Uygulamalar", null, false, () -> startActivity(new Intent(this, AppsActivity.class).putExtra("to", pane().path)), null);
         place(tools, R.drawable.i_text, "Metin Editörü", null, false, this::newText, null);
-        place(tools, R.drawable.i_term, "Terminal Simülatörü", null, false, this::terminal, null);
+        pro(tools, R.drawable.i_term, "Terminal Simülatörü", this::terminal);
         place(tools, R.drawable.i_chart2, "Depolama Analizi", null, false, this::analyze, null);
-        place(tools, R.drawable.g_layers, "Klasörleri Karşılaştır", null, false,
-                () -> startActivity(new Intent(this, CompareActivity.class).putExtra("left", panes[0].path).putExtra("right", panes[1].path)), null);
+        pro(tools, R.drawable.g_layers, "Klasörleri Karşılaştır",
+                () -> startActivity(new Intent(this, CompareActivity.class).putExtra("left", panes[0].path).putExtra("right", panes[1].path)));
         place(tools, R.drawable.i_plugin, "Eklenti Yöneticisi", null, false, () -> startActivity(new Intent(this, PluginActivity.class)), null);
-        place(tools, R.drawable.g_palette, "Renk seçici", null, false, () -> startActivity(new Intent(this, ColorPickerActivity.class)), null);
-        place(tools, R.drawable.g_layers, "Düzen inceleyici", null, false, this::inspector, null);
-        place(tools, R.drawable.g_dns, "FTP sunucusu", null, false, () -> startActivity(new Intent(this, ServerActivity.class)), null);
-        place(tools, R.drawable.g_cloud, "FTP istemcisi", null, false, () -> startActivity(new Intent(this, FtpClientActivity.class).putExtra("local", pane().path)), null);
-        badge(place(tools, R.drawable.g_cloud, "SFTP istemcisi", null, false, () -> startActivity(new Intent(this, SftpClientActivity.class).putExtra("local", pane().path)), null), premiumOn);
-        badge(place(tools, R.drawable.g_cloud, "SMB istemcisi", null, false, () -> startActivity(new Intent(this, SmbClientActivity.class).putExtra("local", pane().path)), null), premiumOn);
+        pro(tools, R.drawable.g_palette, "Renk seçici", () -> startActivity(new Intent(this, ColorPickerActivity.class)));
+        pro(tools, R.drawable.g_layers, "Düzen inceleyici", this::inspector);
+        pro(tools, R.drawable.g_dns, "FTP sunucusu", () -> startActivity(new Intent(this, ServerActivity.class)));
+        pro(tools, R.drawable.g_cloud, "FTP istemcisi", () -> startActivity(new Intent(this, FtpClientActivity.class).putExtra("local", pane().path)));
+        pro(tools, R.drawable.g_cloud, "SFTP istemcisi", () -> startActivity(new Intent(this, SftpClientActivity.class).putExtra("local", pane().path)));
+        pro(tools, R.drawable.g_cloud, "SMB istemcisi", () -> startActivity(new Intent(this, SmbClientActivity.class).putExtra("local", pane().path)));
         place(tools, R.drawable.i_remote, "Uzak Yönetici", null, false, () -> soon("Uzak Yönetici"), null);
         place(tools, R.drawable.i_send, "Hızlı aktarım", null, false, () -> soon("Hızlı aktarım"), null);
-        place(tools, R.drawable.i_link, "MCP Hizmeti", null, false, () -> startActivity(new Intent(this, ServerActivity.class).putExtra("mcp", true)), null);
+        pro(tools, R.drawable.i_link, "MCP Hizmeti", () -> startActivity(new Intent(this, ServerActivity.class).putExtra("mcp", true)));
         drawer.removeAllViews();
         drawer.addView(l);
         drawer.post(() -> drawer.scrollTo(0, y));
@@ -1671,11 +1692,13 @@ public class MainActivity extends BaseActivity {
     }
 
     /** SFTP/SMB gibi premium'a bağlı araçların satırına "PRO" (kilitli) ya da "AÇIK" (premium aktif) etiketi ekler. */
-    private void badge(LinearLayout row, boolean open) {
-        if (row == null) return;
-        TextView t = Ui.bold(Ui.text(this, open ? "AÇIK" : "PRO", 10, open ? 0xff241900 : Ui.mu(this)));
+    /** Premium araç satırı: dokununca önce Premium kapısından geçer; kilitliyken sağda altın "PRO" etiketi. */
+    private void pro(LinearLayout l, int icon, String name, Runnable run) {
+        LinearLayout row = place(l, icon, name, null, false, () -> Premium.run(this, name, run), null);
+        if (row == null || Premium.effectiveActive(this)) return;
+        TextView t = Ui.bold(Ui.text(this, "PRO", 10, 0xff241900));
         Ui.pad(t, 8, 3, 8, 3);
-        t.setBackground(Ui.round(open ? 0xfff2c14e : Ui.line(this), Ui.dp(this, 7)));
+        t.setBackground(Ui.round(0xfff2c14e, Ui.dp(this, 7)));
         row.addView(t);
     }
 
@@ -1742,6 +1765,7 @@ public class MainActivity extends BaseActivity {
             "Eklenti Yöneticisi", "Uzak Yönetici", "Hızlı aktarım", "MCP Hizmeti"};
 
     private void inspector() {
+        if (!Premium.gate(this, "Düzen inceleyici")) return;
         if (InspectorService.running != null) {
             InspectorService.running.show();
             Ui.toast(this, "İncelemek istediğin uygulamaya geçip mavi düğmeye dokun");

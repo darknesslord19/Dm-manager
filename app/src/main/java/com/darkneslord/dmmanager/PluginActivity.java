@@ -36,8 +36,8 @@ public class PluginActivity extends BaseActivity {
         LinearLayout root = Ui.column(this);
         LinearLayout h = header("Eklenti Yöneticisi");
         action(h, R.drawable.m_refresh, "Yenile", this::reload);
-        action(h, R.drawable.i_plus, "Eklenti yükle", () -> Chooser.pick(this, new File(MainActivity.STORAGE), "Eklenti (.mtp ya da .zip) seç",
-                f -> f.getName().toLowerCase(Locale.ROOT).matches(".*\\.(mtp|zip)"), f -> install(this, f, this::fill)));
+        action(h, R.drawable.i_plus, "Eklenti yükle", () -> Premium.run(this, "Eklenti yükleme", () -> Chooser.pick(this, new File(MainActivity.STORAGE), "Eklenti (.mtp ya da .zip) seç",
+                f -> f.getName().toLowerCase(Locale.ROOT).matches(".*\\.(mtp|zip)"), f -> install(this, f, this::fill))));
         root.addView(h);
         LinearLayout bar = Ui.row(this);
         bar.setBackgroundColor(Ui.bar(this));
@@ -209,12 +209,17 @@ public class PluginActivity extends BaseActivity {
         Map<String, Store.Item> byId = new HashMap<>();
         if (remote != null) for (Store.Item it : remote) if (!it.id.isEmpty()) byId.put(it.id, it);
         List<Plugins.Info> all = Plugins.installed(this);
+        boolean pro = Premium.effectiveActive(this);
+        if (!pro) note("⭐ Eklentiler Premium özelliğidir. Kurulu eklentiler Premium olmadan çalışmaz, yeni eklenti kurulamaz.");
         if (all.isEmpty()) note("Kurulu eklenti yok.\n+ ile .mtp ya da .zip dosyası yükle, ya da PLUGIN sekmesinden kur.");
         for (Plugins.Info i : all) {
             android.widget.Switch on = new android.widget.Switch(this);
-            on.setChecked(Store.enabled(this, i.id));
+            on.setChecked(pro && Store.enabled(this, i.id));
             on.setContentDescription(i.name + " açık");
-            on.setOnCheckedChangeListener((v, checked) -> Store.enable(this, i.id, checked));
+            on.setOnCheckedChangeListener((v, checked) -> {
+                if (checked && !Premium.gate(this, "Eklentiler")) { v.setChecked(false); return; }
+                if (Premium.effectiveActive(this)) Store.enable(this, i.id, checked);
+            });
             LinearLayout row = card(new File(i.dir, "icon.png"), i.name, i.version, i.description, on);
             Store.Item match = byId.get(i.id);
             if (match != null && Store.outdated(this, match)) badge(row, "GÜNCELLEME VAR", 0xfff2c14e, 0xff241900);
@@ -306,6 +311,7 @@ public class PluginActivity extends BaseActivity {
 
     /** İndirip kurar; her seferinde uyarır. */
     private void fetch(List<Store.Item> items) {
+        if (!Premium.gate(this, "Eklenti kurma ve güncelleme")) return;
         String what = items.size() == 1 ? items.get(0).name : items.size() + " eklenti";
         Ui.confirm(this, "Eklenti yüklensin mi?", what
                 + "\n\nEklentiler uygulamanın bütün izinleriyle çalışır. Yalnız güvendiğin eklentileri yükle.", "Yükle", () -> {
