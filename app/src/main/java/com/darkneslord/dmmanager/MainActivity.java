@@ -1495,6 +1495,8 @@ public class MainActivity extends BaseActivity {
         place(tools, R.drawable.i_text, "Metin Editörü", null, false, this::newText, null);
         place(tools, R.drawable.i_term, "Terminal Simülatörü", null, false, this::terminal, null);
         place(tools, R.drawable.i_chart2, "Depolama Analizi", null, false, this::analyze, null);
+        place(tools, R.drawable.g_layers, "Klasörleri Karşılaştır", null, false,
+                () -> startActivity(new Intent(this, CompareActivity.class).putExtra("left", panes[0].path).putExtra("right", panes[1].path)), null);
         place(tools, R.drawable.i_plugin, "Eklenti Yöneticisi", null, false, () -> startActivity(new Intent(this, PluginActivity.class)), null);
         place(tools, R.drawable.g_palette, "Renk seçici", null, false, () -> startActivity(new Intent(this, ColorPickerActivity.class)), null);
         place(tools, R.drawable.g_layers, "Düzen inceleyici", null, false, this::inspector, null);
