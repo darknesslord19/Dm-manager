@@ -6,13 +6,5 @@
     "plan": "aylik | yillik | omur_boyu | owner",
     "bitis": "aylik/yillik planlar için bitiş tarihi, 'yyyy-MM-dd'. omur_boyu ve owner için gereksiz, boş bırakılabilir."
   },
-  "lisanslar": [
-    {
-      "anahtar": "SAHIP-MASTER-KEY",
-      "cihazId": "AE20-AFDE-85F3-4E5C",
-      "plan": "owner",
-      "bitis": "",
-      "_not": "Uygulama sahibinin kendi cihazı için süresiz owner anahtarı. Uygulamada \"SAHIP-MASTER-KEY\" anahtarını Lisans anahtarı alanına girerek aktifleştir."
-    }
-  ]
+  "lisanslar": []
 }
