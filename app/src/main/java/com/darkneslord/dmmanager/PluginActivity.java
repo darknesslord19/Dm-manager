@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.BitmapFactory;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.Editable;
@@ -204,6 +205,9 @@ public class PluginActivity extends BaseActivity {
     }
 
     private void installed() {
+        ensureRemote(); // rozetler için arka planda depo listesini de (sessizce) getir
+        Map<String, Store.Item> byId = new HashMap<>();
+        if (remote != null) for (Store.Item it : remote) if (!it.id.isEmpty()) byId.put(it.id, it);
         List<Plugins.Info> all = Plugins.installed(this);
         if (all.isEmpty()) note("Kurulu eklenti yok.\n+ ile .mtp ya da .zip dosyası yükle, ya da PLUGIN sekmesinden kur.");
         for (Plugins.Info i : all) {
@@ -211,16 +215,58 @@ public class PluginActivity extends BaseActivity {
             on.setChecked(Store.enabled(this, i.id));
             on.setContentDescription(i.name + " açık");
             on.setOnCheckedChangeListener((v, checked) -> Store.enable(this, i.id, checked));
-            card(new File(i.dir, "icon.png"), i.name, i.version, i.description, on).setOnClickListener(v -> {
+            LinearLayout row = card(new File(i.dir, "icon.png"), i.name, i.version, i.description, on);
+            Store.Item match = byId.get(i.id);
+            if (match != null && Store.outdated(this, match)) badge(row, "GÜNCELLEME VAR", 0xfff2c14e, 0xff241900);
+            else if (match != null) badge(row, "DEPO", 0xff43a047, Color.WHITE);
+            else badge(row, "HARİCİ", Ui.line(this), Ui.mu(this));
+            row.setOnClickListener(v -> {
                 List<String> items = new ArrayList<>();
+                if (match != null && Store.outdated(this, match)) items.add("Güncelle");
                 if (!i.preference.isEmpty()) items.add("Ayarlar");
                 items.add("Kaldır");
                 Ui.list(this, i.name, items, k -> {
-                    if (items.get(k).equals("Ayarlar")) settings(i);
+                    String picked = items.get(k);
+                    if (picked.equals("Güncelle")) fetch(Collections.singletonList(match));
+                    else if (picked.equals("Ayarlar")) settings(i);
                     else remove(i);
                 });
             });
         }
+    }
+
+    /** Eklenti kartına küçük bir durum rozeti ekler: güncelleme var / depo (kataloğumuzda bilinen
+     *  bir kaynaktan) / harici (bu cihaza elle/dosyadan yüklenmiş, kataloğumuzda kaydı yok). */
+    private void badge(LinearLayout row, String text, int bg, int fg) {
+        TextView t = Ui.text(this, text, 9.5f, fg);
+        t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        Ui.pad(t, 7, 3, 7, 3);
+        t.setBackground(Ui.round(bg, Ui.dp(this, 7)));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+        p.gravity = Gravity.CENTER_VERTICAL;
+        p.setMargins(Ui.dp(this, 8), 0, 0, 0);
+        row.addView(t, p);
+    }
+
+    /** "Kurulu" sekmesinde rozetler görünsün diye, PLUGIN sekmesine hiç girilmemiş olsa bile
+     *  depo listesini sessizce (bir kez) arka planda getirir. */
+    private void ensureRemote() {
+        if (remote != null || problem != null || !loaded.isEmpty()) return;
+        String link = loaded = Store.link(this);
+        Context app = getApplicationContext();
+        Ui.IO.execute(() -> {
+            List<Store.Item> result = null;
+            String error = null;
+            try { result = Store.list(app); } catch (Exception e) { error = Ui.error(e); }
+            List<Store.Item> r = result;
+            String m = error;
+            Ui.MAIN.post(() -> {
+                if (isDestroyed() || !link.equals(loaded)) return;
+                remote = r;
+                problem = m;
+                if (tab == 0) fill();
+            });
+        });
     }
 
     private void remove(Plugins.Info i) {
