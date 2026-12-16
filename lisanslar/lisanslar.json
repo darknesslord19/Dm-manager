@@ -6,5 +6,14 @@
     "plan": "aylik | yillik | omur_boyu | owner",
     "bitis": "aylik/yillik planlar için bitiş tarihi, 'yyyy-MM-dd'. omur_boyu ve owner için gereksiz, boş bırakılabilir."
   },
-  "lisanslar": []
+  "lisanslar": [
+    {
+      "anahtar": "DM-G8WY-4Z75-DDM4",
+      "cihazId": "AE20-AFDE-85F3-4E5C",
+      "plan": "aylik",
+      "bitis": "2027-12-16",
+      "kullanici": "Darknes Lord",
+      "olusturma": "2026-12-16"
+    }
+  ]
 }
