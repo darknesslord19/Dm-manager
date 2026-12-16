@@ -148,5 +148,10 @@ tap "FİLTREYİ KAYDET"; sleep 1; shot w4-kaydet-dialog
 adb shell input text "TxtFiltre"; sleep 1; tap "Tamam"; sleep 1; shot w5-kaydedildi
 back; tap "Seçenekler"; sleep 1; tap "Ara"; sleep 1; shot w6-chip-gorunuyor
 
+# Premium'a Geç ekranı: deneme süresi aktifken "Doğrula ve Aktifleştir" butonu gerçekten görünüyor mu?
+restart; tap "Menü"; sleep 1; tap "Premium'a Geç"; sleep 2; shot x1-giris-ekrani-ust
+adb shell input swipe 540 1800 540 600 400; sleep 1; shot x2-giris-ekrani-asagi-kaydirilmis
+python3 .github/tap.py "Doğrula ve Aktifleştir"; sleep 2; shot x3-dokunma-sonrasi
+
 adb logcat -d > log.txt; grep -E "AndroidRuntime|dmmanager.*(Error|Exception)|dalvik.*Verif" log.txt | head -60 > shots/log.txt
 adb logcat -d -b crash > shots/cokme.txt
