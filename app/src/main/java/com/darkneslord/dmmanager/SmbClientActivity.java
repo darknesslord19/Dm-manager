@@ -40,7 +40,8 @@ public class SmbClientActivity extends BaseActivity {
         local = getIntent().getStringExtra("local");
         if (local == null || !new java.io.File(local).isDirectory()) local = "/storage/emulated/0/Download";
         LinearLayout root = Ui.column(this);
-        LinearLayout h = header("SMB istemcisi");
+        String named = getIntent().getStringExtra("title");
+        LinearLayout h = header(named != null ? named : "SMB istemcisi");
         action(h, R.drawable.g_upload, "Yükle", this::upload);
         action(h, R.drawable.g_add, "Yeni klasör", () -> Ui.ask(this, "Klasör adı", "", n -> run(() -> { share.mkdir(join(path, n)); refresh(); })));
         root.addView(h);
@@ -99,9 +100,15 @@ public class SmbClientActivity extends BaseActivity {
 
     private void connect() {
         android.content.SharedPreferences s = Ui.prefs(this);
-        EditText host = Ui.field(this, s.getString("mHost", ""), "Sunucu (ör. 192.168.1.10)");
-        EditText shareName = Ui.field(this, s.getString("mShare", ""), "Paylaşım adı");
-        EditText user = Ui.field(this, s.getString("mUser", ""), "Kullanıcı adı");
+        android.content.Intent in = getIntent();
+        boolean saved = in.hasExtra("host"); // çekmecedeki kayıtlı ağ depolama alanından açıldı
+        if (saved && in.getStringExtra("pass") != null) {
+            open(in.getStringExtra("host"), in.getStringExtra("share"), in.getStringExtra("user"), in.getStringExtra("pass"));
+            return;
+        }
+        EditText host = Ui.field(this, saved ? in.getStringExtra("host") : s.getString("mHost", ""), "Sunucu (ör. 192.168.1.10)");
+        EditText shareName = Ui.field(this, saved ? in.getStringExtra("share") : s.getString("mShare", ""), "Paylaşım adı");
+        EditText user = Ui.field(this, saved ? in.getStringExtra("user") : s.getString("mUser", ""), "Kullanıcı adı");
         EditText pass = Ui.field(this, "", "Parola (saklanmaz)");
         pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         new AlertDialog.Builder(this).setTitle("SMB bağlantısı").setView(Ui.boxed(this, host, shareName, user, pass))
@@ -109,15 +116,19 @@ public class SmbClientActivity extends BaseActivity {
                 .setPositiveButton("Bağlan", (d, w) -> {
                     String h = host.getText().toString().trim(), sh = shareName.getText().toString().trim(), u = user.getText().toString().trim();
                     String pw = pass.getText().toString();
-                    s.edit().putString("mHost", h).putString("mShare", sh).putString("mUser", u).apply();
-                    run(() -> {
-                        client = new SMBClient();
-                        connection = client.connect(h);
-                        session = connection.authenticate(new AuthenticationContext(u, pw.toCharArray(), null));
-                        share = (DiskShare) session.connectShare(sh);
-                        go("");
-                    });
+                    if (!saved) s.edit().putString("mHost", h).putString("mShare", sh).putString("mUser", u).apply();
+                    open(h, sh, u, pw);
                 }).show();
+    }
+
+    private void open(String h, String sh, String u, String pw) {
+        run(() -> {
+            client = new SMBClient();
+            connection = client.connect(h);
+            session = connection.authenticate(new AuthenticationContext(u, pw.toCharArray(), null));
+            share = (DiskShare) session.connectShare(sh);
+            go("");
+        });
     }
 
     private void go(String p) { path = p; refresh(); }

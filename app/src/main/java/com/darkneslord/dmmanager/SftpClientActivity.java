@@ -34,7 +34,8 @@ public class SftpClientActivity extends BaseActivity {
         local = getIntent().getStringExtra("local");
         if (local == null || !new File(local).isDirectory()) local = "/storage/emulated/0/Download";
         LinearLayout root = Ui.column(this);
-        LinearLayout h = header("SFTP istemcisi");
+        String named = getIntent().getStringExtra("title");
+        LinearLayout h = header(named != null ? named : "SFTP istemcisi");
         action(h, R.drawable.g_upload, "Yükle", this::upload);
         action(h, R.drawable.g_add, "Yeni klasör", () -> Ui.ask(this, "Klasör adı", "", n -> run(() -> { sftp.mkdir(join(path, n)); refresh(); })));
         root.addView(h);
@@ -77,9 +78,15 @@ public class SftpClientActivity extends BaseActivity {
 
     private void connect() {
         android.content.SharedPreferences s = Ui.prefs(this);
-        EditText host = Ui.field(this, s.getString("sHost", ""), "Sunucu (ör. 192.168.1.10)");
-        EditText port = Ui.field(this, s.getString("sPort", "22"), "Port");
-        EditText user = Ui.field(this, s.getString("sUser", ""), "Kullanıcı adı");
+        android.content.Intent in = getIntent();
+        boolean saved = in.hasExtra("host"); // çekmecedeki kayıtlı ağ depolama alanından açıldı
+        if (saved && in.getStringExtra("pass") != null) {
+            open(in.getStringExtra("host"), in.getStringExtra("port"), in.getStringExtra("user"), in.getStringExtra("pass"));
+            return;
+        }
+        EditText host = Ui.field(this, saved ? in.getStringExtra("host") : s.getString("sHost", ""), "Sunucu (ör. 192.168.1.10)");
+        EditText port = Ui.field(this, saved ? in.getStringExtra("port") : s.getString("sPort", "22"), "Port");
+        EditText user = Ui.field(this, saved ? in.getStringExtra("user") : s.getString("sUser", ""), "Kullanıcı adı");
         EditText pass = Ui.field(this, "", "Parola (saklanmaz)");
         port.setInputType(InputType.TYPE_CLASS_NUMBER);
         pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
@@ -88,17 +95,21 @@ public class SftpClientActivity extends BaseActivity {
                 .setPositiveButton("Bağlan", (d, w) -> {
                     String h = host.getText().toString().trim(), u = user.getText().toString().trim(), pt = port.getText().toString().trim();
                     String pw = pass.getText().toString();
-                    s.edit().putString("sHost", h).putString("sPort", pt).putString("sUser", u).apply();
-                    run(() -> {
-                        ssh = new SSHClient();
-                        ssh.addHostKeyVerifier(new PromiscuousVerifier());
-                        ssh.setConnectTimeout(10000);
-                        ssh.connect(h, pt.isEmpty() ? 22 : Integer.parseInt(pt));
-                        ssh.authPassword(u, pw);
-                        sftp = ssh.newSFTPClient();
-                        go("/");
-                    });
+                    if (!saved) s.edit().putString("sHost", h).putString("sPort", pt).putString("sUser", u).apply();
+                    open(h, pt, u, pw);
                 }).show();
+    }
+
+    private void open(String h, String pt, String u, String pw) {
+        run(() -> {
+            ssh = new SSHClient();
+            ssh.addHostKeyVerifier(new PromiscuousVerifier());
+            ssh.setConnectTimeout(10000);
+            ssh.connect(h, pt == null || pt.isEmpty() ? 22 : Integer.parseInt(pt.trim()));
+            ssh.authPassword(u, pw);
+            sftp = ssh.newSFTPClient();
+            go("/");
+        });
     }
 
     private void go(String p) { path = p; refresh(); }

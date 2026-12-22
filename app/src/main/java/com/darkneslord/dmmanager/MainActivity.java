@@ -1236,14 +1236,61 @@ public class MainActivity extends BaseActivity {
 
     private void saveMarks(List<String> m) { Ui.prefs(this).edit().putString("marks", TextUtils.join("\n", m)).apply(); }
 
-    private void mark(String path) {
+    private static final int REQ_LOCAL_STORAGE = 7301;
+
+    /** MT Manager'daki gibi: sistemin klasör seçicisini açar; seçilen klasör çekmecede "Yerel" altına eklenir. */
+    private void pickFolder() {
+        try {
+            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                            | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), REQ_LOCAL_STORAGE);
+        } catch (Exception e) {
+            Ui.toast(this, "Klasör seçici açılamadı");
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_LOCAL_STORAGE || res != RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        try {
+            getContentResolver().takePersistableUriPermission(uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        } catch (Exception ignored) { }
+        String path = treePath(uri);
+        if (path == null || !new File(path).isDirectory()) {
+            Ui.toast(this, "Bu konum bir dosya yolu olarak eklenemiyor (yalnızca telefon belleği, SD kart ve USB klasörleri)");
+            return;
+        }
+        if (marks().contains(path)) { Ui.toast(this, "Bu klasör zaten ekli"); return; }
+        mark(path, "Yerel depolama eklendi: " + new File(path).getName());
+        fillDrawer();
+        drawer(true);
+    }
+
+    /** "primary:Download/X" -> /storage/emulated/0/Download/X ; "0DD2-1674:apks" -> /storage/0DD2-1674/apks */
+    private static String treePath(Uri uri) {
+        if (!"com.android.externalstorage.documents".equals(uri.getAuthority())) return null;
+        String id;
+        try { id = android.provider.DocumentsContract.getTreeDocumentId(uri); } catch (Exception e) { return null; }
+        int c = id.indexOf(':');
+        if (c < 0) return null;
+        String vol = id.substring(0, c), rel = id.substring(c + 1);
+        String base = vol.equalsIgnoreCase("primary") ? "/storage/emulated/0" : "/storage/" + vol;
+        return rel.isEmpty() ? base : base + "/" + rel;
+    }
+
+    private void mark(String path) { mark(path, "Yer imi eklendi"); }
+
+    private void mark(String path, String message) {
         List<String> m = marks();
         // Sona eklenen yer imi son grubun içine düşmesin.
         int end = 0;
         while (end < m.size() && !m.get(end).startsWith(Sheet.GROUP)) end++;
         if (!m.contains(path)) m.add(Ui.prefs(this).getBoolean("marksTop", false) ? 0 : end, path);
         saveMarks(m);
-        Ui.toast(this, "Yer imi eklendi");
+        Ui.toast(this, message);
     }
 
     // ---- üç nokta menüsü ----
@@ -1607,6 +1654,23 @@ public class MainActivity extends BaseActivity {
             place(local, R.drawable.i_folder, n.isEmpty() ? "/" : n, m, false, () -> pane().go(m),
                     () -> Ui.confirm(this, "Yer imi silinsin mi?", m, "Sil", () -> { List<String> x = marks(); x.remove(m); saveMarks(x); }));
         }
+        for (String g : NetStore.allGroups(this)) {
+            List<org.json.JSONObject> items = NetStore.inGroup(this, g);
+            boolean def = g.equals(NetStore.DEFAULT_GROUP);
+            if (def && items.isEmpty()) continue; // boş varsayılan "Ağ" grubu gösterilmez
+            LinearLayout net = section(l, g, def ? null : () -> NetStore.groupMenu(this, g, this::fillDrawer));
+            for (org.json.JSONObject e : items) {
+                String type = NetStore.typeName(e.optString("tur"));
+                place(net, R.drawable.g_cloud, NetStore.title(e), NetStore.address(e), false,
+                        () -> Premium.run(this, type + " bağlantısı", () -> NetStore.open(this, e, pane().path)),
+                        () -> NetStore.menu(this, e, this::fillDrawer));
+            }
+            if (items.isEmpty()) {
+                TextView empty = Ui.text(this, "Boş grup. ⋮ > Ağ depolama alanı ekle ile bağlantı ekleyebilirsin. Grubu düzenlemek için başlığına uzun bas.", 12, Ui.mu(this));
+                Ui.pad(empty, 16, 4, 16, 10);
+                net.addView(empty);
+            }
+        }
         LinearLayout tools = section(l, "Araçlar");
         premiumEntry(tools); // premium değilken "Premium'a Geç", aktifken "Premium · <süre>" (hesap/lisans ekranı)
         place(tools, R.drawable.i_trash, "Geri dönüşüm Kutusu", null, false, () -> pane().go(Bin.PATH), null);
@@ -1631,7 +1695,10 @@ public class MainActivity extends BaseActivity {
         drawer.post(() -> drawer.scrollTo(0, y));
     }
 
-    private LinearLayout section(LinearLayout l, String name) {
+    private LinearLayout section(LinearLayout l, String name) { return section(l, name, null); }
+
+    /** onLong: başlığa uzun basınca (ör. ağ grubunu yeniden adlandır / sil). */
+    private LinearLayout section(LinearLayout l, String name, Runnable onLong) {
         LinearLayout body = Ui.column(this);
         LinearLayout h = Ui.row(this);
         Ui.pad(h, 16, 12, 16, 6);
@@ -1649,6 +1716,7 @@ public class MainActivity extends BaseActivity {
             body.setVisibility(now ? View.GONE : View.VISIBLE);
             chev.setRotation(now ? 180 : 0);
         });
+        if (onLong != null) h.setOnLongClickListener(v -> { onLong.run(); return true; });
         l.addView(h);
         l.addView(body);
         return body;
@@ -1729,9 +1797,9 @@ public class MainActivity extends BaseActivity {
             Ui.prefs(this).edit().putInt("theme", follow ? (Ui.dark(this) ? 2 : 1) : 0).apply();
             recreate();
         });
-        drawerItem(l, R.drawable.g_add, "Ağ depolama alanı ekle", Ui.text(this, "▸", 14, Ui.mu(this)), () -> soon("Ağ depolama"));
-        drawerItem(l, R.drawable.g_add, "Yerel depolama ekle", null, () -> { mark(pane().path); fillDrawer(); });
-        drawerItem(l, R.drawable.i_folder, "Ağ grubu ekle", null, () -> soon("Ağ grubu"));
+        drawerItem(l, R.drawable.g_add, "Ağ depolama alanı ekle", Ui.text(this, "▸", 14, Ui.mu(this)), () -> NetStore.add(this, this::fillDrawer));
+        drawerItem(l, R.drawable.g_add, "Yerel depolama ekle", null, this::pickFolder);
+        drawerItem(l, R.drawable.i_folder, "Ağ grubu ekle", null, () -> NetStore.addGroup(this, this::fillDrawer));
         drawerItem(l, R.drawable.g_build, "Araçlar grubunu yönet", null, this::manageTools);
         drawerItem(l, R.drawable.g_settings, "Tercihler", null, () -> startActivity(new Intent(this, PrefsActivity.class)));
         ScrollView sv = new ScrollView(this);
@@ -1759,7 +1827,7 @@ public class MainActivity extends BaseActivity {
     }
 
     private static final String[] TOOLS = {"Geri dönüşüm Kutusu", "Yüklü Uygulamalar", "Metin Editörü", "Terminal Simülatörü",
-            "Depolama Analizi", "Renk seçici", "Düzen inceleyici", "FTP sunucusu", "FTP istemcisi", "SFTP istemcisi", "SMB istemcisi",
+            "Depolama Analizi", "Klasörleri Karşılaştır", "Renk seçici", "Düzen inceleyici", "FTP sunucusu", "FTP istemcisi", "SFTP istemcisi", "SMB istemcisi",
             "Eklenti Yöneticisi", "Uzak Yönetici", "Hızlı aktarım", "MCP Hizmeti"};
 
     private void inspector() {

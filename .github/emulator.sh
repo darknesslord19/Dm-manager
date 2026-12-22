@@ -174,5 +174,20 @@ premium on; restart; tap "Menü"; sleep 1; shot y7-premium-cekmece
 tap "Premium · Sonsuz"; sleep 2; shot y8-hesap-aktif
 back; tap "Menü"; sleep 1
 
+# Çekmece ⋮ menüsü: ağ grubu, ağ depolama alanı, yerel depolama, araçlar grubu (premium açık)
+restart; tap "Menü"; sleep 1; tap "Çekmece seçenekleri"; sleep 1; shot z1-cekmece-menu
+tap "Ağ grubu ekle"; sleep 1; adb shell input text "Ev"; sleep 1; tap "Tamam"; sleep 2; shot z2-grup-eklendi
+tap "Çekmece seçenekleri"; sleep 1; tap "Ağ depolama alanı ekle"; sleep 1; shot z3-tur-secimi
+tap "SFTP"; sleep 1; shot z4-sftp-formu
+python3 .github/tap.py "#1"; adb shell input text "Test%sSunucu"; sleep 1
+python3 .github/tap.py "#2"; adb shell input text "127.0.0.1"; sleep 1
+python3 .github/tap.py "#4"; adb shell input text "deneme"; sleep 1
+python3 .github/tap.py "#5"; adb shell input text "parola"; sleep 1
+tap "Grup: Ağ  ▾"; sleep 1; tap "Ev"; sleep 1; shot z5-form-dolu
+tap "Kaydet"; sleep 2; shot z6-cekmecede-baglanti
+tap "Test Sunucu"; sleep 6; shot z7-otomatik-baglanti
+back; tap "Menü"; sleep 1; tap "Çekmece seçenekleri"; sleep 1; tap "Araçlar grubunu yönet"; sleep 1; shot z8-araclar-grubu
+tap "İptal"; sleep 1; tap "Çekmece seçenekleri"; sleep 1; tap "Yerel depolama ekle"; sleep 4; shot z9-klasor-secici
+
 adb logcat -d > log.txt; grep -E "AndroidRuntime|dmmanager.*(Error|Exception)|dalvik.*Verif" log.txt | head -60 > shots/log.txt
 adb logcat -d -b crash > shots/cokme.txt

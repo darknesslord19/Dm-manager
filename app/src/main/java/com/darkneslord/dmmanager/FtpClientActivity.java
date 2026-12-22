@@ -11,11 +11,14 @@ import java.util.concurrent.Executors;
 import org.apache.commons.net.ftp.FTP;
 import org.apache.commons.net.ftp.FTPClient;
 import org.apache.commons.net.ftp.FTPFile;
+import org.apache.commons.net.ftp.FTPSClient;
 
 /** Basit FTP istemcisi: gez, indir, yükle, sil, adlandır. */
 public class FtpClientActivity extends BaseActivity {
     private final ExecutorService net = Executors.newSingleThreadExecutor();
-    private final FTPClient ftp = new FTPClient();
+    /** Çekmecedeki kayıtlı bağlantı FTPS ise (tls) açık TLS istemcisi kullanılır. */
+    private FTPClient ftp = new FTPClient();
+    private boolean tls;
     private final List<FTPFile> files = new ArrayList<>();
     private ArrayAdapter<String> adapter;
     private TextView path;
@@ -26,9 +29,12 @@ public class FtpClientActivity extends BaseActivity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         local = getIntent().getStringExtra("local");
+        tls = getIntent().getBooleanExtra("tls", false);
+        if (tls) ftp = new FTPSClient(false);
         if (local == null || !new File(local).isDirectory()) local = "/storage/emulated/0/Download";
         LinearLayout root = Ui.column(this);
-        LinearLayout h = header("FTP istemcisi");
+        String named = getIntent().getStringExtra("title");
+        LinearLayout h = header(named != null ? named : tls ? "FTPS istemcisi" : "FTP istemcisi");
         action(h, R.drawable.g_upload, "Yükle", this::upload);
         action(h, R.drawable.g_add, "Yeni klasör", () -> Ui.ask(this, "Klasör adı", "", n -> run(() -> { check(ftp.makeDirectory(n)); refresh(); })));
         root.addView(h);
@@ -61,29 +67,43 @@ public class FtpClientActivity extends BaseActivity {
 
     private void connect() {
         android.content.SharedPreferences s = Ui.prefs(this);
-        EditText host = Ui.field(this, s.getString("cHost", ""), "Sunucu (ör. 192.168.1.10)");
-        EditText port = Ui.field(this, s.getString("cPort", "21"), "Port");
-        EditText user = Ui.field(this, s.getString("cUser", "anonymous"), "Kullanıcı adı");
+        android.content.Intent in = getIntent();
+        boolean saved = in.hasExtra("host"); // çekmecedeki kayıtlı ağ depolama alanından açıldı
+        if (saved && in.getStringExtra("pass") != null) {
+            open(in.getStringExtra("host"), in.getStringExtra("port"), in.getStringExtra("user"), in.getStringExtra("pass"));
+            return;
+        }
+        EditText host = Ui.field(this, saved ? in.getStringExtra("host") : s.getString("cHost", ""), "Sunucu (ör. 192.168.1.10)");
+        EditText port = Ui.field(this, saved ? in.getStringExtra("port") : s.getString("cPort", "21"), "Port");
+        EditText user = Ui.field(this, saved ? in.getStringExtra("user") : s.getString("cUser", "anonymous"), "Kullanıcı adı");
         EditText pass = Ui.field(this, "", "Parola (saklanmaz)");
         port.setInputType(InputType.TYPE_CLASS_NUMBER);
         pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        new AlertDialog.Builder(this).setTitle("FTP bağlantısı").setView(Ui.boxed(this, host, port, user, pass))
+        new AlertDialog.Builder(this).setTitle(tls ? "FTPS bağlantısı" : "FTP bağlantısı").setView(Ui.boxed(this, host, port, user, pass))
                 .setNegativeButton("İptal", (d, w) -> finish())
                 .setPositiveButton("Bağlan", (d, w) -> {
                     String h = host.getText().toString().trim().replaceFirst("^ftp://", ""), u = user.getText().toString().trim();
                     String pw = pass.getText().toString(), pt = port.getText().toString();
-                    s.edit().putString("cHost", h).putString("cPort", pt).putString("cUser", u).apply();
-                    run(() -> {
-                        ftp.setConnectTimeout(10000);
-                        ftp.setDefaultTimeout(20000);
-                        ftp.setControlEncoding("UTF-8");
-                        ftp.connect(h, pt.isEmpty() ? 21 : Integer.parseInt(pt));
-                        check(ftp.login(u, pw));
-                        ftp.enterLocalPassiveMode();
-                        ftp.setFileType(FTP.BINARY_FILE_TYPE);
-                        refresh();
-                    });
+                    if (!saved) s.edit().putString("cHost", h).putString("cPort", pt).putString("cUser", u).apply();
+                    open(h, pt, u, pw);
                 }).show();
+    }
+
+    private void open(String h, String pt, String u, String pw) {
+        run(() -> {
+            ftp.setConnectTimeout(10000);
+            ftp.setDefaultTimeout(20000);
+            ftp.setControlEncoding("UTF-8");
+            ftp.connect(h, pt == null || pt.isEmpty() ? 21 : Integer.parseInt(pt.trim()));
+            check(ftp.login(u, pw));
+            if (tls) { // veri kanalı da şifreli olsun
+                ((FTPSClient) ftp).execPBSZ(0);
+                ((FTPSClient) ftp).execPROT("P");
+            }
+            ftp.enterLocalPassiveMode();
+            ftp.setFileType(FTP.BINARY_FILE_TYPE);
+            refresh();
+        });
     }
 
     private void check(boolean ok) throws IOException {
