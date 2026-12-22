@@ -890,28 +890,64 @@ public class EditorActivity extends BaseActivity {
         }
     }
 
+    /** MT'deki "Küçük Talimatlar": başlıkta arama, mavi komut başlığı ve altında açıklama. */
     private void instructions() {
-        EditText q = Ui.field(this, "", "Komut ara (ör. invoke)");
-        TextView result = Ui.text(this, "", 14, Ui.tx(this));
-        result.setTextIsSelectable(true);
+        int accent = 0xff42a5f5;
+        LinearLayout title = Ui.row(this);
+        Ui.pad(title, 24, 18, 12, 6);
+        TextView name = Ui.text(this, "Küçük Talimatlar", 22, Ui.tx(this));
+        title.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+        EditText q = Ui.field(this, "", "Komut ya da açıklama ara");
+        q.setVisibility(View.GONE);
+        title.addView(q, new LinearLayout.LayoutParams(0, -2, 1));
+        title.addView(Ui.button(this, R.drawable.i_search, Ui.tx(this), "Ara", () -> {
+            boolean open = q.getVisibility() != View.VISIBLE;
+            q.setVisibility(open ? View.VISIBLE : View.GONE);
+            name.setVisibility(open ? View.GONE : View.VISIBLE);
+            if (open) { q.requestFocus(); ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(q, 0); }
+            else q.setText("");
+        }), Ui.dp(this, 48), Ui.dp(this, 48));
+
+        LinearLayout list = Ui.column(this);
+        Ui.pad(list, 24, 4, 24, 12);
         ScrollView scroll = new ScrollView(this);
-        scroll.addView(result);
-        LinearLayout box = Ui.boxed(this, q);
-        box.addView(scroll, -1, Ui.dp(this, 320));
-        Runnable fill = () -> {
-            String s = q.getText().toString().trim().toLowerCase(new Locale("en"));
-            StringBuilder b = new StringBuilder();
-            for (String[] i : Opcode.INSTRUCTIONS)
-                if (i[0].contains(s) || i[1].toLowerCase(new Locale("tr")).contains(s)) b.append(i[0]).append('\n').append(i[1]).append("\n\n");
-            result.setText(b.length() == 0 ? "Bulunamadı" : b.toString());
-        };
+        scroll.addView(list);
+        List<View[]> rows = new ArrayList<>();
+        for (String[] i : Opcode.INSTRUCTIONS) {
+            boolean section = i[0].startsWith("#");
+            TextView h = Ui.text(this, section ? i[0].substring(1) : i[0], 17, accent);
+            Ui.pad(h, 0, 10, 0, 2);
+            TextView d = Ui.text(this, i[1], 14, Ui.tx(this));
+            d.setLineSpacing(0, 1.15f);
+            d.setTextIsSelectable(true);
+            // başlığa uzun basınca komutu kopyala
+            if (!section) h.setOnLongClickListener(v -> { Dialogs.copy(this, "Komut", i[0].split(" ")[0]); return true; });
+            list.addView(h);
+            list.addView(d);
+            rows.add(new View[]{h, d});
+        }
+        TextView none = Ui.text(this, "Bulunamadı", 14, Ui.mu(this));
+        none.setVisibility(View.GONE);
+        Ui.pad(none, 0, 16, 0, 0);
+        list.addView(none);
         q.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
-            @Override public void afterTextChanged(Editable e) { fill.run(); }
+            @Override public void afterTextChanged(Editable e) {
+                String f = e.toString().trim().toLowerCase(new Locale("tr"));
+                int shown = 0;
+                for (int k = 0; k < rows.size(); k++) {
+                    String[] i = Opcode.INSTRUCTIONS[k];
+                    boolean on = f.isEmpty() || i[0].toLowerCase(new Locale("tr")).contains(f) || i[1].toLowerCase(new Locale("tr")).contains(f);
+                    rows.get(k)[0].setVisibility(on ? View.VISIBLE : View.GONE);
+                    rows.get(k)[1].setVisibility(on ? View.VISIBLE : View.GONE);
+                    if (on) shown++;
+                }
+                none.setVisibility(shown == 0 ? View.VISIBLE : View.GONE);
+                scroll.scrollTo(0, 0);
+            }
         });
-        fill.run();
-        new AlertDialog.Builder(this).setTitle("Talimat sorgusu").setView(box).setPositiveButton("Kapat", null).show();
+        new AlertDialog.Builder(this).setCustomTitle(title).setView(scroll).setPositiveButton("Kapat", null).show();
     }
 
     private void find() { if (loaded) finder.open(); }

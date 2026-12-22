@@ -199,6 +199,9 @@ tap "Seçenekler"; sleep 1; shot d2-secenekler; tap "SMALI'den JAVA'ya"; sleep 2
 tap "Tüm sınıf"; sleep 15; shot d4-java-sonuc
 back; sleep 1; tap "Seçenekler"; sleep 1; tap "Akış diyagramı"; sleep 2; shot d5-metot-secimi
 tap "topla(I)I"; sleep 10; shot d6-akis-diyagrami
+back; sleep 1; tap "Seçenekler"; sleep 1; tap "Talimat sorgusu"; sleep 2; shot d7-kucuk-talimatlar
+adb shell input swipe 540 1700 540 500 300; sleep 1; shot d8-talimatlar-kaydirma
+tap "Ara"; sleep 1; adb shell input text "if-"; sleep 2; shot d9-talimat-arama; back; back; sleep 1
 
 # Renk seçici: iki mod arasında seçim; büyüteçli seçici (ScreenColorPicker uyarlaması)
 adb shell appops set $P SYSTEM_ALERT_WINDOW allow
