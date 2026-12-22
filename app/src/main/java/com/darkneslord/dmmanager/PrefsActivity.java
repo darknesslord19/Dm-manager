@@ -62,6 +62,10 @@ public class PrefsActivity extends BaseActivity {
         toggle("Varsayılan olarak geri dönüşüm kutusu", "Silerken \"Geri dönüşüm kutusuna taşı\" işaretli gelir.", "binDefault", true);
         toggle("Silme uyarısını göster", "Kalıcı silmede kırmızı bir uyarı görünür.", "warnDelete", true);
 
+        category("Araçlar ve hareketler");
+        toggle("İşlev çubuğu", "Metin ve DEX editörünün altında düzenlenebilir düğme çubuğu.", "fbOn", true);
+        option("İşlev çubuğunu düzenle", "Düğme ekle, grupla; MT işlev çubuğu .json dosyası içe al / dışa ver.", () -> startActivity(new Intent(this, FuncBarActivity.class)));
+
         category("Yerimleri & alt çubuk");
         toggle("Yeni yer imlerini üste ekle", "Yeni yer imleri listenin üstüne eklenir.", "marksTop", false);
         choice("Alt araç çubuğunun alt kenar boşluğu", "barGap", 0, new String[]{"0 dp", "12 dp", "24 dp"}, new int[]{0, 12, 24});

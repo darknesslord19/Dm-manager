@@ -107,7 +107,9 @@ public class EditorActivity extends BaseActivity {
             @Override public void onDestroyActionMode(ActionMode mode) { }
         });
         root.addView(suggestBar(), -1, Ui.dp(this, 36));
-        root.addView(symbols(), -1, Ui.dp(this, 38));
+        barHolder = new FrameLayout(this);
+        root.addView(barHolder, -1, Ui.dp(this, 38));
+        fillBar();
         finder = new FindBar(this, new FindBar.Host() {
             @Override public CharSequence text() { return code.getText(); }
             @Override public int selectionStart() { return Math.max(0, Math.min(code.getSelectionStart(), code.getSelectionEnd())); }
@@ -160,21 +162,208 @@ public class EditorActivity extends BaseActivity {
         return v;
     }
 
-    private View symbols() {
+    // ---- İşlev çubuğu (MT uyumlu; Tercihler › Araçlar ve hareketler) ----
+
+    private FrameLayout barHolder;
+    private String barShown;
+
+    private void fillBar() {
+        String now = Ui.prefs(this).getString("fbGroups", "") + Ui.prefs(this).getInt("fbCur", 0) + FuncBar.enabled(this);
+        if (now.equals(barShown)) return;
+        barShown = now;
+        barHolder.removeAllViews();
+        barHolder.setVisibility(FuncBar.enabled(this) ? View.VISIBLE : View.GONE);
+        if (!FuncBar.enabled(this)) return;
         HorizontalScrollView scroll = new HorizontalScrollView(this);
         scroll.setHorizontalScrollBarEnabled(false);
         scroll.setBackgroundColor(Ui.dark(this) ? 0xff252525 : 0xffffffff);
         LinearLayout row = Ui.row(this);
         int width = getResources().getDisplayMetrics().widthPixels / 8;
-        for (String s : new String[]{"→", "/", "+", "-", "*", "=", "<", ">", "{", "}", "(", ")", ";", "\"", "'", ".", ",", ":", "_", "#", "$", "[", "]"}) {
-            TextView t = Ui.text(this, s, 17, Ui.tx(this));
+        List<FuncBar.Group> groups = FuncBar.groups(this);
+        org.json.JSONArray items = groups.get(FuncBar.current(this, groups.size())).items;
+        for (int i = 0; i < items.length(); i++) {
+            org.json.JSONObject o = items.optJSONObject(i);
+            if (o == null) continue;
+            TextView t = Ui.text(this, o.optString("b", "?"), 17, Ui.tx(this));
             t.setGravity(Gravity.CENTER);
+            t.setSingleLine(true);
+            t.setMinWidth(width);
+            Ui.pad(t, 6, 0, 6, 0);
             Ui.ripple(t);
-            t.setOnClickListener(v -> insert(s.equals("→") ? "    " : s));
-            row.addView(t, width, -1);
+            t.setOnClickListener(v -> barAction(o, false));
+            t.setOnLongClickListener(v -> {
+                int g = o.optInt("g", FuncBar.NONE);
+                if (g == FuncBar.NONE) return false;
+                barAction(o, true);
+                return true;
+            });
+            row.addView(t, -2, -1);
         }
+        // grup değiştir / düzenle
+        TextView more = Ui.text(this, "⋯", 18, Ui.mu(this));
+        more.setGravity(Gravity.CENTER);
+        Ui.ripple(more);
+        more.setOnClickListener(v -> {
+            List<String> names = new ArrayList<>();
+            for (FuncBar.Group g : groups) names.add(g.name);
+            names.add("İşlev çubuğunu düzenle");
+            Ui.list(this, "İşlev çubuğu", names, k -> {
+                if (k == groups.size()) startActivity(new Intent(this, FuncBarActivity.class));
+                else { FuncBar.setCurrent(this, k); fillBar(); }
+            });
+        });
+        row.addView(more, width, -1);
         scroll.addView(row, -2, -1);
-        return scroll;
+        barHolder.addView(scroll, -1, -1);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (barHolder != null) fillBar();
+    }
+
+    private void barAction(org.json.JSONObject o, boolean longPress) {
+        int op = longPress ? o.optInt("g") : o.optInt("a");
+        if (op == FuncBar.REPEAT) { longPress = false; op = o.optInt("a"); }
+        String text = longPress ? o.optString("h", "") : o.optString("c", "");
+        org.json.JSONObject f = longPress ? o.optJSONObject("i") : o.optJSONObject("f");
+        runBar(op, text, f);
+    }
+
+    private void runBar(int op, String text, org.json.JSONObject f) {
+        if (!loaded) return;
+        Editable t = code.getText();
+        int a = Math.max(0, Math.min(code.getSelectionStart(), code.getSelectionEnd()));
+        int b = Math.max(0, Math.max(code.getSelectionStart(), code.getSelectionEnd()));
+        int ls = code.lineStart(code.lineOf(a)), le = ls;
+        while (le < t.length() && t.charAt(le) != '\n') le++;
+        switch (op) {
+            case FuncBar.TEXT: barText(text, a, b); break;
+            case FuncBar.REPLACE: barReplace(f, a, b, ls, le); break;
+            case FuncBar.DELETE_LINE: tool(2); break;
+            case 100: if (b > a) Dialogs.copy(this, "Metin", t.subSequence(a, b)); break;
+            case 101: if (b > a && editable()) { Dialogs.copy(this, "Metin", t.subSequence(a, b)); t.delete(a, b); } break;
+            case 102: {
+                ClipData c = getSystemService(android.content.ClipboardManager.class).getPrimaryClip();
+                if (c != null && c.getItemCount() > 0) insert(c.getItemAt(0).coerceToText(this).toString());
+                break;
+            }
+            case 129: code.selectAll(); break;
+            case 103: tool(0); break;
+            case 104: tool(1); break;
+            case 105: tool(3); break;
+            case 106: tool(4); break;
+            case 107: tool(5); break;
+            case 108: tool(6); break;
+            case 109: tool(7); break;
+            case 110: if (b > a) tool(8); else insert("    "); break;
+            case 111: tool(9); break;
+            case 112: tool(10); break;
+            case 113: tool(11); break;
+            case 114: find(); break;
+            case 130: undoButton.performClick(); break;
+            case 131: redoButton.performClick(); break;
+            case 115: history(back, forward); break;
+            case 116: history(forward, back); break;
+            case 132: Ui.ask(this, "Satıra atla", "1", this::toLine); break;
+            case 118: { int x = ls; while (x < le && (t.charAt(x) == ' ' || t.charAt(x) == '\t')) x++; code.setSelection(a == x ? ls : x); break; }
+            case 119: code.setSelection(le); break;
+            case 120: code.setSelection(0); break;
+            case 121: code.setSelection(t.length()); break;
+            case 122: code.setSelection(Math.max(0, a - 1)); break;
+            case 123: code.setSelection(Math.min(t.length(), b + 1)); break;
+            case 124: case 125: {
+                int line = code.lineOf(a) + (op == 124 ? -1 : 1);
+                if (line < 1 || line > code.lineOf(t.length())) break;
+                int s = code.lineStart(line), e = s;
+                while (e < t.length() && t.charAt(e) != '\n') e++;
+                code.setSelection(Math.min(e, s + (a - ls)));
+                break;
+            }
+            case 126: { int m = bracket(t, a); if (m >= 0) code.setSelection(m); else Ui.toast(this, "Eşleşen parantez yok"); break; }
+            case 127: selectInside(t, a); break;
+            case 117: startActivity(new Intent(this, PrefsActivity.class)); break;
+            case 128: startActivity(new Intent(this, FuncBarActivity.class)); break;
+            default: Ui.toast(this, FuncBar.name(op) + " desteklenmiyor"); break;
+        }
+    }
+
+    /** $$ → $, $S/$E seçim sınırları, $T seçili metin. */
+    private void barText(String raw, int a, int b) {
+        if (!editable()) return;
+        Editable t = code.getText();
+        String selected = t.subSequence(a, b).toString();
+        StringBuilder out = new StringBuilder();
+        int selS = -1, selE = -1;
+        for (int i = 0; i < raw.length(); i++) {
+            char ch = raw.charAt(i);
+            if (ch == '$' && i + 1 < raw.length()) {
+                char n = raw.charAt(i + 1);
+                if (n == '$') { out.append('$'); i++; continue; }
+                if (n == 'S') { selS = out.length(); i++; continue; }
+                if (n == 'E') { selE = out.length(); i++; continue; }
+                if (n == 'T') { out.append(selected); i++; continue; }
+            }
+            out.append(ch);
+        }
+        t.replace(a, b, out);
+        if (selS >= 0 || selE >= 0) {
+            int s = a + (selS >= 0 ? selS : selE), e = a + (selE >= 0 ? selE : selS);
+            code.setSelection(Math.min(s, e), Math.max(s, e));
+        }
+    }
+
+    /** Seçim varsa seçimde, yoksa imlecin satırında bul ve değiştir (MT işlev çubuğu bul-değiştir). */
+    private void barReplace(org.json.JSONObject f, int a, int b, int ls, int le) {
+        if (f == null || !editable()) return;
+        Editable t = code.getText();
+        int from = b > a ? a : ls, to = b > a ? b : le;
+        String find = f.optString("a"), with = f.optString("b");
+        boolean regex = f.optInt("d", 1) == 1;
+        try {
+            java.util.regex.Pattern p = java.util.regex.Pattern.compile(regex ? find : java.util.regex.Pattern.quote(find),
+                    f.optBoolean("c", false) ? java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE : 0);
+            String repl = regex ? with.replace("\\n", "\n").replace("\\t", "\t") : java.util.regex.Matcher.quoteReplacement(with);
+            String part = t.subSequence(from, to).toString();
+            java.util.regex.Matcher m = p.matcher(part);
+            if (!m.find()) { Ui.toast(this, "Eşleşme yok"); return; }
+            String done = m.replaceAll(repl);
+            t.replace(from, to, done);
+            if (b > a) code.setSelection(from, from + done.length());
+        } catch (Exception e) {
+            Ui.message(this, "Bul ve değiştir", Ui.error(e));
+        }
+    }
+
+    private static int bracket(CharSequence t, int at) {
+        String open = "([{", close = ")]}";
+        for (int pos : new int[]{at, at - 1}) {
+            if (pos < 0 || pos >= t.length()) continue;
+            char c = t.charAt(pos);
+            int o = open.indexOf(c), cl = close.indexOf(c);
+            if (o < 0 && cl < 0) continue;
+            int dir = o >= 0 ? 1 : -1, depth = 0;
+            char me = c, other = o >= 0 ? close.charAt(o) : open.charAt(cl);
+            for (int i = pos; i >= 0 && i < t.length(); i += dir) {
+                if (t.charAt(i) == me) depth++;
+                else if (t.charAt(i) == other && --depth == 0) return i;
+            }
+        }
+        return -1;
+    }
+
+    private void selectInside(CharSequence t, int at) {
+        String open = "([{\"", close = ")]}\"";
+        for (int i = at - 1, depth = 0; i >= 0; i--) {
+            char c = t.charAt(i);
+            if (close.indexOf(c) >= 0 && c != '"') depth++;
+            else if (open.indexOf(c) >= 0) {
+                if (depth > 0 && c != '"') { depth--; continue; }
+                int m = c == '"' ? t.toString().indexOf('"', at) : bracket(t, i);
+                if (m >= at) { code.setSelection(i + 1, m); return; }
+            }
+        }
+        Ui.toast(this, "Parantez bulunamadı");
     }
 
     private void insert(String s) {

@@ -10,6 +10,7 @@ adb shell 'echo merhaba > /sdcard/notlar.txt; for i in $(seq 1 800); do echo $i 
 adb push app/build/outputs/apk/debug/app-debug.apk /sdcard/Download/deneme.apk
 adb push .github/fixtures/test-eklentiler.zip /sdcard/Download/test-eklentiler.zip
 adb push .github/fixtures/Deneme.smali /sdcard/Download/Deneme.smali
+adb push .github/fixtures/smngn.islevcubugu.json /sdcard/Download/smngn.islevcubugu.json
 adb push .github/fixtures/test-eklentiler-hatali.zip /sdcard/Download/test-eklentiler-hatali.zip
 adb logcat -c
 shot(){ sleep 3; adb exec-out screencap -p > shots/$1.png; }
@@ -202,6 +203,14 @@ tap "topla(I)I"; sleep 10; shot d6-akis-diyagrami
 back; sleep 1; tap "Seçenekler"; sleep 1; tap "Talimat sorgusu"; sleep 2; shot d7-kucuk-talimatlar
 adb shell input swipe 540 1700 540 500 300; sleep 1; shot d8-talimatlar-kaydirma
 tap "Ara"; sleep 1; adb shell input text "if-"; sleep 2; shot d9-talimat-arama; back; back; sleep 1
+# İşlev çubuğu: MT .json içe al, grup değişir, düğmeler çalışır
+restart; tap "Download/"; tap "Download"; sleep 2; tap "Deneme.smali"; sleep 4; shot e1-islev-cubugu
+tap "⋯"; sleep 1; shot e2-grup-secimi; tap "İşlev çubuğunu düzenle"; sleep 2; shot e3-duzenle
+tap "Seçenekler"; sleep 1; tap "İçe al"; sleep 4; shot e4-dosya-secici
+tap "smngn.islevcubugu.json"; sleep 3; shot e5-ice-alindi
+tap "True"; sleep 2; shot e6-dugme-duzenle; tap "İptal"; sleep 1
+back; sleep 2; shot e7-editorde-yeni-grup
+tap "v0"; sleep 1; tap "r-v"; sleep 1; shot e8-dugmeler-calisti
 
 # Renk seçici: iki mod arasında seçim; büyüteçli seçici (ScreenColorPicker uyarlaması)
 adb shell appops set $P SYSTEM_ALERT_WINDOW allow
