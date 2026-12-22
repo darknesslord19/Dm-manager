@@ -217,6 +217,10 @@ adb shell am start -a android.settings.SETTINGS; sleep 4; shot a3-ayarlar-etkinl
 adb shell am start -a android.settings.WIFI_SETTINGS; sleep 4; shot a4-wifi-etkinligi
 adb shell am start -W -n $P/.CurrentActivityActivity; sleep 3; shot a5-gecmis
 tap "Settings"; sleep 2; shot a6-gecmis-menu; back
+# Düzen inceleyici: yüzen düğme uzun basınca kapanmalı
+restart; tap "Menü"; sleep 1; adb shell input swipe 300 1900 300 500 400; sleep 1; adb shell input swipe 300 1900 300 500 400; sleep 1
+tap "Düzen inceleyici"; sleep 3; adb shell input keyevent 3; sleep 2; shot i1-inceleyici-dugme
+python3 .github/tap.py "Düzeni incele" long; sleep 2; shot i2-dugme-kapandi
 
 adb logcat -d > log.txt; grep -E "AndroidRuntime|dmmanager.*(Error|Exception)|dalvik.*Verif" log.txt | head -60 > shots/log.txt
 adb logcat -d -b crash > shots/cokme.txt

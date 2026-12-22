@@ -1840,7 +1840,7 @@ public class MainActivity extends BaseActivity {
         Ui.prefs(this).edit().putBoolean("inspOn", true).apply();
         if (InspectorService.running != null) {
             InspectorService.running.show();
-            Ui.toast(this, "İncelemek istediğin uygulamaya geçip mavi düğmeye dokun");
+            Ui.toast(this, "İncelemek istediğin uygulamaya geçip mavi düğmeye dokun. Kapatmak için düğmeye uzun bas");
             return;
         }
         Ui.confirm(this, "Düzen inceleyici", "Erişilebilirlik ayarlarında \"DM Düzen inceleyici\" hizmetini aç. Ekrandaki görünümleri okumak için gerekiyor.",

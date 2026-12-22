@@ -73,22 +73,31 @@ public class InspectorService extends AccessibilityService {
         b.setOnTouchListener(new View.OnTouchListener() {
             private float x0, y0;
             private int left, top;
-            private boolean moved;
+            private boolean moved, held;
+            private final Runnable hold = () -> { held = true; hideButton(); };
 
             @Override public boolean onTouch(View v, MotionEvent e) {
                 float dx = e.getRawX() - x0, dy = e.getRawY() - y0;
                 if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    // uzun bas: düğmeyi kapat
+                    held = false;
+                    v.postDelayed(hold, 700);
                     x0 = e.getRawX();
                     y0 = e.getRawY();
                     left = p.x;
                     top = p.y;
                     moved = false;
                 } else if (e.getActionMasked() == MotionEvent.ACTION_MOVE && (moved || Math.hypot(dx, dy) > Ui.dp(v.getContext(), 10))) {
+                    v.removeCallbacks(hold);
+                    if (held) return true;
                     moved = true;
                     p.x = left + Math.round(dx);
                     p.y = top + Math.round(dy);
                     windows.updateViewLayout(v, p);
-                } else if (e.getActionMasked() == MotionEvent.ACTION_UP && !moved) inspect();
+                } else if (e.getActionMasked() == MotionEvent.ACTION_UP) {
+                    v.removeCallbacks(hold);
+                    if (!moved && !held) inspect();
+                } else if (e.getActionMasked() == MotionEvent.ACTION_CANCEL) v.removeCallbacks(hold);
                 return true;
             }
         });
@@ -170,6 +179,7 @@ public class InspectorService extends AccessibilityService {
             Dialogs.copy(this, "Görünüm ağacı", s);
         }));
         bar.addView(action("Kapat", this::close));
+        bar.addView(action("Düğmeyi kapat", () -> { close(); hideButton(); }));
         panel.addView(bar);
         FrameLayout.LayoutParams bottom = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
         bottom.bottomMargin = Ui.dp(this, 48);
@@ -192,6 +202,14 @@ public class InspectorService extends AccessibilityService {
         Ui.pad(t, 12, 10, 12, 10);
         t.setOnClickListener(v -> run.run());
         return t;
+    }
+
+    /** Yüzen düğmeyi kaldırır; Araçlar > Düzen inceleyici ile geri gelir. */
+    void hideButton() {
+        if (button != null) try { windows.removeView(button); } catch (Exception ignored) { }
+        button = null;
+        Ui.prefs(this).edit().putBoolean("inspOn", false).apply();
+        Ui.toast(this, "İnceleme düğmesi kapatıldı. Tekrar açmak için: Araçlar › Düzen inceleyici");
     }
 
     private void close() {
