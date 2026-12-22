@@ -81,14 +81,17 @@ public class EditorActivity extends BaseActivity {
             }
         };
         root.addView(code, new LinearLayout.LayoutParams(-1, 0, 1));
-        // Seçim çubuğuna "Çevir".
+        // Seçim çubuğuna "Çevir"; smali'de MT'deki gibi "Takip" (») — sınıf/metot/alan/etiket tanımına git.
         code.setCustomSelectionActionModeCallback(new ActionMode.Callback() {
             @Override public boolean onCreateActionMode(ActionMode mode, Menu menu) {
-                menu.add(0, 1, 0, "Çevir").setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+                if (code.smali) menu.add(0, 2, 0, "Takip").setIcon(Ui.icon(EditorActivity.this, R.drawable.e_fwd, Ui.tx(EditorActivity.this)))
+                        .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+                menu.add(0, 1, 0, "Çevir").setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM);
                 return true;
             }
             @Override public boolean onPrepareActionMode(ActionMode mode, Menu menu) { return false; }
             @Override public boolean onActionItemClicked(ActionMode mode, MenuItem item) {
+                if (item.getItemId() == 2) { follow(); mode.finish(); return true; }
                 if (item.getItemId() != 1) return false;
                 translate();
                 mode.finish();
@@ -462,6 +465,99 @@ public class EditorActivity extends BaseActivity {
         show(at, at);
     }
 
+    // ---- Takip: seçili referansın tanımına git (MT Dex Editör plus » düğmesi) ----
+
+    /** Lpaket/Sinif;  Lpaket/Sinif;->ad(args)dönüş  Lpaket/Sinif;->ad:Tür  ve  :cond_0 gibi etiketler. */
+    private static final java.util.regex.Pattern REF = java.util.regex.Pattern.compile(
+            "(L[^;\\s,(){}\\[]+;)(?:->([^\\s,(){}:]+)(\\([^)]*\\)\\S*|:\\S+))?|(:[A-Za-z_][\\w$]*)");
+
+    private void follow() {
+        if (!loaded) return;
+        String text = code.getText().toString();
+        int a = Math.max(0, Math.min(code.getSelectionStart(), code.getSelectionEnd()));
+        int line = code.lineOf(a), ls = code.lineStart(line);
+        int le = text.indexOf('\n', ls);
+        if (le < 0) le = text.length();
+        java.util.regex.Matcher m = REF.matcher(text.substring(ls, le));
+        int rel = a - ls;
+        while (m.find()) {
+            if (rel < m.start() || rel > m.end()) continue;
+            if (m.group(4) != null) { followLabel(m.group(4), a); return; }
+            String type = m.group(1), member = m.group(2) == null ? null : m.group(2) + m.group(3);
+            followType(type, member);
+            return;
+        }
+        Ui.toast(this, "Seçili yerde takip edilecek bir sınıf, metot, alan ya da etiket yok");
+    }
+
+    /** :cond_0 → metodun içinde ":cond_0" satırına (tanımdaysan ilk kullanımına). */
+    private void followLabel(String label, int at) {
+        String text = code.getText().toString();
+        int[] m = code.method(at);
+        int from = m == null ? 0 : code.lineStart(m[0]);
+        int to = m == null ? text.length() : Math.min(text.length(), code.lineStart(m[1] + 1));
+        String body = text.substring(from, to);
+        java.util.regex.Matcher def = java.util.regex.Pattern.compile("(?m)^\\s*" + java.util.regex.Pattern.quote(label) + "\\s*$").matcher(body);
+        int here = code.lineStart(code.lineOf(at));
+        if (def.find()) {
+            int target = from + def.start() + (def.group().length() - def.group().replaceFirst("^\\s*", "").length());
+            if (code.lineStart(code.lineOf(target)) != here) { jump(target, target + label.length()); return; }
+            // tanım satırındayız: ilk kullanımına git
+            java.util.regex.Matcher use = java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(label) + "(?![\\w$])").matcher(body);
+            while (use.find()) {
+                int u = from + use.start();
+                if (code.lineStart(code.lineOf(u)) != here) { jump(u, u + label.length()); return; }
+            }
+        }
+        Ui.toast(this, label + " bu metotta bulunamadı");
+    }
+
+    private void followType(String type, String member) {
+        if (type.equals(dexType)) {
+            int at = memberLine(code.getText().toString(), member);
+            if (at >= 0) jump(at, at); else if (member != null) Ui.toast(this, "Bu sınıfta tanımlı değil: " + member);
+            return;
+        }
+        DexEdit dex = DexEdit.current;
+        if (dex == null || !dex.where.containsKey(type)) {
+            String dotted = type.substring(1, type.length() - 1).replace('/', '.');
+            Ui.message(this, "Hata", "Sınıf bulunamadı: " + dotted);
+            return;
+        }
+        Ui.task(this, () -> {
+            String smali = dex.smali(type);
+            File dir = new File(getCacheDir(), "smali");
+            dir.mkdirs();
+            String full = type.substring(1, type.length() - 1);
+            File out = new File(dir, full.substring(full.lastIndexOf('/') + 1) + ".smali");
+            Engine.write(out, smali, false);
+            int at = memberLine(smali, member);
+            int lineNo = at < 0 ? 0 : smali.substring(0, at).split("\n", -1).length;
+            return new Object[]{out, lineNo};
+        }, r -> {
+            if (r == null) return;
+            dex.opened.remove(type);
+            dex.opened.add(type);
+            startActivity(new Intent(this, EditorActivity.class).putExtra("path", ((File) r[0]).getPath())
+                    .putExtra("dexType", type).putExtra("line", (int) r[1]));
+        });
+    }
+
+    /** .method/.field tanımının karakter konumu; bulunamazsa -1. */
+    private static int memberLine(String smali, String member) {
+        if (member == null) return -1;
+        boolean method = member.contains("(");
+        String key = method ? " " + member : " " + member.substring(0, member.indexOf(':')) + member.substring(member.indexOf(':'));
+        int pos = 0;
+        for (String l : smali.split("\n", -1)) {
+            String t = l.trim();
+            if ((method && t.startsWith(".method ") && (t + "\n").contains(key + "\n"))
+                    || (!method && t.startsWith(".field ") && (t.contains(key + " ") || t.endsWith(key)))) return pos;
+            pos += l.length() + 1;
+        }
+        return -1;
+    }
+
     private void toLine(String v) {
         int n;
         try { n = Integer.parseInt(v); } catch (NumberFormatException e) { return; }
@@ -641,7 +737,8 @@ public class EditorActivity extends BaseActivity {
         item(l, R.drawable.i_search, "Ara", null, true, this::find);
         item(l, R.drawable.i_globe, "Çevir", null, true, this::translate);
         if (code.smali) {
-            item(l, R.drawable.e_java, "SMALI'den JAVA'ya", null, true, this::missing);
+            item(l, R.drawable.e_java, "SMALI'den JAVA'ya", null, true, this::toJava);
+            item(l, R.drawable.g_layers, "Akış diyagramı", null, true, this::flow);
             item(l, R.drawable.e_query, "Talimat sorgusu", null, true, this::instructions);
         }
         item(l, R.drawable.e_back, "Önceki pozisyon", null, !back.isEmpty(), () -> history(back, forward));
@@ -693,6 +790,85 @@ public class EditorActivity extends BaseActivity {
     }
 
     private void missing() { Ui.toast(this, "Bu henüz yok"); }
+
+    // ---- Metot akış diyagramı ----
+
+    private static final int REQ_FLOW = 4711;
+
+    /** İmleç bir metodun içindeyse onu çizer; değilse sınıftaki metotlardan seçtirir. */
+    private void flow() {
+        if (!loaded) return;
+        if (!Premium.gate(this, "Akış diyagramı")) return;
+        String text = code.getText().toString();
+        int[] m = code.method(Math.max(0, code.getSelectionStart()));
+        if (m != null) { drawFlow(m[0], m[1]); return; }
+        List<int[]> ranges = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+        String[] lines = text.split("\n", -1);
+        for (int i = 0, start = -1; i < lines.length; i++) {
+            String t = lines[i].trim();
+            if (t.startsWith(".method ")) start = i + 1;
+            else if (t.equals(".end method") && start > 0) {
+                ranges.add(new int[]{start, i + 1});
+                names.add(lines[start - 1].trim().substring(lines[start - 1].trim().lastIndexOf(' ') + 1));
+                start = -1;
+            }
+        }
+        if (names.isEmpty()) { Ui.toast(this, "Bu dosyada metot yok"); return; }
+        Ui.list(this, "Akış diyagramı", names, k -> drawFlow(ranges.get(k)[0], ranges.get(k)[1]));
+    }
+
+    private void drawFlow(int firstLine, int lastLine) {
+        String text = code.getText().toString();
+        int from = code.lineStart(firstLine);
+        int to = lastLine >= code.lineOf(text.length()) ? text.length() : code.lineStart(lastLine + 1);
+        String method = text.substring(from, to);
+        String head = method.split("\n", 2)[0].trim();
+        String name = head.substring(head.lastIndexOf(' ') + 1);
+        String dot = FlowGraph.dot(FlowGraph.parse(method, firstLine), hex(Ui.card(this)), hex(Ui.tx(this)), hex(Ui.line(this)), "#f2c14e");
+        startActivityForResult(new Intent(this, FlowActivity.class).putExtra(FlowActivity.EXTRA_DOT, dot)
+                .putExtra(FlowActivity.EXTRA_TITLE, title() + " · " + name), REQ_FLOW);
+    }
+
+    private static String hex(int color) { return String.format("#%06x", color & 0xffffff); }
+
+    @Override protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req == REQ_FLOW && res == RESULT_OK && data != null) {
+            int line = data.getIntExtra(FlowActivity.RESULT_LINE, 0);
+            if (line > 0) code.post(() -> toLine(String.valueOf(line)));
+        }
+    }
+
+    /** SMALI'den JAVA'ya (JADX): imleç bir metodun içindeyse "tüm sınıf" ya da "sadece bu metot" sorulur. */
+    private void toJava() {
+        if (!loaded) return;
+        if (!Premium.gate(this, "SMALI'den JAVA'ya")) return;
+        String text = code.getText().toString();
+        int[] m = code.method(Math.max(0, code.getSelectionStart()));
+        if (m == null) { decompile(text, null); return; }
+        int from = code.lineStart(m[0]);
+        int to = m[1] >= code.lineOf(text.length()) ? text.length() : code.lineStart(m[1] + 1);
+        String method = text.substring(from, to);
+        String head = method.substring(0, Math.max(0, method.indexOf('(')));
+        String name = head.substring(head.lastIndexOf(' ') + 1);
+        Ui.list(this, "SMALI'den JAVA'ya", Arrays.asList("Tüm sınıf", "Sadece bu metot: " + name + "()"), k ->
+                decompile(k == 0 ? text : SmaliJava.methodOnly(text, method), k == 0 ? null : name));
+    }
+
+    private void decompile(String smali, String method) {
+        DexEdit dex = DexEdit.current;
+        int api = dex != null && dexType != null ? dex.apiOf(dexType) : 30;
+        String base = title().replaceAll("[^\\w$.-]", "_").replaceFirst("\\.smali$", "");
+        Ui.task(this, () -> {
+            String java = SmaliJava.decompile(smali, api, getCacheDir());
+            File dir = new File(getCacheDir(), "java");
+            dir.mkdirs();
+            File out = new File(dir, base + (method == null ? "" : "_" + method.replaceAll("[^\\w$]", "_")) + ".java");
+            Engine.write(out, java, false);
+            return out;
+        }, out -> { if (out != null) startActivity(new Intent(this, EditorActivity.class).putExtra("path", out.getPath())); });
+    }
 
     private void export() {
         if (!loaded) return;

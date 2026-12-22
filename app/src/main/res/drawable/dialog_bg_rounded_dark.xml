@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Koyu temada popup (AlertDialog) pencereleri için hafif köşe yuvarlama arka planı. -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#ff3a3a3a"/>
-    <corners android:radius="14dp"/>
-</shape>
+<!-- Popup (AlertDialog) arka planı: hafif yuvarlak köşe + MT Manager'daki gibi yanlardan boşluk.
+     insetLeft/insetRight pencerenin genişliğini daraltır (MT ölçüsü: ekranın ~%87'si). -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetLeft="18dp" android:insetRight="18dp">
+    <shape android:shape="rectangle">
+        <solid android:color="#ff3a3a3a"/>
+        <corners android:radius="14dp"/>
+    </shape>
+</inset>

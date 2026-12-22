@@ -9,6 +9,7 @@ adb shell 'printf "public class K {\n  // selam\n  int x = 5;\n  String s = \"me
 adb shell 'echo merhaba > /sdcard/notlar.txt; for i in $(seq 1 800); do echo $i > /sdcard/Projeler/dosya_$i.txt; done'
 adb push app/build/outputs/apk/debug/app-debug.apk /sdcard/Download/deneme.apk
 adb push .github/fixtures/test-eklentiler.zip /sdcard/Download/test-eklentiler.zip
+adb push .github/fixtures/Deneme.smali /sdcard/Download/Deneme.smali
 adb push .github/fixtures/test-eklentiler-hatali.zip /sdcard/Download/test-eklentiler-hatali.zip
 adb logcat -c
 shot(){ sleep 3; adb exec-out screencap -p > shots/$1.png; }
@@ -188,6 +189,13 @@ tap "Kaydet"; sleep 2; shot z6-cekmecede-baglanti
 tap "Test Sunucu"; sleep 6; shot z7-otomatik-baglanti
 back; tap "Menü"; sleep 1; tap "Çekmece seçenekleri"; sleep 1; tap "Araçlar grubunu yönet"; sleep 1; shot z8-araclar-grubu
 tap "İptal"; sleep 1; tap "Çekmece seçenekleri"; sleep 1; tap "Yerel depolama ekle"; sleep 4; shot z9-klasor-secici
+
+# DEX/smali editörü: SMALI'den JAVA'ya (JADX) ve metot akış diyagramı (premium açık)
+restart; tap "Download/"; tap "Download"; sleep 2; tap "Deneme.smali"; sleep 4; shot d1-smali
+tap "Seçenekler"; sleep 1; shot d2-secenekler; tap "SMALI'den JAVA'ya"; sleep 2; shot d3-java-secim
+tap "Tüm sınıf"; sleep 15; shot d4-java-sonuc
+back; sleep 1; tap "Seçenekler"; sleep 1; tap "Akış diyagramı"; sleep 2; shot d5-metot-secimi
+tap "topla(I)I"; sleep 10; shot d6-akis-diyagrami
 
 adb logcat -d > log.txt; grep -E "AndroidRuntime|dmmanager.*(Error|Exception)|dalvik.*Verif" log.txt | head -60 > shots/log.txt
 adb logcat -d -b crash > shots/cokme.txt

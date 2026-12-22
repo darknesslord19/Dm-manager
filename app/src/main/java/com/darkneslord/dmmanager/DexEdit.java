@@ -366,26 +366,42 @@ final class DexEdit {
 
     /** Tek sınıflık smali metninden sınıf tanımı. */
     private static ClassDef assemble(String text, int api, File dir) throws Exception {
+        File out = assembleDex(text, api, dir);
+        try {
+            for (ClassDef c : new DexBackedDexFile((Opcodes) null, Files.readAllBytes(out.toPath())).getClasses()) return c;
+            throw new IOException("Sınıf bulunamadı");
+        } finally {
+            out.delete();
+        }
+    }
+
+    /** Tek sınıflık smali metnini tek sınıflık bir .dex dosyasına derler (dosyayı çağıran siler). */
+    static File assembleDex(String text, int api, File dir) throws Exception {
         File in = File.createTempFile("sinif", ".smali", dir), out = File.createTempFile("sinif", ".dex", dir);
         PrintStream err = System.err;
         ByteArrayOutputStream log = new ByteArrayOutputStream();
+        boolean ok = false;
         try {
             Files.write(in.toPath(), text.getBytes(StandardCharsets.UTF_8));
             SmaliOptions o = new SmaliOptions();
             o.apiLevel = api;
             o.outputDexFile = out.getPath();
             o.jobs = 1;
-            boolean ok;
             System.setErr(new PrintStream(log, true, "UTF-8"));
             try { ok = Smali.assemble(o, in.getPath()); }
             finally { System.setErr(err); }
             if (!ok) throw new IOException(log.toString("UTF-8").replace(in.getPath() + ":", "Satır ").trim());
-            for (ClassDef c : new DexBackedDexFile((Opcodes) null, Files.readAllBytes(out.toPath())).getClasses()) return c;
-            throw new IOException("Sınıf bulunamadı");
+            return out;
         } finally {
             in.delete();
-            out.delete();
+            if (!ok) out.delete();
         }
+    }
+
+    /** Sınıfın bulunduğu dex'in API düzeyi (smali derlerken kullanılır). */
+    int apiOf(String type) {
+        String d = where.get(type);
+        return d == null || files.get(d) == null ? 30 : files.get(d).getOpcodes().api;
     }
 
     // ---- sınıf ekleme, silme, adlandırma ----
