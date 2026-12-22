@@ -84,8 +84,12 @@ public class EditorActivity extends BaseActivity {
         // Seçim çubuğuna "Çevir"; smali'de MT'deki gibi "Takip" (») — sınıf/metot/alan/etiket tanımına git.
         code.setCustomSelectionActionModeCallback(new ActionMode.Callback() {
             @Override public boolean onCreateActionMode(ActionMode mode, Menu menu) {
-                if (code.smali) menu.add(0, 2, 0, "Takip").setIcon(Ui.icon(EditorActivity.this, R.drawable.e_fwd, Ui.tx(EditorActivity.this)))
-                        .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+                if (code.smali) {
+                    // MT'deki gibi yalnızca simge (»): başlığı boş menü öğesi araç çubuğunda simge olarak çizilir.
+                    MenuItem f = menu.add(0, 2, 0, "").setIcon(Ui.icon(EditorActivity.this, R.drawable.e_follow, Ui.tx(EditorActivity.this)));
+                    f.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+                    if (android.os.Build.VERSION.SDK_INT >= 26) { f.setContentDescription("Takip"); f.setTooltipText("Takip"); }
+                }
                 menu.add(0, 1, 0, "Çevir").setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM);
                 return true;
             }

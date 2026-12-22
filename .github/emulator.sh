@@ -192,6 +192,9 @@ tap "İptal"; sleep 1; tap "Çekmece seçenekleri"; sleep 1; tap "Yerel depolama
 
 # DEX/smali editörü: SMALI'den JAVA'ya (JADX) ve metot akış diyagramı (premium açık)
 restart; tap "Download/"; tap "Download"; sleep 2; tap "Deneme.smali"; sleep 4; shot d1-smali
+# uzun bas: yalnızca dokunulan sınıf seçilmeli, seçim çubuğunda » (Takip) simgesi
+adb shell input swipe 620 796 620 796 900; sleep 2; shot d1b-uzun-bas-secim
+tap "Takip"; sleep 2; shot d1c-takip-sonuc; back; sleep 1
 tap "Seçenekler"; sleep 1; shot d2-secenekler; tap "SMALI'den JAVA'ya"; sleep 2; shot d3-java-secim
 tap "Tüm sınıf"; sleep 15; shot d4-java-sonuc
 back; sleep 1; tap "Seçenekler"; sleep 1; tap "Akış diyagramı"; sleep 2; shot d5-metot-secimi

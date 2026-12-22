@@ -16,13 +16,17 @@ class CodeView extends EditText {
     private static final Pattern GENERIC = Pattern.compile(
             "(<!--.*?-->|/\\*.*?\\*/|//[^\\n]*|(?m:^\\s*#[^\\n]*))|(\"(?:[^\"\\\\\\n]++|\\\\.)*+\")|(</?[\\w:.\\-]+|/?>)"
             + "|\\b(abstract|boolean|break|case|catch|class|const|continue|default|do|double|else|extends|false|final|finally|float|for|function|if|implements|import|int|interface|let|long|new|null|package|private|protected|public|return|static|super|switch|this|throw|throws|true|try|var|void|while)\\b|\\b(\\d+)\\b", Pattern.DOTALL);
-    /** Gruplar: yorum, metin, tür, yönerge, erişim sözcüğü, komut, sayı. */
+    /** Gruplar: yorum, metin, tür, yönerge, erişim sözcüğü, dallanma komutu, komut, sayı, yazmaç, etiket, üye adı. */
     private static final Pattern SMALI = Pattern.compile(
             "(#[^\\n]*)|(\"(?:[^\"\\\\\\n]++|\\\\.)*+\")|(\\[*L[\\w$\\-]+(?:/[\\w$\\-]+)*;|\\[+[ZBSCIJFD])"
             + "|((?<![\\w$])\\.(?:end [a-z\\-]+|[a-z][a-z\\-]*))"
             + "|(?<![\\w$/\\->])(public|private|protected|static|final|abstract|synthetic|constructor|system|runtime|build|interface|enum|bridge|varargs|declared-synchronized|synchronized|transient|volatile|native|value)(?![\\w$\\-(:])"
-            + "|(?m:^[ \\t]*((?:invoke|const|move|return|iget|iput|sget|sput|if|goto|new|check|instance|throw|aget|aput|add|sub|mul|div|rem|and|or|xor|shl|shr|ushr|cmp[lg]?|array|fill|filled|monitor|packed|sparse|neg|not|int|long|float|double|nop|rsub)(?:[\\-/][\\w\\-/]*)?)(?![\\w.]))"
-            + "|((?<![\\w$])-?0x[0-9a-fA-F]+[LlSst]?|(?<![\\w$])\\d+\\b)");
+            + "|(?m:^[ \\t]*((?:if|goto|return|throw|packed-switch|sparse-switch)(?:[\\-/][\\w\\-/]*)?)(?![\\w.]))"
+            + "|(?m:^[ \\t]*((?:invoke|const|move|iget|iput|sget|sput|new|check|instance|aget|aput|add|sub|mul|div|rem|and|or|xor|shl|shr|ushr|cmp[lg]?|array|fill|filled|monitor|neg|not|int|long|float|double|nop|rsub)(?:[\\-/][\\w\\-/]*)?)(?![\\w.]))"
+            + "|((?<![\\w$])-?0x[0-9a-fA-F]+[LlSst]?|(?<![\\w$])\\d+\\b)"
+            + "|((?<![\\w$/])[vp]\\d+(?![\\w$]))"
+            + "|((?<![^\\s{,]):[A-Za-z_][\\w$]*)"
+            + "|((?<=->)[\\w$<>\\-]+)");
     /** Gruplar: yorum, metin, etiket, önek, öznitelik. */
     private static final Pattern MARKUP = Pattern.compile(
             "(<!--[\\s\\S]*?(?:-->|\\z))|(\"[^\"\\n]*\")|((?<=<)\\??[\\w.\\-]+|(?<=</)[\\w.\\-]+)"
@@ -34,9 +38,10 @@ class CodeView extends EditText {
     private static final int[][] GENERIC_COLORS = {
             {0xff8c8c8c, 0xff067d17, 0xff800000, 0xff0b1c9c, 0xff1750eb},
             {0xff6a9955, 0xffce9178, 0xff4ec9b0, 0xff569cd6, 0xffb5cea8}};
+    /** MT Dex Editör plus renkleri (açık tema videodan ölçüldü). */
     private static final int[][] SMALI_COLORS = {
-            {0xff8c8c8c, 0xff067d17, 0xff808000, 0xff800000, 0xff0b1c9c, 0xff6a1b9a, 0xff1750eb},
-            {0xff7f8b7f, 0xff6aab73, 0xffbbb529, 0xffe06c75, 0xff6c95eb, 0xffc792ea, 0xff6897bb}};
+            {0xff8c8c8c, 0xff1a8a1a, 0xff758000, 0xff7a0000, 0xff0010a0, 0xff7a0000, 0xff0010a0, 0xff1a4fe0, 0xff2050d0, 0xff6452d8, 0xff284850},
+            {0xff7f8b7f, 0xff6aab73, 0xffbbb529, 0xffe06c75, 0xff6c95eb, 0xffe06c75, 0xff6c95eb, 0xff6897bb, 0xff8fb3ff, 0xffb39ddb, 0xff9fb8c0}};
     private static final class Colored extends ForegroundColorSpan { Colored(int c) { super(c); } }
 
     private final Paint numbers = new Paint(Paint.ANTI_ALIAS_FLAG), mark = new Paint(Paint.ANTI_ALIAS_FLAG), paintBg = new Paint();
@@ -44,9 +49,21 @@ class CodeView extends EditText {
     boolean smali, markup;
     /** Her satırın başladığı konum. */
     private int[] starts = new int[64];
-    private int lines = 1, gutter, paintedFrom = -1, paintedTo = -1;
+    private int lines = 1, gutter;
+    /** Renklendirilmiş parçalar (CHUNK satırlık). Kaydırırken yalnızca yeni görünen parçalar boyanır. */
+    private static final int CHUNK = 48, KEEP = 60;
+    private final java.util.BitSet painted = new java.util.BitSet();
+    private boolean dirty = true;
     private final Runnable paint = this::highlight;
     private Thumb thumb;
+    /** Parmakla savurma (EditText'te yok; MT'deki gibi akıcı kaydırma için). */
+    private final android.widget.OverScroller fling;
+    private VelocityTracker velocity;
+    private final int slop, minFling, maxFling;
+    private float downX, downY, lastY;
+    private boolean dragging, catching, longPressed;
+    private int downOffset = -1;
+    private int[] picked;
 
     CodeView(Context c) {
         super(c);
@@ -63,13 +80,97 @@ class CodeView extends EditText {
         mark.setColor(dark ? 0xff5a5a5a : 0xffc4c4c4);
         setVerticalScrollBarEnabled(false);
         thumb = new Thumb(this);
+        fling = new android.widget.OverScroller(c);
+        ViewConfiguration vc = ViewConfiguration.get(c);
+        slop = vc.getScaledTouchSlop();
+        minFling = vc.getScaledMinimumFlingVelocity();
+        maxFling = vc.getScaledMaximumFlingVelocity();
     }
+
+    private int maxY() { return Math.max(0, range() - getHeight()); }
 
     private int range() { return getLayout() == null ? 0 : getLayout().getHeight() + getPaddingTop() + getPaddingBottom(); }
 
-    @Override public boolean onTouchEvent(android.view.MotionEvent e) {
-        if (thumb.touch(e, f -> scrollTo(getScrollX(), Math.round(f * Math.max(0, range() - getHeight()))))) return true;
-        return super.onTouchEvent(e);
+    @Override public boolean onTouchEvent(MotionEvent e) {
+        if (thumb.touch(e, f -> { fling.forceFinished(true); scrollTo(getScrollX(), Math.round(f * maxY())); })) return true;
+        int a = e.getActionMasked();
+        if (a == MotionEvent.ACTION_DOWN) {
+            catching = !fling.isFinished();
+            fling.forceFinished(true);
+            dragging = longPressed = false;
+            picked = null;
+            downX = e.getX(); downY = lastY = e.getY();
+            downOffset = getLayout() == null ? -1 : getOffsetForPosition(e.getX(), e.getY());
+            if (velocity == null) velocity = VelocityTracker.obtain(); else velocity.clear();
+        }
+        if (velocity != null) velocity.addMovement(e);
+        if (a == MotionEvent.ACTION_MOVE && !dragging && !longPressed
+                && (Math.abs(e.getY() - downY) > slop || Math.abs(e.getX() - downX) > slop)) dragging = true;
+        // Savrulan metni durdurmak için dokunma: imleç oynamasın, klavye açılmasın; sadece kaydır.
+        if (catching) {
+            if (a == MotionEvent.ACTION_MOVE) scrollTo(getScrollX(), Math.max(0, Math.min(maxY(), getScrollY() + Math.round(lastY - e.getY()))));
+            lastY = e.getY();
+            if (a == MotionEvent.ACTION_UP) flingIfFast();
+            if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) catching = false;
+            return true;
+        }
+        lastY = e.getY();
+        boolean r = super.onTouchEvent(e);
+        if (a == MotionEvent.ACTION_UP) {
+            if (dragging && !longPressed) flingIfFast();
+            // Uzun basmadan sonra sistem seçimi değiştirdiyse dokunulan öğeye geri getir.
+            if (longPressed && !dragging && picked != null && hasSelection()
+                    && (getSelectionStart() != picked[0] || getSelectionEnd() != picked[1])) setSelection(picked[0], picked[1]);
+        }
+        return r;
+    }
+
+    private void flingIfFast() {
+        if (velocity == null) return;
+        velocity.computeCurrentVelocity(1000, maxFling);
+        float vy = velocity.getYVelocity();
+        if (Math.abs(vy) < minFling * 2) return;
+        fling.fling(getScrollX(), getScrollY(), 0, Math.round(-vy), getScrollX(), getScrollX(), 0, maxY());
+        postInvalidateOnAnimation();
+    }
+
+    @Override public void computeScroll() {
+        super.computeScroll();
+        if (fling.computeScrollOffset()) {
+            scrollTo(getScrollX(), Math.max(0, Math.min(maxY(), fling.getCurrY())));
+            postInvalidateOnAnimation();
+        }
+    }
+
+    /** Uzun basınca MT'deki gibi yalnızca dokunulan öğe seçilsin (sınıf, üye adı, etiket, yazmaç, sözcük). */
+    @Override public boolean performLongClick() {
+        boolean r = super.performLongClick();
+        longPressed = true;
+        if (smali && downOffset >= 0 && hasSelection()) {
+            picked = token(downOffset);
+            if (picked != null) setSelection(picked[0], picked[1]);
+        }
+        return r;
+    }
+
+    private static final Pattern TOKEN = Pattern.compile(
+            "\\[*L[\\w$\\-]+(?:/[\\w$\\-]+)*;|(?<=->)[\\w$<>\\-]+|:[A-Za-z_][\\w$]*|\"(?:[^\"\\\\\\n]|\\\\.)*\"|[\\w$.<>]+(?:-[\\w$/]+)*");
+
+    /** Konumdaki smali öğesinin [başlangıç, bitiş] aralığı. */
+    int[] token(int at) {
+        CharSequence t = getText();
+        if (t.length() == 0) return null;
+        at = Math.max(0, Math.min(at, t.length() - 1));
+        int ls = lineStart(lineOf(at)), le = ls;
+        while (le < t.length() && t.charAt(le) != '\n') le++;
+        Matcher m = TOKEN.matcher(t.subSequence(ls, le));
+        int rel = at - ls, best = -1, bestEnd = -1;
+        while (m.find()) {
+            if (m.start() > rel) break;
+            if (rel < m.end()) { best = m.start(); bestEnd = m.end(); break; }
+            if (rel == m.end()) { best = m.start(); bestEnd = m.end(); }
+        }
+        return best < 0 || bestEnd <= best ? null : new int[]{ls + best, ls + bestEnd};
     }
 
     /** Satır no (1'den) -> metindeki konumu. */
@@ -98,7 +199,7 @@ class CodeView extends EditText {
     int marked;
 
     void changed() {
-        paintedFrom = -1;
+        dirty = true;
         CharSequence t = getText();
         lines = 1;
         for (int i = 0; i < t.length(); i++) if (t.charAt(i) == '\n') {
@@ -113,39 +214,70 @@ class CodeView extends EditText {
         postDelayed(paint, 120);
     }
 
-    /** Yalnızca görünen satırlar (ve biraz çevresi) renklendirilir. */
+    /** Görünen satırların (ve bir ekran ötesinin) parça aralığı: {ilk, son}. */
+    private int[] wanted() {
+        Layout l = getLayout();
+        int h = getHeight();
+        int top = Math.max(0, getScrollY() - h), bottom = getScrollY() + 2 * h;
+        int a = lineOf(l.getLineStart(l.getLineForVertical(top))), b = lineOf(l.getLineStart(l.getLineForVertical(bottom)));
+        return new int[]{(a - 1) / CHUNK, (b - 1) / CHUNK};
+    }
+
+    /** Yalnızca görünen parçalar renklendirilir; boyanmış parça bir daha boyanmaz (metin değişene dek). */
     private void highlight() {
         Layout l = getLayout();
         if (l == null) { postDelayed(paint, 60); return; }
-        int first = Math.max(0, l.getLineForVertical(getScrollY()) - 60);
-        int last = Math.min(l.getLineCount() - 1, l.getLineForVertical(getScrollY() + getHeight()) + 60);
-        int from = l.getLineStart(first), to = l.getLineEnd(last);
-        // Sarılmış bir satırın ortasından başlamak yorum ve metinleri bozar.
-        from = lineStart(lineOf(from));
         Editable t = getText();
-        for (Colored s : t.getSpans(0, t.length(), Colored.class)) t.removeSpan(s);
-        for (Italic s : t.getSpans(0, t.length(), Italic.class)) t.removeSpan(s);
-        int[] c = (smali ? SMALI_COLORS : markup ? MARKUP_COLORS : GENERIC_COLORS)[dark ? 1 : 0];
-        Matcher m = (smali ? SMALI : markup ? MARKUP : GENERIC).matcher(t.subSequence(from, to));
-        while (m.find())
-            for (int g = 1; g <= c.length; g++)
-                if (m.group(g) != null) {
-                    t.setSpan(new Colored(c[g - 1]), from + m.start(g), from + m.end(g), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    if (g == 1) t.setSpan(new Italic(), from + m.start(g), from + m.end(g), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    break;
-                }
-        paintedFrom = first + 30;
-        paintedTo = last - 30;
+        int[] w = wanted();
+        beginBatchEdit();
+        try {
+            if (dirty) {
+                dirty = false;
+                painted.clear();
+                for (Colored s : t.getSpans(0, t.length(), Colored.class)) t.removeSpan(s);
+                for (Italic s : t.getSpans(0, t.length(), Italic.class)) t.removeSpan(s);
+            }
+            // Çok uzaktaki parçaların renklerini bırak (bellek ve düzen hızı için).
+            if (painted.cardinality() > KEEP)
+                for (int k = painted.nextSetBit(0); k >= 0; k = painted.nextSetBit(k + 1))
+                    if (k < w[0] - KEEP / 3 || k > w[1] + KEEP / 3) { clear(t, k); painted.clear(k); }
+            int[] c = (smali ? SMALI_COLORS : markup ? MARKUP_COLORS : GENERIC_COLORS)[dark ? 1 : 0];
+            Pattern p = smali ? SMALI : markup ? MARKUP : GENERIC;
+            for (int k = w[0]; k <= w[1]; k++) {
+                if (painted.get(k)) continue;
+                painted.set(k);
+                int from = chunkStart(k), to = chunkStart(k + 1);
+                if (from >= to) continue;
+                Matcher m = p.matcher(t.subSequence(from, to));
+                while (m.find())
+                    for (int g = 1; g <= c.length; g++)
+                        if (m.group(g) != null) {
+                            t.setSpan(new Colored(c[g - 1]), from + m.start(g), from + m.end(g), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                            if (g == 1) t.setSpan(new Italic(), from + m.start(g), from + m.end(g), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                            break;
+                        }
+            }
+        } finally {
+            endBatchEdit();
+        }
+    }
+
+    private int chunkStart(int k) {
+        int line = k * CHUNK + 1;
+        return line > lines ? length() : lineStart(line);
+    }
+
+    private void clear(Editable t, int k) {
+        int from = chunkStart(k), to = chunkStart(k + 1);
+        for (Colored s : t.getSpans(from, to, Colored.class)) if (t.getSpanStart(s) >= from && t.getSpanEnd(s) <= to) t.removeSpan(s);
+        for (Italic s : t.getSpans(from, to, Italic.class)) if (t.getSpanStart(s) >= from && t.getSpanEnd(s) <= to) t.removeSpan(s);
     }
 
     @Override protected void onScrollChanged(int x, int y, int ox, int oy) {
         super.onScrollChanged(x, y, ox, oy);
-        Layout l = getLayout();
-        if (l == null || paint == null) return;
-        if (l.getLineForVertical(y) < paintedFrom || l.getLineForVertical(y + getHeight()) > paintedTo) {
-            removeCallbacks(paint);
-            postDelayed(paint, 40);
-        }
+        if (getLayout() == null || paint == null || dirty) return;
+        int[] w = wanted();
+        if (painted.nextClearBit(w[0]) <= w[1]) { removeCallbacks(paint); post(paint); }
     }
 
     @Override protected void onDraw(Canvas c) {
