@@ -188,7 +188,7 @@ tap "Grup: Ağ  ▾"; sleep 1; tap "Ev"; sleep 1; shot z5-form-dolu
 tap "Kaydet"; sleep 2; shot z6-cekmecede-baglanti
 tap "Test Sunucu"; sleep 6; shot z7-otomatik-baglanti
 back; tap "Menü"; sleep 1; tap "Çekmece seçenekleri"; sleep 1; tap "Araçlar grubunu yönet"; sleep 1; shot z8-araclar-grubu
-tap "İptal"; sleep 1; tap "Çekmece seçenekleri"; sleep 1; tap "Yerel depolama ekle"; sleep 4; shot z9-klasor-secici
+tap "İptal"; sleep 1; tap "Çekmece seçenekleri"; sleep 1; tap "Yerel depolama ekle"; sleep 4; shot z9-klasor-secici; adb shell am force-stop com.google.android.documentsui; adb shell am force-stop com.android.documentsui; adb shell input keyevent KEYCODE_BACK; sleep 1
 
 # DEX/smali editörü: SMALI'den JAVA'ya (JADX) ve metot akış diyagramı (premium açık)
 restart; tap "Download/"; tap "Download"; sleep 2; tap "Deneme.smali"; sleep 4; shot d1-smali
