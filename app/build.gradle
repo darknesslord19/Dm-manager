@@ -12,7 +12,7 @@ android {
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     lint { checkReleaseBuilds false }
     buildFeatures { aidl true }
-    packaging { resources { excludes += ['META-INF/DEPENDENCIES', 'META-INF/LICENSE*', 'META-INF/NOTICE*', 'META-INF/*.kotlin_module', 'META-INF/*.SF', 'META-INF/*.RSA', 'about.html', 'plugin.properties'] } }
+    packaging { resources { excludes += ['META-INF/DEPENDENCIES', 'META-INF/LICENSE*', 'META-INF/NOTICE*', 'META-INF/*.kotlin_module', 'META-INF/*.SF', 'META-INF/*.RSA', 'about.html', 'plugin.properties']; pickFirsts += ['baksmali.properties', 'smali.properties', 'dexlib2.properties', 'util.properties'] } }
 }
 dependencies {
     implementation 'com.android.tools.build:apksig:8.5.2'
