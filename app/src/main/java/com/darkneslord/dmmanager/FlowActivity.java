@@ -45,7 +45,7 @@ public class FlowActivity extends BaseActivity {
         String mu = String.format("#%06x", Ui.mu(this) & 0xffffff), bg = String.format("#%06x", Ui.bg(this) & 0xffffff);
         String html = "<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1,maximum-scale=1'>"
                 + "<style>html,body{margin:0;height:100%;background:" + bg + ";overflow:hidden;font-family:sans-serif}"
-                + "#g{width:100%;height:100%}#g svg{width:100%;height:100%}.node{cursor:pointer}"
+                + "#g{width:100%;height:100%}#g svg text{font-family:monospace!important}#g svg{width:100%;height:100%}.node{cursor:pointer}"
                 + ".msg{color:" + mu + ";padding:20px;font-size:14px}"
                 + ".hint{position:fixed;left:0;right:0;bottom:10px;text-align:center;color:" + mu + ";font-size:12px;pointer-events:none}</style>"
                 + "<script src='https://appassets.local/flow/viz-standalone.js'></script>"

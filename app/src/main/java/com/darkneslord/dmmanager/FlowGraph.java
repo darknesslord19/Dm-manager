@@ -97,7 +97,7 @@ final class FlowGraph {
     static String dot(List<Ins> list, String fill, String text, String line, String returnFill) {
         StringBuilder d = new StringBuilder("digraph G {\n");
         d.append("\tgraph [bgcolor=\"transparent\", nodesep=0.35, ranksep=0.45];\n");
-        d.append("\tnode [shape=record, fontname=\"monospace\", fontsize=11, style=filled, fillcolor=\"").append(fill)
+        d.append("\tnode [shape=record, fontname=\"Courier\", fontsize=11, style=filled, fillcolor=\"").append(fill)
                 .append("\", color=\"").append(line).append("\", fontcolor=\"").append(text).append("\"];\n");
         d.append("\tedge [color=\"").append(text).append("\", arrowsize=0.7];\n");
         d.append("\tstart [label=\"başla\", shape=oval, style=filled, fillcolor=\"#43a047\", fontcolor=\"white\", color=\"#43a047\"];\n");
