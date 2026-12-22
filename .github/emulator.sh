@@ -209,8 +209,10 @@ tap "Start now"; sleep 1; tap "Şimdi başlat"; sleep 5; shot c3-buyutec
 adb shell am start -a android.settings.SETTINGS; sleep 4; shot c4-buyutec-ayarlar-uzerinde
 adb shell am stopservice -n $P/.LensPickerService; sleep 2
 # Geçerli etkinlik: erişilebilirlik hizmetini aç, kayan pencere, geçmiş
-adb shell settings put secure enabled_accessibility_services $P/$P.InspectorService; adb shell settings put secure accessibility_enabled 1; sleep 3
-restart; tap "Menü"; sleep 1; adb shell input swipe 300 1900 300 500 400; sleep 1; adb shell input swipe 300 1900 300 500 400; sleep 1
+# önce uygulama açılır, sonra hizmet açılır (force-stop hizmeti öldürür)
+restart; adb shell settings put secure enabled_accessibility_services $P/.InspectorService; adb shell settings put secure accessibility_enabled 1; sleep 6
+adb shell dumpsys accessibility | grep -i "InspectorService" | head -3
+tap "Menü"; sleep 1; adb shell input swipe 300 1900 300 500 400; sleep 1; adb shell input swipe 300 1900 300 500 400; sleep 1
 tap "Geçerli etkinlik"; sleep 2; shot a1-gecerli-etkinlik
 tap "Kayan pencereyi aç"; sleep 2; shot a2-pencere-acik
 adb shell am start -a android.settings.SETTINGS; sleep 4; shot a3-ayarlar-etkinligi
@@ -218,7 +220,7 @@ adb shell am start -a android.settings.WIFI_SETTINGS; sleep 4; shot a4-wifi-etki
 adb shell am start -W -n $P/.CurrentActivityActivity; sleep 3; shot a5-gecmis
 tap "Settings"; sleep 2; shot a6-gecmis-menu; back
 # Düzen inceleyici: yüzen düğme uzun basınca kapanmalı
-restart; tap "Menü"; sleep 1; adb shell input swipe 300 1900 300 500 400; sleep 1; adb shell input swipe 300 1900 300 500 400; sleep 1
+adb shell am start -W -n $P/.MainActivity; sleep 3; tap "Menü"; sleep 1; adb shell input swipe 300 1900 300 500 400; sleep 1; adb shell input swipe 300 1900 300 500 400; sleep 1
 tap "Düzen inceleyici"; sleep 3; adb shell input keyevent 3; sleep 2; shot i1-inceleyici-dugme
 python3 .github/tap.py "Düzeni incele" long; sleep 2; shot i2-dugme-kapandi
 
