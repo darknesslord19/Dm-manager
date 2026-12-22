@@ -85,8 +85,11 @@ public class EditorActivity extends BaseActivity {
         code.setCustomSelectionActionModeCallback(new ActionMode.Callback() {
             @Override public boolean onCreateActionMode(ActionMode mode, Menu menu) {
                 if (code.smali) {
-                    // MT'deki gibi yalnızca simge (»): başlığı boş menü öğesi araç çubuğunda simge olarak çizilir.
-                    MenuItem f = menu.add(0, 2, 0, "").setIcon(Ui.icon(EditorActivity.this, R.drawable.e_follow, Ui.tx(EditorActivity.this)));
+                    // MT'deki gibi yalnızca » işareti. (Sistem seçim çubuğu özel simge çizmiyor; başlık olarak » yazılır.)
+                    android.text.SpannableString t = new android.text.SpannableString("»");
+                    t.setSpan(new android.text.style.RelativeSizeSpan(1.6f), 0, 1, 0);
+                    t.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, 1, 0);
+                    MenuItem f = menu.add(0, 2, 0, t).setIcon(Ui.icon(EditorActivity.this, R.drawable.e_follow, Ui.tx(EditorActivity.this)));
                     f.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
                     if (android.os.Build.VERSION.SDK_INT >= 26) { f.setContentDescription("Takip"); f.setTooltipText("Takip"); }
                 }
