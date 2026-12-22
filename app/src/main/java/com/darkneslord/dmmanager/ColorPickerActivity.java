@@ -41,7 +41,10 @@ public class ColorPickerActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         if (result == RESULT_OK && data != null) {
-            startForegroundService(new Intent(this, ColorPickerService.class).putExtra("code", result).putExtra("data", data));
+            // İkisi aynı anda ekran yakalayamaz: diğerini kapat.
+            boolean lens = getIntent().getBooleanExtra("lens", false);
+            stopService(new Intent(this, lens ? ColorPickerService.class : LensPickerService.class));
+            startForegroundService(new Intent(this, lens ? LensPickerService.class : ColorPickerService.class).putExtra("code", result).putExtra("data", data));
             moveTaskToBack(true);
         }
         finish();

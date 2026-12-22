@@ -60,10 +60,14 @@ public class MainActivity extends BaseActivity {
         out.putBoolean("drawer", drawer.getVisibility() == View.VISIBLE);
     }
 
+    /** Başka bir ekrandan "bu klasörü göster" isteği (ör. Geçerli etkinlik → APK konumu). */
+    static String pendingGoto;
+
     @Override protected void onResume() {
         super.onResume();
         LauncherIcon.follow(this);
         if (panes[0] != null) refresh();
+        if (pendingGoto != null && panes[0] != null) { String g = pendingGoto; pendingGoto = null; pane().go(g); }
     }
 
     /** Tercihlerdeki başlangıç yolu: ev, son konum ya da sabit bir klasör. */
@@ -1681,8 +1685,9 @@ public class MainActivity extends BaseActivity {
         pro(tools, R.drawable.g_layers, "Klasörleri Karşılaştır",
                 () -> startActivity(new Intent(this, CompareActivity.class).putExtra("left", panes[0].path).putExtra("right", panes[1].path)));
         place(tools, R.drawable.i_plugin, "Eklenti Yöneticisi", null, false, () -> startActivity(new Intent(this, PluginActivity.class)), null);
-        pro(tools, R.drawable.g_palette, "Renk seçici", () -> startActivity(new Intent(this, ColorPickerActivity.class)));
+        pro(tools, R.drawable.g_palette, "Renk seçici", this::colorPicker);
         pro(tools, R.drawable.g_layers, "Düzen inceleyici", this::inspector);
+        pro(tools, R.drawable.i_info, "Geçerli etkinlik", () -> startActivity(new Intent(this, CurrentActivityActivity.class)));
         pro(tools, R.drawable.g_dns, "FTP sunucusu", () -> startActivity(new Intent(this, ServerActivity.class)));
         pro(tools, R.drawable.g_cloud, "FTP istemcisi", () -> startActivity(new Intent(this, FtpClientActivity.class).putExtra("local", pane().path)));
         pro(tools, R.drawable.g_cloud, "SFTP istemcisi", () -> startActivity(new Intent(this, SftpClientActivity.class).putExtra("local", pane().path)));
@@ -1827,11 +1832,12 @@ public class MainActivity extends BaseActivity {
     }
 
     private static final String[] TOOLS = {"Geri dönüşüm Kutusu", "Yüklü Uygulamalar", "Metin Editörü", "Terminal Simülatörü",
-            "Depolama Analizi", "Klasörleri Karşılaştır", "Renk seçici", "Düzen inceleyici", "FTP sunucusu", "FTP istemcisi", "SFTP istemcisi", "SMB istemcisi",
+            "Depolama Analizi", "Klasörleri Karşılaştır", "Renk seçici", "Düzen inceleyici", "Geçerli etkinlik", "FTP sunucusu", "FTP istemcisi", "SFTP istemcisi", "SMB istemcisi",
             "Eklenti Yöneticisi", "Uzak Yönetici", "Hızlı aktarım", "MCP Hizmeti"};
 
     private void inspector() {
         if (!Premium.gate(this, "Düzen inceleyici")) return;
+        Ui.prefs(this).edit().putBoolean("inspOn", true).apply();
         if (InspectorService.running != null) {
             InspectorService.running.show();
             Ui.toast(this, "İncelemek istediğin uygulamaya geçip mavi düğmeye dokun");
@@ -1839,6 +1845,44 @@ public class MainActivity extends BaseActivity {
         }
         Ui.confirm(this, "Düzen inceleyici", "Erişilebilirlik ayarlarında \"DM Düzen inceleyici\" hizmetini aç. Ekrandaki görünümleri okumak için gerekiyor.",
                 "Ayarları aç", () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+    }
+
+    /** İki renk seçici: klasik (mevcut) ve büyüteçli (ScreenColorPicker). Son seçim hatırlanır. */
+    private void colorPicker() {
+        String[] names = {"Klasik renk seçici", "Büyüteçli renk seçici"};
+        int last = Ui.prefs(this).getInt("pickerMode", 0);
+        int[] chosen = {last};
+        LinearLayout box = Ui.column(this);
+        TextView note = Ui.text(this, "Klasik: sürüklenen hedef ve alt panelde renk.\nBüyüteçli: dairesel büyüteç, piksel ızgarası, büyüteçte sürükleyerek piksel piksel ayar; renk koduna/koordinata dokununca kopyalanır.", 13, Ui.mu(this));
+        Ui.pad(note, 24, 4, 24, 0);
+        new AlertDialog.Builder(this).setTitle("Renk seçici")
+                .setSingleChoiceItems(names, last, (d, w) -> chosen[0] = w)
+                .setView(note)
+                .setNeutralButton("Büyüteç ayarları", (d, w) -> lensSettings())
+                .setNegativeButton("İptal", null)
+                .setPositiveButton("Başlat", (d, w) -> {
+                    Ui.prefs(this).edit().putInt("pickerMode", chosen[0]).apply();
+                    startActivity(new Intent(this, ColorPickerActivity.class).putExtra("lens", chosen[0] == 1));
+                }).show();
+    }
+
+    private void lensSettings() {
+        String[] items = {"Büyüteç boyutu", "Yakalama alanı", "Yakalama hızı", "Izgara çizgileri"};
+        Ui.list(this, "Büyüteç ayarları", Arrays.asList(items), k -> {
+            SharedPreferences p = Ui.prefs(this);
+            if (k == 3) {
+                boolean on = !p.getBoolean("lensGrid", true);
+                p.edit().putBoolean("lensGrid", on).apply();
+                Ui.toast(this, "Izgara " + (on ? "açık" : "kapalı"));
+                lensSettings();
+                return;
+            }
+            String key = new String[]{"lensSize", "lensRange", "lensSpeed"}[k];
+            String[] opts = k == 2 ? new String[]{"Hızlı", "Normal", "Yavaş"} : new String[]{"Küçük", "Orta", "Büyük"};
+            new AlertDialog.Builder(this).setTitle(items[k])
+                    .setSingleChoiceItems(opts, p.getInt(key, k == 2 ? 1 : 0), (d, w) -> { p.edit().putInt(key, w).apply(); d.dismiss(); lensSettings(); })
+                    .setNegativeButton("Kapat", null).show();
+        });
     }
 
     private void manageTools() {

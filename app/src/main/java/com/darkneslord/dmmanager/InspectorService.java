@@ -14,6 +14,7 @@ public class InspectorService extends AccessibilityService {
     private WindowManager windows;
     private View button, layer;
     private String packageName = "", activity = "";
+    CurrentActivity current;
 
     private static final class Node {
         Rect bounds = new Rect();
@@ -24,12 +25,16 @@ public class InspectorService extends AccessibilityService {
     @Override protected void onServiceConnected() {
         running = this;
         windows = getSystemService(WindowManager.class);
-        show();
+        current = new CurrentActivity(this);
+        // Hizmet "Geçerli etkinlik" için açıldıysa inceleme düğmesi çıkmaz.
+        if (Ui.prefs(this).getBoolean("inspOn", true)) show();
+        if (CurrentActivity.enabled(this)) current.show();
     }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
         if (e.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || e.getPackageName() == null) return;
         String p = e.getPackageName().toString();
+        if (current != null && CurrentActivity.enabled(this)) current.onWindow(p, e.getClassName() == null ? null : e.getClassName().toString());
         if (p.equals(getPackageName()) && layer != null) return;
         packageName = p;
         activity = String.valueOf(e.getClassName());
@@ -39,6 +44,7 @@ public class InspectorService extends AccessibilityService {
 
     @Override public boolean onUnbind(android.content.Intent i) {
         close();
+        if (current != null) current.hide();
         if (button != null) windows.removeView(button);
         button = null;
         running = null;

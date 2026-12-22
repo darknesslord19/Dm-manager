@@ -200,5 +200,23 @@ tap "Tüm sınıf"; sleep 15; shot d4-java-sonuc
 back; sleep 1; tap "Seçenekler"; sleep 1; tap "Akış diyagramı"; sleep 2; shot d5-metot-secimi
 tap "topla(I)I"; sleep 10; shot d6-akis-diyagrami
 
+# Renk seçici: iki mod arasında seçim; büyüteçli seçici (ScreenColorPicker uyarlaması)
+adb shell appops set $P SYSTEM_ALERT_WINDOW allow
+restart; tap "Menü"; sleep 1; adb shell input swipe 300 1900 300 500 400; sleep 1; adb shell input swipe 300 1900 300 500 400; sleep 1; shot c0-cekmece-araclar
+tap "Renk seçici"; sleep 2; shot c1-renk-secici-secim
+tap "Büyüteçli renk seçici"; sleep 1; tap "Başlat"; sleep 4; shot c2-ekran-paylasimi
+tap "Start now"; sleep 1; tap "Şimdi başlat"; sleep 5; shot c3-buyutec
+adb shell am start -a android.settings.SETTINGS; sleep 4; shot c4-buyutec-ayarlar-uzerinde
+adb shell am stopservice -n $P/.LensPickerService; sleep 2
+# Geçerli etkinlik: erişilebilirlik hizmetini aç, kayan pencere, geçmiş
+adb shell settings put secure enabled_accessibility_services $P/$P.InspectorService; adb shell settings put secure accessibility_enabled 1; sleep 3
+restart; tap "Menü"; sleep 1; adb shell input swipe 300 1900 300 500 400; sleep 1; adb shell input swipe 300 1900 300 500 400; sleep 1
+tap "Geçerli etkinlik"; sleep 2; shot a1-gecerli-etkinlik
+tap "Kayan pencereyi aç"; sleep 2; shot a2-pencere-acik
+adb shell am start -a android.settings.SETTINGS; sleep 4; shot a3-ayarlar-etkinligi
+adb shell am start -a android.settings.WIFI_SETTINGS; sleep 4; shot a4-wifi-etkinligi
+adb shell am start -W -n $P/.CurrentActivityActivity; sleep 3; shot a5-gecmis
+tap "Settings"; sleep 2; shot a6-gecmis-menu; back
+
 adb logcat -d > log.txt; grep -E "AndroidRuntime|dmmanager.*(Error|Exception)|dalvik.*Verif" log.txt | head -60 > shots/log.txt
 adb logcat -d -b crash > shots/cokme.txt
