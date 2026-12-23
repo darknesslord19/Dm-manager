@@ -574,7 +574,7 @@ public class MainActivity extends BaseActivity {
             ImageView icon = new ImageView(this);
             icon.setImageDrawable((Drawable) r[2]);
             Ui.ripple(icon);
-            icon.setOnClickListener(v -> startActivity(new Intent(this, IconActivity.class).putExtra("apk", item.path)));   // simgeye dokun → çıkar
+            icon.setOnClickListener(v -> iconExtract(new File(item.path), (String) r[1], (Drawable) r[2]));   // simgeye dokun → çıkar
             head.addView(icon, Ui.dp(this, 48), Ui.dp(this, 48));
             LinearLayout names = Ui.column(this);
             Ui.pad(names, 10, 0, 0, 0);
@@ -619,6 +619,107 @@ public class MainActivity extends BaseActivity {
     private void copy(String what, String value) {
         getSystemService(android.content.ClipboardManager.class).setPrimaryClip(android.content.ClipData.newPlainText(what, value));
         Ui.toast(this, what + " kopyalandı");
+    }
+
+    /** APK bilgi penceresinde simgeye dokununca: üstte simge + ZIP/PNG/WEBP çıkarma seçenekleri (MT gibi). */
+    private void iconExtract(File apk, String label, Drawable icon) {
+        LinearLayout box = Ui.column(this);
+        LinearLayout head = Ui.row(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        Ui.pad(head, 22, 18, 20, 6);
+        ImageView iv = new ImageView(this);
+        iv.setImageDrawable(icon);
+        head.addView(iv, Ui.dp(this, 44), Ui.dp(this, 44));
+        TextView t = Ui.text(this, "APK Simgesini Çıkar", 19, Ui.tx(this));
+        t.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        Ui.pad(t, 12, 0, 0, 0);
+        head.addView(t);
+        box.addView(head);
+        String[] opts = {"PNG olarak çıkar", "WEBP olarak çıkar", "ZIP olarak çıkar (tüm yoğunluklar)"};
+        int[] drw = {R.drawable.i_image, R.drawable.i_image, R.drawable.g_download};
+        AlertDialog[] dh = new AlertDialog[1];
+        for (int i = 0; i < opts.length; i++) {
+            final int k = i;
+            LinearLayout row = Ui.row(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            Ui.pad(row, 22, 15, 22, 15);
+            Ui.ripple(row);
+            ImageView ri = new ImageView(this);
+            ri.setImageDrawable(Ui.icon(this, drw[k], Ui.themeTint(this)));
+            LinearLayout.LayoutParams rip = new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22));
+            rip.rightMargin = Ui.dp(this, 16);
+            row.addView(ri, rip);
+            row.addView(Ui.text(this, opts[k], 16, Ui.tx(this)));
+            row.setOnClickListener(v -> { if (dh[0] != null) dh[0].dismiss(); iconExtractDo(apk, label, icon, k); });
+            box.addView(row);
+        }
+        dh[0] = new AlertDialog.Builder(this).setView(box).setNegativeButton("İptal", null).show();
+    }
+
+    private void iconExtractDo(File apk, String label, Drawable icon, int kind) {
+        Ui.task(this, () -> {
+            File dir = new File(android.os.Environment.getExternalStorageDirectory(), "DMManager/Icons");
+            dir.mkdirs();
+            String base = (label == null || label.trim().isEmpty() ? apk.getName().replaceAll("(?i)\\.apk$", "") : label.trim()).replaceAll("[^\\w .\\-]", "_");
+            if (kind == 2) {
+                File out = Engine.unique(dir, base + "_simgeler.zip");
+                zipIcons(apk, out, icon, base);
+                return out;
+            }
+            android.graphics.Bitmap bm = drawToBitmap(icon, 512);
+            File out = Engine.unique(dir, base + (kind == 0 ? ".png" : ".webp"));
+            try (java.io.FileOutputStream os = new java.io.FileOutputStream(out)) {
+                bm.compress(kind == 0 ? android.graphics.Bitmap.CompressFormat.PNG : android.graphics.Bitmap.CompressFormat.WEBP, 100, os);
+            }
+            return out;
+        }, out -> {
+            if (out == null) return;
+            Ui.toast(this, out.getName() + " · DMManager/Icons");
+            try {
+                startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND)
+                        .setType(out.getName().endsWith(".zip") ? "application/zip" : "image/*")
+                        .putExtra(Intent.EXTRA_STREAM, FileShare.share(out))
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Paylaş"));
+            } catch (Exception ignored) { }
+        });
+    }
+
+    private static android.graphics.Bitmap drawToBitmap(Drawable d, int size) {
+        android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas c = new android.graphics.Canvas(b);
+        d.setBounds(0, 0, size, size);
+        d.draw(c);
+        return b;
+    }
+
+    /** APK içindeki launcher simge dosyalarını (tüm yoğunluklar) bir zip'e çıkarır; bulunamazsa PNG koyar. */
+    private static int zipIcons(File apk, File out, Drawable icon, String base) throws Exception {
+        int n = 0;
+        try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(apk);
+             java.util.zip.ZipOutputStream zo = new java.util.zip.ZipOutputStream(new java.io.FileOutputStream(out))) {
+            java.util.Enumeration<? extends java.util.zip.ZipEntry> e = z.entries();
+            byte[] buf = new byte[1 << 15];
+            while (e.hasMoreElements()) {
+                java.util.zip.ZipEntry en = e.nextElement();
+                String nm = en.getName().toLowerCase(java.util.Locale.ROOT);
+                if (en.isDirectory() || !nm.startsWith("res/")) continue;
+                boolean isIcon = nm.contains("launcher") || nm.contains("appicon") || nm.contains("app_icon") || nm.contains("ic_icon");
+                if (!isIcon || !(nm.endsWith(".png") || nm.endsWith(".webp") || nm.endsWith(".xml"))) continue;
+                zo.putNextEntry(new java.util.zip.ZipEntry(en.getName()));
+                try (java.io.InputStream in = z.getInputStream(en)) { int r; while ((r = in.read(buf)) > 0) zo.write(buf, 0, r); }
+                zo.closeEntry();
+                n++;
+            }
+            if (n == 0) {
+                zo.putNextEntry(new java.util.zip.ZipEntry(base + ".png"));
+                java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                drawToBitmap(icon, 512).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bo);
+                zo.write(bo.toByteArray());
+                zo.closeEntry();
+                n = 1;
+            }
+        }
+        return n;
     }
 
     private void apkActions(Pane p, Engine.Item item) {

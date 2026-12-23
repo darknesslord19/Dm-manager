@@ -20,7 +20,7 @@ final class QuickEdit {
 
     /** Klonla düğmesi: hızlı klon ya da tam düzenle. */
     static void start(Activity a, File apk, Runnable done) {
-        Ui.list(a, apk.getName(), Arrays.asList("Klonla (hızlı — sadece paket adı)", "Tam düzenle (ad, sürüm, SDK, simge)"), k -> {
+        Ui.list(a, apk.getName(), Arrays.asList("Klonla", "Tam düzenleme"), k -> {
             if (k == 0) quickClone(a, apk, done);
             else open(a, apk, done);
         });
@@ -96,8 +96,11 @@ final class QuickEdit {
         ib.addView(badge, blp);
         byte[][] newIcon = new byte[1][];
         ib.setOnClickListener(v -> pickIcon(a, apk, image, newIcon));
-        hero.addView(ib);
-        TextView fn = Ui.text(a, apk.getName() + " · simgeye dokun → değiştir", 12.5f, Ui.mu(a));
+        LinearLayout.LayoutParams ibLp = new LinearLayout.LayoutParams(Ui.dp(a, 82), Ui.dp(a, 82));
+        ibLp.gravity = Gravity.CENTER_HORIZONTAL;
+        hero.addView(ib, ibLp);
+        TextView fn = Ui.text(a, apk.getName(), 12.5f, Ui.mu(a));
+        fn.setGravity(Gravity.CENTER);
         Ui.pad(fn, 0, 10, 0, 0);
         hero.addView(fn);
         box.addView(hero);
