@@ -1104,8 +1104,13 @@ public class MainActivity extends BaseActivity {
         scroll.setHorizontalScrollBarEnabled(false);
         LinearLayout row = Ui.row(this);
         Ui.pad(row, 0, 10, 0, 2);
-        boolean dk = Ui.dark(this);
-        int chipBg = dk ? 0xff3a3a3a : 0xff2b2b2b;   // temaya göre koyu ton
+        // Çip zemini: tema renginin koyu tonu — tema değişince çip de değişir.
+        int accent = Ui.accent(this);
+        float f = Ui.dark(this) ? 0.42f : 0.34f;
+        int chipBg = 0xff000000
+                | (Math.round(((accent >> 16) & 0xff) * f) << 16)
+                | (Math.round(((accent >> 8) & 0xff) * f) << 8)
+                | Math.round((accent & 0xff) * f);
         for (int i = 0; i < CREATE_EXT.length; i++) {
             String ext = CREATE_EXT[i];
             TextView chip = Ui.text(this, ext, 13, 0xffe8eaed);
