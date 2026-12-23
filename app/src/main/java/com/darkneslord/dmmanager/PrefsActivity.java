@@ -65,6 +65,8 @@ public class PrefsActivity extends BaseActivity {
         category("Araçlar ve hareketler");
         toggle("İşlev çubuğu", "Metin ve DEX editörünün altında düzenlenebilir düğme çubuğu.", "fbOn", true);
         option("İşlev çubuğunu düzenle", "Düğme ekle, grupla; MT işlev çubuğu .json dosyası içe al / dışa ver.", () -> startActivity(new Intent(this, FuncBarActivity.class)));
+        choice("HTML dosyasına dokununca", "htmlOpen", 0, new String[]{"Sor", "Önizle", "Düzenle"}, new int[]{0, 1, 2});
+        option("Hazır ifadeler (regex)", "Reklam, VPN, analitik… ve kendi bul-değiştir ifadelerin.", () -> startActivity(new Intent(this, RegexLibActivity.class)));
         toggle("Değişiklik raporunu kaydet", "DEX ve Manifest değişiklikleri uygulamaya göre yamaya yazılır; yeni sürüme tek dokunuşla uygulanır.", "yamaOn", true);
         option("Yama yöneticisi", "Kayıtlı değişiklik raporları (DMManager/Yamalar).", () -> startActivity(new Intent(this, YamaActivity.class)));
 

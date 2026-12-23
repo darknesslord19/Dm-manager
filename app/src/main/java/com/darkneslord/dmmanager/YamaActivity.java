@@ -150,7 +150,9 @@ public class YamaActivity extends BaseActivity {
         List<File> all = Yama.all();
         if (all.isEmpty()) { help(a); return; }
         String key = Yama.key(a, target);
-        all.sort((x, y) -> Boolean.compare(!x.equals(Yama.file(key)), !y.equals(Yama.file(key))));
+        String prefix = Yama.file(key).getName().replace(".dmyama.json", "");
+        java.util.function.Predicate<File> mine = f -> f.getName().startsWith(prefix);
+        all.sort((x, y) -> Boolean.compare(!mine.test(x), !mine.test(y)));
         List<String> names = new ArrayList<>();
         List<JSONObject> objs = new ArrayList<>();
         for (File f : all) {
@@ -158,7 +160,7 @@ public class YamaActivity extends BaseActivity {
             if (o == null) continue;
             objs.add(o);
             JSONArray it = o.optJSONArray("ogeler");
-            names.add((f.equals(Yama.file(key)) ? "★ " : "") + o.optString("ad") + "  (" + (it == null ? 0 : it.length()) + " öğe)");
+            names.add((mine.test(f) ? "★ " : "") + o.optString("ad") + "  (" + (it == null ? 0 : it.length()) + " öğe)");
         }
         Ui.list(a, "Hangi yama?", names, k -> {
             CheckBox deep = new CheckBox(a);

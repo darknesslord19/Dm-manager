@@ -140,7 +140,7 @@ public class ArscActivity extends BaseActivity {
             for (PackageBlock p : arsc.packages()) open.add("p" + p.getId());
             select(0);
         } else if (mode.equals("simple")) push("Arsc Editör", this::simpleHome);
-        else if (mode.equals("translate")) fill();
+        else if (mode.equals("translate")) { fill(); list.post(this::offerDict); }
         else {
             fill();
             resourceQuery();
@@ -523,6 +523,10 @@ public class ArscActivity extends BaseActivity {
     }
 
     private void languageRows() {
+        if (PackageDict.load(pkg()) != null) {
+            Row d = row("★ Kayıtlı çeviriyi uygula", this::offerDict);
+            d.small = "Bu uygulama için daha önce yaptığın çeviri (" + pkg() + ")";
+        }
         for (String s : arsc.languages()) {
             Row r = row(s.isEmpty() ? "[DEFAULT]" : s.substring(1), () -> openLanguage(s));
             r.small = null;
@@ -688,6 +692,11 @@ public class ArscActivity extends BaseActivity {
         menuItem(l, R.drawable.i_save, "Kaydet", null, this::save);
         menuItem(l, R.drawable.i_save, "Sözlüğe kaydet", null, this::toGlossary);
         menuItem(l, R.drawable.i_text, "Sözlük yöneticisi", null, this::glossary);
+        menuItem(l, R.drawable.i_save, "Uygulama sözlüğü", null, () -> {
+            if (PackageDict.load(pkg()) == null) Ui.message(this, "Uygulama sözlüğü", "Bu uygulama (" + pkg() + ") için kayıtlı çeviri yok.\n\nÇeviriyi kaydettiğinde otomatik oluşur (DMManager/Ceviriler). Sonraki sürümde Çeviri modunu açınca kayıtlı çeviri, yeni dizeler ve yeni diller gösterilir.");
+            else if (lang != null) Ui.toast(this, "Dil listesine dönünce ★ Kayıtlı çeviriyi uygula");
+            else offerDict();
+        });
         CheckBox sorted = new CheckBox(this);
         sorted.setChecked(Ui.prefs(this).getBoolean("trSort", true));
         sorted.setClickable(false);
@@ -887,7 +896,12 @@ public class ArscActivity extends BaseActivity {
     private void save(java.util.function.Consumer<File> after) {
         if (arsc != null && !edits.isEmpty()) {
             String chosen = lang.isEmpty() ? "[DEFAULT]" : lang.substring(1);
-            Ui.list(this, "Çeviriler nereye yazılsın?", Arrays.asList(chosen + " üzerine yaz", "Yeni dil olarak ekle…"), i -> {
+            List<String> where = new ArrayList<>(Arrays.asList(chosen + " üzerine yaz", "Yeni dil olarak ekle…"));
+            if (dictTarget != null && !dictTarget.equals(lang)) where.add(0, "Kayıtlı hedef dile yaz (" + PackageDict.label(dictTarget) + ")");
+            int shift = where.size() - 2;
+            Ui.list(this, "Çeviriler nereye yazılsın?", where, k -> {
+                if (shift == 1 && k == 0) { apply(dictTarget, after); return; }
+                int i = k - shift;
                 if (i == 0) apply(lang, after);
                 else Ui.ask(this, "Dil kodu (ör. tr, ar, pt-BR)", Ui.prefs(this).getString("hedef", "tr"), v -> {
                     if (!v.matches("[a-z]{2}(-[A-Z]{2})?")) Ui.toast(this, "Geçersiz dil kodu");
@@ -900,11 +914,76 @@ public class ArscActivity extends BaseActivity {
     }
 
     private void apply(String qualifiers, java.util.function.Consumer<File> after) {
+        Map<String, String[]> keep = new LinkedHashMap<>();
         for (ResourceEntry re : source) {
             String v = edits.get(re.getResourceId());
-            if (v != null) arsc.translate(re, qualifiers, v);
+            if (v == null) continue;
+            arsc.translate(re, qualifiers, v);
+            keep.put(re.getName(), new String[]{Arsc.string(re, lang), v});
         }
+        // uygulama sözlüğü: sonraki sürümde aynı çeviri tek dokunuşla gelir
+        int total = PackageDict.record(pkg(), lang, qualifiers, arsc.languages(), keep);
+        if (total > 0) Ui.toast(this, "Uygulama sözlüğü güncellendi: " + total + " dize (" + pkg() + ")");
         write(after);
+    }
+
+    // ---- uygulama sözlüğü (paket adına göre) ----
+
+    private String dictTarget;
+
+    private String pkg() {
+        try { for (PackageBlock p : arsc.packages()) if (p.getName() != null && !p.getName().isEmpty()) return p.getName(); } catch (Exception ignored) { }
+        return null;
+    }
+
+    /** Kayıtlı çeviri varsa bu sürümle karşılaştırır: aynı kalan, değişen, yeni dizeler ve yeni diller. */
+    private void offerDict() {
+        if (arsc == null || lang != null) return;
+        JSONObject o = PackageDict.load(pkg());
+        if (o == null) return;
+        List<String> langs = arsc.languages(), old = PackageDict.languages(o);
+        String target = o.optString("hedefDil", "");
+        List<String> fresh = new ArrayList<>();
+        for (String l : langs) if (!old.contains(l) && !l.equals(target)) fresh.add(PackageDict.label(l));
+        String src = o.optString("kaynakDil", "");
+        if (!langs.contains(src)) src = "";
+        JSONObject d = o.optJSONObject("dizeler");
+        int same = 0, changed = 0, added = 0;
+        for (ResourceEntry re : strings(src)) {
+            JSONObject e = d == null ? null : d.optJSONObject(re.getName());
+            if (e == null) added++;
+            else if (e.optString("s").equals(Arsc.string(re, src))) same++;
+            else changed++;
+        }
+        StringBuilder m = new StringBuilder();
+        m.append("Bu uygulama için kayıtlı çeviri var: ").append(d == null ? 0 : d.length()).append(" dize → ").append(PackageDict.label(target))
+                .append("\nSon kayıt: ").append(o.optString("guncelleme")).append("\n\nBu sürümde (").append(PackageDict.label(src)).append(" dilinden):\n")
+                .append("✓ ").append(same).append(" dize aynı — otomatik uygulanır\n");
+        if (changed > 0) m.append("✎ ").append(changed).append(" dizenin özgün metni değişmiş — yeniden çevrilmeli\n");
+        if (added > 0) m.append("✚ ").append(added).append(" yeni dize var — çevireyim mi?\n");
+        if (!fresh.isEmpty()) m.append("\n🌐 Bu sürümde yeni diller: ").append(String.join(", ", fresh)).append('\n');
+        String from = src;
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("Kayıtlı çeviri").setMessage(m)
+                .setNegativeButton("Şimdi değil", null)
+                .setPositiveButton("Uygula", (x, w) -> applyDict(o, from, false));
+        if (changed + added > 0) b.setNeutralButton("Uygula + yenileri çevir", (x, w) -> applyDict(o, from, true));
+        b.show();
+    }
+
+    private void applyDict(JSONObject o, String src, boolean translateNew) {
+        dictTarget = o.optString("hedefDil", null);
+        openLanguage(src);
+        if (source == null) source = strings(src);
+        JSONObject d = o.optJSONObject("dizeler");
+        int same = 0, todo = 0;
+        for (ResourceEntry re : source) {
+            JSONObject e = d == null ? null : d.optJSONObject(re.getName());
+            if (e != null && e.optString("s").equals(Arsc.string(re, src))) { edits.put(re.getResourceId(), e.optString("t")); same++; }
+            else { picked.add(re.getResourceId()); todo++; }
+        }
+        fill();
+        Ui.toast(this, same + " çeviri uygulandı" + (todo > 0 ? ", " + todo + " yeni/değişen dize seçildi" : ""));
+        if (translateNew && todo > 0) autoTranslate();
     }
 
     private void write(java.util.function.Consumer<File> after) {

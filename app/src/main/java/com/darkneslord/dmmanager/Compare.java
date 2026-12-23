@@ -144,8 +144,37 @@ final class Compare {
                     String[][] fx = Diff.filtered(x, flags), fy = Diff.filtered(y, flags);
                     return Diff.lines(fx[0], fy[0], fx[1], fy[1]);
                 }, l -> { if (l != null) DiffActivity.show(act, simple(type), oldF.getName(), newF.getName(), l); });
-            });
+            }, (act, none) -> savePatch(act, oldF, newF, () -> dexPatchItems(da, db, r.items, "")));
         });
+    }
+
+    interface Items { List<String[]> get() throws Exception; }
+
+    /** Karşılaştırma farklarını yamaya yazar (Değişti + Eklendi); sonra Yama yöneticisini önerir. */
+    static void savePatch(Activity a, File oldF, File newF, Items items) {
+        Ui.confirm(a, "Farkları yamaya kaydet", oldF.getName() + " → " + newF.getName() + " arasında değişen ve eklenen sınıflar (ve Manifest) bir yama olarak kaydedilir.\n\n"
+                + "Sonra eski dosyanın yeni sürümlerine uzun bas › Araçlar › Yama uygula ile aynı değişiklikleri yaparsın.", "Kaydet", () ->
+                Ui.task(a, () -> {
+                    List<String[]> list = items.get();
+                    if (list.isEmpty()) throw new IOException("Kaydedilecek fark yok");
+                    return new Object[]{Yama.fromCompare(a, oldF, newF, list), list.size()};
+                }, r -> {
+                    if (r == null) return;
+                    new AlertDialog.Builder(a).setTitle("Yama oluşturuldu").setMessage(r[1] + " öğe → " + ((File) r[0]).getName())
+                            .setNegativeButton("Kapat", null)
+                            .setPositiveButton("Yama yöneticisi", (d, w) -> a.startActivity(new android.content.Intent(a, YamaActivity.class))).show();
+                }));
+    }
+
+    /** DEX sonuçlarından yama öğeleri: {smali, dex, tür, eski ("" = yeni sınıf), yeni}. */
+    static List<String[]> dexPatchItems(DexEdit da, DexEdit db, List<String[]> results, String dexPrefix) throws Exception {
+        List<String[]> out = new ArrayList<>();
+        for (String[] it : results) {
+            String type = it[1];
+            if (it[0].equals("Değişti")) out.add(new String[]{"smali", db.where.get(type), type, da.smali(type), db.smali(type)});
+            else if (it[0].equals("Eklendi")) out.add(new String[]{"smali", db.where.get(type), type, "", db.smali(type)});
+        }
+        return out;
     }
 
     static String simple(String type) {
@@ -180,7 +209,8 @@ final class Compare {
     static void apk(Activity a, File oldF, File newF) {
         Ui.task(a, () -> apkResult(oldF, newF), items -> {
             if (items == null) return;
-            CompareListActivity.show(a, "Apk karşılaştır", oldF.getName() + " ↔ " + newF.getName(), items, (act, item) -> apkEntry(act, oldF, newF, item));
+            CompareListActivity.show(a, "Apk karşılaştır", oldF.getName() + " ↔ " + newF.getName(), items, (act, item) -> apkEntry(act, oldF, newF, item),
+                    (act, none) -> savePatch(act, oldF, newF, () -> apkPatchItems(act, oldF, newF, items)));
         });
     }
 
@@ -242,6 +272,23 @@ final class Compare {
                 DiffActivity.show(a, name, oldF.getName(), newF.getName(), l);
             }
         });
+    }
+
+    /** APK farklarından yama öğeleri: tüm dex'lerdeki sınıf farkları + Manifest. */
+    static List<String[]> apkPatchItems(Activity a, File oldF, File newF, List<String[]> entries) throws Exception {
+        List<String[]> out = new ArrayList<>();
+        boolean dexChanged = false, manifest = false;
+        for (String[] e : entries) {
+            if (e[1].matches("classes\\d*\\.dex")) dexChanged = true;
+            if (e[1].equals("AndroidManifest.xml") && e[0].equals("Değişti")) manifest = true;
+        }
+        if (manifest) out.add(new String[]{"manifest", "", "AndroidManifest.xml", ApkEdit.xml(oldF, "AndroidManifest.xml"), ApkEdit.xml(newF, "AndroidManifest.xml")});
+        if (dexChanged) {
+            int flags = Ui.prefs(a).getInt("dexCmpFlags", Diff.IGNORE_DEBUG | Diff.IGNORE_OPT | Diff.IGNORE_REGS | Diff.IGNORE_NOP);
+            Result r = dexResult(oldF, newF, flags);
+            out.addAll(dexPatchItems((DexEdit) r.a, (DexEdit) r.b, r.items, ""));
+        }
+        return out;
     }
 
     private static boolean has(File apk, String name) throws IOException {

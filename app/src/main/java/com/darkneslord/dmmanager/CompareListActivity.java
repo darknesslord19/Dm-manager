@@ -17,8 +17,13 @@ public class CompareListActivity extends BaseActivity {
     static String pendingTitle, pendingSub;
     static List<String[]> pendingItems;
     static Open pendingOpen;
+    /** İsteğe bağlı "Yamaya kaydet" işlemi. */
+    static Open pendingSave;
 
-    static void show(Activity a, String title, String sub, List<String[]> items, Open open) {
+    static void show(Activity a, String title, String sub, List<String[]> items, Open open) { show(a, title, sub, items, open, null); }
+
+    static void show(Activity a, String title, String sub, List<String[]> items, Open open, Open save) {
+        pendingSave = save;
         pendingTitle = title;
         pendingSub = sub;
         pendingItems = items;
@@ -39,7 +44,10 @@ public class CompareListActivity extends BaseActivity {
         open = pendingOpen;
         LinearLayout root = Ui.column(this);
         root.setBackgroundColor(Ui.bg(this));
-        root.addView(header(pendingTitle == null ? "Karşılaştır" : pendingTitle));
+        LinearLayout head = header(pendingTitle == null ? "Karşılaştır" : pendingTitle);
+        Open save = pendingSave;
+        if (save != null) action(head, R.drawable.i_save, "Farkları yamaya kaydet", () -> save.open(this, null));
+        root.addView(head);
         TextView sub = Ui.text(this, pendingSub == null ? "" : pendingSub, 12, Ui.mu(this));
         Ui.pad(sub, 16, 6, 16, 2);
         root.addView(sub);

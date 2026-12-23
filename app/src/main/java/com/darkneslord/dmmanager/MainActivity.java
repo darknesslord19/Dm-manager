@@ -372,7 +372,82 @@ public class MainActivity extends BaseActivity {
         else if (!p.archive && Tile.isAudio(i.name)) music(p, i);
         else if (!p.archive && e.matches("mp4|mkv|webm|3gp|pdf|docx?|xlsx?|pptx?")) external(i.path, false);
         else if (p.archive && (Tile.isImage(i.name) || Tile.isAudio(i.name) || Tile.isVideo(i.name))) previewArchived(i);
+        else if (!p.archive && e.matches("html?|xhtml")) htmlChoice(i);
         else text(i);
+    }
+
+    /** HTML dosyası: Önizle / Düzenle / Tarayıcıda aç. "Hep bunu yap" seçilirse bir daha sorulmaz (Tercihler'den değişir). */
+    private void htmlChoice(Engine.Item i) {
+        int remembered = Ui.prefs(this).getInt("htmlOpen", 0);
+        Runnable preview = () -> startActivity(new Intent(this, PreviewActivity.class).putExtra("page", i.path).putExtra("base", i.path));
+        Runnable edit = () -> text(i);
+        Runnable browser = () -> external(i.path, false);
+        if (remembered == 1) { preview.run(); return; }
+        if (remembered == 2) { edit.run(); return; }
+        Dialog d = new Dialog(this);
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout box = Ui.column(this);
+        Ui.pad(box, 20, 18, 20, 8);
+        LinearLayout head = Ui.row(this);
+        ImageView icon = new ImageView(this);
+        icon.setImageDrawable(Ui.icon(this, R.drawable.g_code, 0xffffffff));
+        icon.setBackground(Ui.round(0xff1565c0, Ui.dp(this, 10)));
+        Ui.pad(icon, 9, 9, 9, 9);
+        head.addView(icon, Ui.dp(this, 46), Ui.dp(this, 46));
+        LinearLayout names = Ui.column(this);
+        Ui.pad(names, 14, 0, 8, 0);
+        TextView n = Ui.text(this, i.name, 17, Ui.tx(this));
+        n.setSingleLine(true);
+        n.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        names.addView(n);
+        names.addView(Ui.text(this, "HTML dosyası · " + Ui.mt(i.size), 13, Ui.mu(this)));
+        head.addView(names, new LinearLayout.LayoutParams(0, -2, 1));
+        head.addView(Ui.button(this, R.drawable.g_info, Ui.mu(this), "Özellik", () -> { d.dismiss(); properties(i); }), Ui.dp(this, 40), Ui.dp(this, 40));
+        box.addView(head);
+        CheckBox always = new CheckBox(this);
+        always.setText("Hep bunu yap");
+        always.setTextColor(Ui.mu(this));
+        box.addView(htmlCard(R.drawable.i_play, "Önizle", "Sayfayı uygulama içi tarayıcıda çalıştır", 0xff1e88e5, true, () -> {
+            if (always.isChecked()) Ui.prefs(this).edit().putInt("htmlOpen", 1).apply();
+            d.dismiss(); preview.run();
+        }));
+        box.addView(htmlCard(R.drawable.g_edit, "Düzenle", "Kod editöründe aç (renklendirme, bul/değiştir)", 0xff43a047, false, () -> {
+            if (always.isChecked()) Ui.prefs(this).edit().putInt("htmlOpen", 2).apply();
+            d.dismiss(); edit.run();
+        }));
+        box.addView(htmlCard(R.drawable.i_globe, "Tarayıcıda aç", "Telefondaki tarayıcı ya da başka bir uygulama", 0xfff59e0b, false, () -> { d.dismiss(); browser.run(); }));
+        LinearLayout bottom = Ui.row(this);
+        bottom.addView(always, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView cancel = Ui.text(this, "İptal", 15, Ui.accent(this));
+        Ui.pad(cancel, 16, 12, 8, 12);
+        cancel.setOnClickListener(v -> d.dismiss());
+        bottom.addView(cancel);
+        box.addView(bottom);
+        d.setContentView(box);
+        d.getWindow().setBackgroundDrawableResource(Ui.dark(this) ? R.drawable.dialog_bg_rounded_dark : R.drawable.dialog_bg_rounded);
+        d.show();
+        d.getWindow().setLayout(Math.min(Ui.dp(this, 380), getResources().getDisplayMetrics().widthPixels - Ui.dp(this, 24)), -2);
+    }
+
+    private View htmlCard(int icon, String title, String sub, int color, boolean primary, Runnable run) {
+        LinearLayout c = Ui.row(this);
+        Ui.pad(c, 14, 14, 14, 14);
+        android.graphics.drawable.GradientDrawable bg = Ui.round(primary ? (color & 0x00ffffff | 0x1f000000) : (Ui.dark(this) ? 0xff2e2e2e : 0xfff4f4f6), Ui.dp(this, 16));
+        if (primary) bg.setStroke(Ui.dp(this, 2), color);
+        c.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(color & 0x00ffffff | 0x33000000), bg, null));
+        ImageView v = new ImageView(this);
+        v.setImageDrawable(Ui.icon(this, icon, color));
+        c.addView(v, Ui.dp(this, 30), Ui.dp(this, 30));
+        LinearLayout t = Ui.column(this);
+        Ui.pad(t, 14, 0, 0, 0);
+        t.addView(Ui.text(this, title, 17, Ui.tx(this)));
+        t.addView(Ui.text(this, sub, 13, Ui.mu(this)));
+        c.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        c.setOnClickListener(x -> run.run());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = Ui.dp(this, 12);
+        c.setLayoutParams(lp);
+        return c;
     }
 
     /**
@@ -1079,7 +1154,8 @@ public class MainActivity extends BaseActivity {
         List<String> labels = new ArrayList<>();
         List<Runnable> runs = new ArrayList<>();
         if (file != null && !p.archive && (Pane.ext(file.name).equals("apk") || Pane.ext(file.name).equals("dex"))) {
-            boolean has = Yama.file(Yama.key(this, new File(file.path))).exists();
+            String prefix = Yama.file(Yama.key(this, new File(file.path))).getName().replace(".dmyama.json", "");
+            boolean has = Yama.all().stream().anyMatch(f -> f.getName().startsWith(prefix));
             labels.add(has ? "Yama uygula ★ (bu uygulama için kayıtlı)" : "Yama uygula");
             runs.add(() -> Premium.run(this, "Yama uygula", () -> YamaActivity.applyFlow(this, new File(file.path), this::refresh)));
         }
@@ -1762,6 +1838,7 @@ public class MainActivity extends BaseActivity {
         pro(tools, R.drawable.g_layers, "Düzen inceleyici", this::inspector);
         pro(tools, R.drawable.i_info, "Geçerli etkinlik", () -> startActivity(new Intent(this, CurrentActivityActivity.class)));
         pro(tools, R.drawable.g_compare, "Yama yöneticisi", () -> startActivity(new Intent(this, YamaActivity.class)));
+        place(tools, R.drawable.e_replace, "Hazır ifadeler", null, false, () -> startActivity(new Intent(this, RegexLibActivity.class)), null);
         pro(tools, R.drawable.g_dns, "FTP sunucusu", () -> startActivity(new Intent(this, ServerActivity.class)));
         pro(tools, R.drawable.g_cloud, "FTP istemcisi", () -> startActivity(new Intent(this, FtpClientActivity.class).putExtra("local", pane().path)));
         pro(tools, R.drawable.g_cloud, "SFTP istemcisi", () -> startActivity(new Intent(this, SftpClientActivity.class).putExtra("local", pane().path)));
@@ -1906,7 +1983,7 @@ public class MainActivity extends BaseActivity {
     }
 
     private static final String[] TOOLS = {"Geri dönüşüm Kutusu", "Yüklü Uygulamalar", "Metin Editörü", "Terminal Simülatörü",
-            "Depolama Analizi", "Klasörleri Karşılaştır", "Renk seçici", "Düzen inceleyici", "Geçerli etkinlik", "Yama yöneticisi", "FTP sunucusu", "FTP istemcisi", "SFTP istemcisi", "SMB istemcisi",
+            "Depolama Analizi", "Klasörleri Karşılaştır", "Renk seçici", "Düzen inceleyici", "Geçerli etkinlik", "Yama yöneticisi", "Hazır ifadeler", "FTP sunucusu", "FTP istemcisi", "SFTP istemcisi", "SMB istemcisi",
             "Eklenti Yöneticisi", "Uzak Yönetici", "Hızlı aktarım", "MCP Hizmeti"};
 
     private void inspector() {

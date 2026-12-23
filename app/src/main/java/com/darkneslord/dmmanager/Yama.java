@@ -92,6 +92,22 @@ final class Yama {
         }
     }
 
+    /**
+     * Karşılaştırmadan yama: eski (ör. free) → yeni (ör. premium) farkları ayrı bir yama dosyasına yazılır.
+     * @param items {tür, dex, kimlik, eski metin ("" = yeni sınıf), yeni metin}
+     */
+    static File fromCompare(Context c, File oldFile, File newFile, List<String[]> items) throws Exception {
+        String key = key(c, oldFile);
+        File f = Engine.unique(dir(), file(key + "_fark").getName());
+        JSONArray a = new JSONArray();
+        for (String[] it : items)
+            a.put(new JSONObject().put("tur", it[0]).put("dex", it[1]).put("sinif", it[2]).put("base", it[3]).put("now", it[4]).put("acik", true).put("zaman", now()));
+        JSONObject o = new JSONObject().put("ad", key + " (" + oldFile.getName() + " → " + newFile.getName() + ")").put("paket", key)
+                .put("kaynak", oldFile.getName() + " ↔ " + newFile.getName()).put("olusturma", now()).put("ogeler", a);
+        save(f, o);
+        return f;
+    }
+
     private static String normalized(String s) {
         StringBuilder b = new StringBuilder();
         for (String l : Diff.filtered(s, Diff.IGNORE_DEBUG)[1]) b.append(l).append('\n');
@@ -244,6 +260,10 @@ final class Yama {
         if (items == null) return s.toString();
         for (int i = 0; i < items.length(); i++) {
             JSONObject it = items.optJSONObject(i);
+            if (it.optString("base").isEmpty()) {
+                s.append("\n").append(it.optBoolean("acik", true) ? "■ " : "□ (kapalı) ").append(label(it)).append("  ·  yeni sınıf eklenir\n");
+                continue;
+            }
             List<Hunk> hs = hunks(it.optString("base"), it.optString("now"));
             s.append("\n").append(it.optBoolean("acik", true) ? "■ " : "□ (kapalı) ").append(label(it)).append("  ·  ").append(hs.size()).append(" blok  ·  ").append(it.optString("zaman")).append('\n');
             int k = 0;
@@ -311,6 +331,20 @@ final class Yama {
                 String type = it.optString("sinif");
                 List<Hunk> hs = hunks(it.optString("base"), it.optString("now"));
                 log.add(Compare.simple(type) + "  (" + hs.size() + " blok)");
+                if (it.optString("base").isEmpty()) {
+                    // karşılaştırmadan gelen yeni sınıf: hedefte yoksa eklenir
+                    if (dex.where.containsKey(type)) { log.add("  — sınıf zaten var, atlandı"); log.add(""); continue; }
+                    try {
+                        List<String> dexes = dex.dexList();
+                        String into = dexes.contains(it.optString("dex")) ? it.optString("dex") : dexes.get(0);
+                        dex.create(type, into, c.getCacheDir());
+                        dex.compile(type, it.optString("now"), c.getCacheDir());
+                        compiled++;
+                        log.add("  ✓ yeni sınıf eklendi (" + into + ")");
+                    } catch (Exception e) { log.add("  ✗ sınıf eklenemedi: " + Ui.error(e)); }
+                    log.add("");
+                    continue;
+                }
                 List<String> candidates = new ArrayList<>();
                 if (dex.where.containsKey(type)) candidates.add(type);
                 else if (deep) {

@@ -12,6 +12,7 @@ adb push .github/fixtures/test-eklentiler.zip /sdcard/Download/test-eklentiler.z
 adb push .github/fixtures/Deneme.smali /sdcard/Download/Deneme.smali
 adb push .github/fixtures/smngn.islevcubugu.json /sdcard/Download/smngn.islevcubugu.json
 adb shell mkdir -p /sdcard/Karsi
+adb shell 'printf "<html><body style=\"font-family:sans-serif\"><h1>Merhaba DM</h1><p>Önizleme testi</p></body></html>" > /sdcard/Karsi/sayfa.html'
 adb shell 'printf "satir 1\nsatir 2\nesk\302\261 satir\nsatir 4\nsatir 5\n" > /sdcard/Karsi/eski.txt; printf "satir 1\nsatir 2\nyeni satir\nsatir 4\neklenen\nsatir 5\n" > /sdcard/Karsi/yeni.txt'
 unzip -o -q app/build/outputs/apk/debug/app-debug.apk classes.dex classes2.dex -d /tmp/dx && adb push /tmp/dx/classes.dex /sdcard/Karsi/classes.dex && adb push /tmp/dx/classes2.dex /sdcard/Karsi/classes2.dex
 adb push .github/fixtures/test-eklentiler-hatali.zip /sdcard/Download/test-eklentiler-hatali.zip
@@ -255,5 +256,12 @@ tap "Eklendi (" ; sleep 1; shot k10-dex-eklenenler
 back; sleep 1
 # Yama yöneticisi
 restart; tap "Menü"; sleep 1; adb shell input swipe 300 1900 300 500 400; sleep 1; adb shell input swipe 300 1900 300 500 400; sleep 1; tap "Yama yöneticisi"; sleep 2; shot y9-yama-yoneticisi
+# HTML: dokununca Önizle / Düzenle / Tarayıcı seçimi
+restart; tap "Karsi/"; tap "Karsi"; sleep 2; tap "sayfa.html"; sleep 2; shot h5-html-secim
+tap "Önizle"; sleep 4; shot h6-html-onizleme; back; sleep 1
+# Hazır ifadeler: kütüphane ekranı ve editördeki 📚
+restart; tap "Menü"; sleep 1; adb shell input swipe 300 1900 300 500 400; sleep 1; adb shell input swipe 300 1900 300 500 400; sleep 1; tap "Hazır ifadeler"; sleep 2; shot r1-regex-kutuphane
+tap "Reklam metotlarını boşalt (void)  (liste 1, 9)"; sleep 1; tap "Ayrıntılar"; sleep 1; shot r2-regex-ayrinti; tap "Kapat"; sleep 1
+restart; tap "Download/"; tap "Download"; sleep 2; tap "Deneme.smali"; sleep 4; tap "Seçenekler"; sleep 1; tap "Ara"; sleep 1; tap "Hazır ifadeler"; sleep 2; shot r3-bul-cubugu-kutuphane
 adb logcat -d > log.txt; grep -E "AndroidRuntime|dmmanager.*(Error|Exception)|dalvik.*Verif" log.txt | head -60 > shots/log.txt
 adb logcat -d -b crash > shots/cokme.txt

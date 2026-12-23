@@ -204,6 +204,7 @@ public class DexActivity extends BaseActivity {
         } else if (tab == 2) {
             add(SECTION, "İşlev", null);
             action(R.drawable.i_search, "Yeni bir arama başlat", () -> search(false));
+            action(R.drawable.e_replace, "Hazır ifadeler (reklam, VPN, analitik…)", this::library);
             if (found != null) results();
         } else {
             add(SECTION, "İşlev", null);
@@ -863,6 +864,34 @@ public class DexActivity extends BaseActivity {
             if (r == null) return;
             String label = member.isEmpty() ? type : member;
             show(r, label, Pattern.compile(Pattern.quote(label)), 0);
+        });
+    }
+
+    /** Regex kütüphanesinden bir ifadeyi tüm sınıflara ya da mevcut arama sonuçlarına uygular. */
+    private void library() {
+        if (dex == null) return;
+        RegexLib.pick(this, "Devam", it -> {
+            List<String> scopes = new ArrayList<>();
+            scopes.add("Kaç yerde eşleştiğini say (değiştirmeden)");
+            scopes.add("Tüm sınıflarda değiştir");
+            if (found != null && !found.isEmpty()) scopes.add("Yalnız mevcut arama sonuçlarında değiştir (" + found.size() + " sınıf)");
+            Ui.list(this, it.name, scopes, k -> {
+                List<String> types;
+                if (k == 2) { types = new ArrayList<>(); for (Hit h : found) if (!types.contains(h.type)) types.add(h.type); }
+                else types = dex.classes();
+                java.util.regex.Pattern p = java.util.regex.Pattern.compile(it.find);
+                boolean dry = k == 0;
+                Ui.task(this, () -> dex.replaceRegex(types, p, it.repl, dry, getCacheDir(), null), r -> {
+                    if (r == null) return;
+                    int classes = (int) r[0], hits = (int) r[1];
+                    @SuppressWarnings("unchecked") List<String> errors = (List<String>) r[2];
+                    if (!dry) { found = null; fill(); }
+                    String msg = dry ? hits + " eşleşme, " + classes + " sınıfta." + (hits == 0 ? "\n\nBu uygulamada bu ifadeye uyan kod yok." : "")
+                            : classes + " sınıf değiştirildi (" + hits + " eşleşme)." + (classes > 0 ? "\nAPK için kutu düğmesine (Kaydet) bas; değişiklik raporu da güncellenir." : "");
+                    if (!errors.isEmpty()) msg += "\n\nDerlenemediği için atlanan " + errors.size() + " sınıf:\n" + String.join("\n", errors);
+                    Ui.message(this, it.name, msg);
+                });
+            });
         });
     }
 

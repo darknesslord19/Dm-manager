@@ -309,6 +309,37 @@ final class DexEdit {
         return count;
     }
 
+    /**
+     * Hazır ifadeler için: regex tüm sınıf metninde (çok satırlı) uygulanır; derlenemeyen sınıf atlanır.
+     * @param dryRun true ise yalnız sayar
+     * @return {değişen sınıf, toplam eşleşme, hata listesi}
+     */
+    Object[] replaceRegex(Collection<String> types, java.util.regex.Pattern what, String to, boolean dryRun, File dir,
+                          java.util.function.Consumer<String> progress) {
+        int classes = 0, hits = 0, done = 0;
+        List<String> errors = new ArrayList<>();
+        for (String type : types) {
+            if (progress != null && ++done % 200 == 0) progress.accept(done + "/" + types.size());
+            String text;
+            try { text = smali(type); } catch (Exception e) { continue; }
+            java.util.regex.Matcher m = what.matcher(text);
+            int n = 0;
+            while (m.find()) n++;
+            if (n == 0) continue;
+            hits += n;
+            if (dryRun) { classes++; continue; }
+            try {
+                String now = what.matcher(text).replaceAll(to);
+                if (now.equals(text)) continue;
+                compile(type, now, dir);
+                classes++;
+            } catch (Exception e) {
+                if (errors.size() < 50) errors.add(type.substring(1, type.length() - 1).replace('/', '.') + ": " + String.valueOf(e.getMessage()).split("\n")[0]);
+            }
+        }
+        return new Object[]{classes, hits, errors};
+    }
+
     static String unescape(String s) {
         StringBuilder b = new StringBuilder();
         for (int i = 0; i < s.length(); i++) {
