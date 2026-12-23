@@ -53,7 +53,7 @@ public class TryActivity extends Activity {
         hint.setGravity(Gravity.CENTER);
         Ui.pad(hint, 0, 14, 0, 0);
         col.addView(hint);
-        TextView sub = Ui.text(this, "Kapatmak için: sağ üstteki X, geri tuşu ya da dialog dışına dokun.", 13, Ui.mu(this));
+        TextView sub = Ui.text(this, "Kapatmak için ekrana dokun, sağ üstteki X ya da geri tuşu.", 13, Ui.mu(this));
         sub.setGravity(Gravity.CENTER);
         Ui.pad(sub, 0, 6, 0, 0);
         col.addView(sub);
@@ -92,8 +92,19 @@ public class TryActivity extends Activity {
         } catch (Throwable ignore) { }
     }
 
+    /**
+     * Tam ekran şeffaf kapatma katmanı: modun dialog penceresinin ÜSTÜNDE (FIRST_SUB_WINDOW+5).
+     * Dialog görünür kalır ama her dokunuş bu katmana gelir → ekrana / X'e dokununca ya da geri
+     * tuşuyla kapanır. Küçük pencereli X'in dokunuşu moda kaptırma sorununu kesin çözer, ayrıca
+     * modun kendi başına Telegram/tarayıcı açması gibi yan etkileri de engeller.
+     */
     private void addCloseButton() {
         if (closeBtn != null) return;
+        int m = Ui.dp(this, 10), sz = Ui.dp(this, 44);
+        FrameLayout layer = new FrameLayout(this);
+        layer.setClickable(true);
+        layer.setOnClickListener(v -> finish());               // her yere dokun → kapat
+
         ImageView x = new ImageView(this);
         x.setImageDrawable(Ui.icon(this, R.drawable.g_x, 0xffffffff));
         int p = Ui.dp(this, 9);
@@ -104,20 +115,33 @@ public class TryActivity extends Activity {
         bg.setStroke(Ui.dp(this, 1), 0x66ffffff);
         x.setBackground(bg);
         x.setOnClickListener(v -> finish());
-        int sz = Ui.dp(this, 44), m = Ui.dp(this, 10);
+        FrameLayout.LayoutParams xp = new FrameLayout.LayoutParams(sz, sz);
+        xp.gravity = Gravity.TOP | Gravity.END;
+        xp.topMargin = m + statusBar();
+        xp.rightMargin = m;
+        layer.addView(x, xp);
+
+        TextView tip = Ui.text(this, "Kapatmak için dokun", 12.5f, 0xccffffff);
+        tip.setGravity(Gravity.CENTER);
+        GradientDrawable tb = new GradientDrawable();
+        tb.setCornerRadius(Ui.dp(this, 18));
+        tb.setColor(0xb3000000);
+        tip.setBackground(tb);
+        Ui.pad(tip, 16, 8, 16, 8);
+        FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(-2, -2);
+        tp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        tp.bottomMargin = Ui.dp(this, 28);
+        layer.addView(tip, tp);
+
         try {
-            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(sz, sz,
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(-1, -1,
                     WindowManager.LayoutParams.FIRST_SUB_WINDOW + 5,
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                     PixelFormat.TRANSLUCENT);
-            lp.gravity = Gravity.TOP | Gravity.END;
-            lp.x = m;
-            lp.y = m + statusBar();
             lp.token = getWindow().getDecorView().getWindowToken();
             if (lp.token == null) return;
-            getWindowManager().addView(x, lp);
-            closeBtn = x;
+            getWindowManager().addView(layer, lp);
+            closeBtn = layer;
         } catch (Throwable ignore) { }
     }
 
