@@ -49,19 +49,19 @@ final class FindBar extends LinearLayout {
             });
             top.addView(t, Ui.dp(c, 36), Ui.dp(c, 28));
         }
+        addView(top);
+        find = field(c, "Bul", "edFind");
+        with = field(c, "Rep", "edWith");
         TextView lib = Ui.text(c, "📚", 15, Ui.tx(c));
         lib.setGravity(Gravity.CENTER);
         lib.setContentDescription("Hazır ifadeler");
         lib.setOnClickListener(v -> RegexLib.pick(c, "Kullan", it -> {
-            this.find.setText(it.find);
-            this.with.setText(it.repl);
+            find.setText(it.find);
+            with.setText(it.repl);
             if (!option[2]) top.getChildAt(3).performClick(); // .* (düzenli ifade) aç
             if (withRow.getVisibility() != VISIBLE) rep();
         }));
         top.addView(lib, Ui.dp(c, 36), Ui.dp(c, 28));
-        addView(top);
-        find = field(c, "Bul", "edFind");
-        with = field(c, "Rep", "edWith");
         find.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int n) { }
             @Override public void onTextChanged(CharSequence s, int a, int b, int n) { }
