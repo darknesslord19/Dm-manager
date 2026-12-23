@@ -2,6 +2,7 @@ package com.darkneslord.dmmanager;
 
 import android.content.Intent;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -77,60 +78,76 @@ public class ServerActivity extends BaseActivity {
 
     private void sectionLabel(LinearLayout l, String s) {
         TextView t = Ui.text(this, s.toUpperCase(), 11, Ui.mu(this));
-        t.setLetterSpacing(0.08f);
-        Ui.pad(t, 4, 20, 4, 4);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setLetterSpacing(0.06f);
+        Ui.pad(t, 4, 18, 4, 6);
         l.addView(t);
     }
 
+    /** QuickEdit tarzı kart (yuvarlak, ince çerçeveli). */
     private LinearLayout cardBox() {
+        boolean dk = Ui.dark(this);
         LinearLayout c = Ui.column(this);
-        c.setBackground(Ui.round(Ui.card(this), 14));
+        GradientDrawable bg = Ui.round(dk ? 0xff1c242a : 0xfff5f6f8, Ui.dp(this, 16));
+        bg.setStroke(Ui.dp(this, 1), dk ? 0xff2a333a : 0xffe6e8ec);
+        c.setBackground(bg);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = Ui.dp(this, 8);
+        lp.topMargin = Ui.dp(this, 2);
         c.setLayoutParams(lp);
         return c;
     }
 
-    /** İkon + etiket/değer + kopyala satırı. */
-    private void fieldRow(LinearLayout card, int iconRes, String label, String value, boolean first) {
-        if (!first) {
-            View sep = new View(this);
-            sep.setBackgroundColor(Ui.line(this));
-            card.addView(sep, -1, 1);
-        }
-        LinearLayout row = Ui.row(this);
-        Ui.pad(row, 12, 11, 8, 11);
-        ImageView ic = new ImageView(this);
-        ic.setImageDrawable(Ui.icon(this, iconRes, Ui.themeTint(this)));
-        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22));
-        ip.topMargin = Ui.dp(this, 2);
-        ip.rightMargin = Ui.dp(this, 11);
-        row.addView(ic, ip);
+    private ImageView chip(int iconRes, int tint) {
+        ImageView iv = new ImageView(this);
+        iv.setImageDrawable(Ui.icon(this, iconRes, tint));
+        iv.setBackground(Ui.round((tint & 0x00ffffff) | 0x26000000, Ui.dp(this, 10)));
+        int p = Ui.dp(this, 8);
+        iv.setPadding(p, p, p, p);
+        return iv;
+    }
 
+    private LinearLayout.LayoutParams chipLp() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 34), Ui.dp(this, 34));
+        lp.rightMargin = Ui.dp(this, 12);
+        return lp;
+    }
+
+    private void sepLine(LinearLayout card, int leftDp) {
+        boolean dk = Ui.dark(this);
+        View v = new View(this);
+        v.setBackgroundColor(dk ? 0xff2a333a : 0xffe9ebee);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Ui.dp(this, 1));
+        lp.leftMargin = Ui.dp(this, leftDp);
+        card.addView(v, lp);
+    }
+
+    /** İkon kutucuğu + etiket/değer + kopyala satırı (QuickEdit düzeni). */
+    private void fieldRow(LinearLayout card, int iconRes, String label, String value, boolean first) {
+        if (!first) sepLine(card, 60);
+        int tint = Ui.themeTint(this);
+        LinearLayout row = Ui.row(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        Ui.pad(row, 13, 10, 8, 10);
+        row.addView(chip(iconRes, tint), chipLp());
         LinearLayout bd = Ui.column(this);
-        TextView lb = Ui.text(this, label, 11, Ui.themeTint(this));
-        TextView vl = Ui.text(this, value, 13, Ui.tx(this));
+        bd.addView(Ui.text(this, label, 11, Ui.mu(this)));
+        TextView vl = Ui.text(this, value, 14, Ui.tx(this));
         vl.setTypeface(Typeface.MONOSPACE);
-        bd.addView(lb);
         bd.addView(vl);
         row.addView(bd, new LinearLayout.LayoutParams(0, -2, 1));
-
-        ImageView cp = new ImageView(this);
-        cp.setImageDrawable(Ui.icon(this, R.drawable.g_copy, Ui.mu(this)));
-        Ui.ripple(cp);
-        cp.setOnClickListener(x -> Dialogs.copy(this, label, value));
-        LinearLayout.LayoutParams cpp = new LinearLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 36));
-        cpp.gravity = Gravity.CENTER_VERTICAL;
-        row.addView(cp, cpp);
-
+        row.addView(Ui.button(this, R.drawable.g_copy, Ui.mu(this), "Kopyala", () -> Dialogs.copy(this, label, value)),
+                Ui.dp(this, 40), Ui.dp(this, 40));
         card.addView(row);
     }
 
     private void metric(LinearLayout row, String v, String k) {
+        boolean dk = Ui.dark(this);
         LinearLayout box = Ui.column(this);
         box.setGravity(Gravity.CENTER_HORIZONTAL);
-        box.setBackground(Ui.round(Ui.bg(this), 11));
-        Ui.pad(box, 4, 9, 4, 9);
+        GradientDrawable bg = Ui.round(dk ? 0xff10181d : 0xffffffff, Ui.dp(this, 12));
+        bg.setStroke(Ui.dp(this, 1), dk ? 0xff2a333a : 0xffe6e8ec);
+        box.setBackground(bg);
+        Ui.pad(box, 4, 10, 4, 10);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
         lp.leftMargin = Ui.dp(this, 3);
         lp.rightMargin = Ui.dp(this, 3);
@@ -141,10 +158,21 @@ public class ServerActivity extends BaseActivity {
         row.addView(box, lp);
     }
 
-    private static String uptime(long since) {
-        if (since <= 0) return "—";
-        long s = (System.currentTimeMillis() - since) / 1000;
-        return String.format(java.util.Locale.US, "%d:%02d", s / 60, s % 60);
+    /** Tema renginde buton (dolu veya çerçeveli), pasif durumu destekler. */
+    private TextView tbtn(String label, boolean filled, int color, boolean enabled, Runnable run) {
+        boolean dk = Ui.dark(this);
+        int fillCol = enabled ? color : (dk ? 0xff242c31 : 0xffe8eaed);
+        int txtCol = filled ? (enabled ? (dk ? 0xff10140f : 0xffffffff) : Ui.mu(this))
+                            : (enabled ? color : Ui.mu(this));
+        TextView b = Ui.text(this, label, 15, txtCol);
+        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        b.setGravity(Gravity.CENTER);
+        Ui.pad(b, 12, 13, 12, 13);
+        GradientDrawable bg = Ui.round(filled ? fillCol : 0x00000000, Ui.dp(this, 12));
+        if (!filled) bg.setStroke(Ui.dp(this, 1), enabled ? color : (dk ? 0xff2a333a : 0xffd4d4d4));
+        if (enabled) { Ui.rippleOver(b, bg); b.setOnClickListener(v -> run.run()); }
+        else b.setBackground(bg);
+        return b;
     }
 
     // ---- FTP ----
@@ -171,6 +199,8 @@ public class ServerActivity extends BaseActivity {
     // ---- MCP ----
 
     private void mcpInfo(LinearLayout l, boolean on) {
+        boolean dk = Ui.dark(this);
+        int tint = Ui.themeTint(this);
         String token = ServerService.secret(this, "mcpToken", 16);
         String first = "";
         for (String a : ServerService.addresses()) {
@@ -180,7 +210,9 @@ public class ServerActivity extends BaseActivity {
 
         // --- konsol hero ---
         LinearLayout hero = Ui.column(this);
-        hero.setBackground(Ui.round(Ui.card(this), 16));
+        GradientDrawable heroBg = Ui.round(dk ? 0xff1c242a : 0xfff5f6f8, Ui.dp(this, 18));
+        heroBg.setStroke(Ui.dp(this, 1), dk ? 0xff2a333a : 0xffe6e8ec);
+        hero.setBackground(heroBg);
         Ui.pad(hero, 16, 15, 16, 15);
         LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2);
         hp.topMargin = Ui.dp(this, 6);
@@ -191,8 +223,9 @@ public class ServerActivity extends BaseActivity {
         TextView st = Ui.text(this, (on ? "● " : "○ ") + (on ? "Çalışıyor" : "Kapalı"), 17, on ? 0xff43c47a : Ui.mu(this));
         hrow.addView(st, new LinearLayout.LayoutParams(0, -2, 1));
         TextView pill = Ui.text(this, McpServer.toolCount() + " ARAÇ", 11, on ? 0xff43c47a : Ui.mu(this));
-        pill.setBackground(Ui.round(on ? 0x2243c47a : Ui.sel(this), 999));
-        Ui.pad(pill, 10, 4, 10, 4);
+        GradientDrawable pbg = Ui.round(on ? 0x2243c47a : Ui.sel(this), Ui.dp(this, 999));
+        pill.setBackground(pbg);
+        Ui.pad(pill, 11, 4, 11, 4);
         hrow.addView(pill);
         hero.addView(hrow);
 
@@ -209,10 +242,8 @@ public class ServerActivity extends BaseActivity {
         metric(m, on ? uptime(McpServer.started) : "—", "SÜRE");
         hero.addView(m);
 
-        Button toggle = new Button(this);
-        toggle.setText(on ? "■  Durdur" : "▶  Başlat");
-        toggle.setOnClickListener(v -> startForegroundService(new Intent(this, ServerService.class)
-                .setAction("mcp." + (on ? "stop" : "start"))));
+        TextView toggle = tbtn(on ? "■  Durdur" : "▶  Başlat", true, on ? 0xffe0675c : tint, true,
+                () -> startForegroundService(new Intent(this, ServerService.class).setAction("mcp." + (on ? "stop" : "start"))));
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-1, -2);
         tlp.topMargin = Ui.dp(this, 12);
         hero.addView(toggle, tlp);
@@ -229,11 +260,9 @@ public class ServerActivity extends BaseActivity {
         l.addView(c1);
 
         // --- bulut relay ---
-        relaySection(l, token);
+        relaySection(l, token, tint);
 
-        Button renew = new Button(this);
-        renew.setText("↻  Anahtarı yenile");
-        renew.setOnClickListener(v -> {
+        TextView renew = tbtn("↻  Anahtarı yenile", false, tint, true, () -> {
             Ui.prefs(this).edit().remove("mcpToken").apply();
             if (ServerService.running(true)) startForegroundService(new Intent(this, ServerService.class).setAction("mcp.stop"));
             else build();
@@ -246,7 +275,7 @@ public class ServerActivity extends BaseActivity {
                 + "Aynı ağ: adresi doğrudan kullan. İnternet: HTTPS tüneli (cloudflared) ya da aşağıdaki bulut relay. İş bitince durdur.");
     }
 
-    private void relaySection(LinearLayout l, String token) {
+    private void relaySection(LinearLayout l, String token, int tint) {
         sectionLabel(l, "Bulut relay (tünelsiz)");
         String saved = Ui.prefs(this).getString("mcpRelay", "").trim();
         boolean conn = RelayClient.running();
@@ -254,37 +283,25 @@ public class ServerActivity extends BaseActivity {
         LinearLayout card = cardBox();
 
         LinearLayout row = Ui.row(this);
-        Ui.pad(row, 12, 12, 8, 12);
-        ImageView ic = new ImageView(this);
-        ic.setImageDrawable(Ui.icon(this, R.drawable.g_cloud, Ui.themeTint(this)));
-        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22));
-        ip.topMargin = Ui.dp(this, 2);
-        ip.rightMargin = Ui.dp(this, 11);
-        row.addView(ic, ip);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        Ui.pad(row, 13, 11, 8, 11);
+        row.addView(chip(R.drawable.g_cloud, tint), chipLp());
         LinearLayout bd = Ui.column(this);
-        bd.addView(Ui.text(this, "Relay adresi", 11, Ui.themeTint(this)));
-        TextView vl = Ui.text(this, saved.isEmpty() ? "Dokun ve yapıştır (https://…/mcp/anahtar)" : saved, 13,
+        bd.addView(Ui.text(this, "Relay adresi", 11, Ui.mu(this)));
+        TextView vl = Ui.text(this, saved.isEmpty() ? "Dokun ve yapıştır (https://…/mcp/anahtar)" : saved, 14,
                 saved.isEmpty() ? Ui.mu(this) : Ui.tx(this));
         vl.setTypeface(Typeface.MONOSPACE);
         bd.addView(vl);
         row.addView(bd, new LinearLayout.LayoutParams(0, -2, 1));
-        ImageView ed = new ImageView(this);
-        ed.setImageDrawable(Ui.icon(this, R.drawable.g_pen, Ui.mu(this)));
-        LinearLayout.LayoutParams edp = new LinearLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 36));
-        edp.gravity = Gravity.CENTER_VERTICAL;
-        row.addView(ed, edp);
-        Ui.ripple(row);
-        row.setOnClickListener(v -> editRelay(saved));
+        row.addView(Ui.button(this, R.drawable.g_pen, Ui.mu(this), "Düzenle", () -> editRelay(saved)),
+                Ui.dp(this, 40), Ui.dp(this, 40));
         card.addView(row);
 
-        View sep = new View(this);
-        sep.setBackgroundColor(Ui.line(this));
-        card.addView(sep, -1, 1);
+        sepLine(card, 0);
         LinearLayout srow = Ui.row(this);
         srow.setGravity(Gravity.CENTER_VERTICAL);
-        Ui.pad(srow, 12, 10, 12, 10);
-        TextView dot = Ui.text(this, conn ? "● " : "○ ", 13, conn ? 0xff43c47a : Ui.mu(this));
-        srow.addView(dot);
+        Ui.pad(srow, 14, 11, 14, 11);
+        srow.addView(Ui.text(this, conn ? "● " : "○ ", 13, conn ? 0xff43c47a : Ui.mu(this)));
         srow.addView(Ui.text(this, conn ? RelayClient.status() : "Bağlı değil", 12, conn ? 0xff43c47a : Ui.mu(this)));
         card.addView(srow);
         l.addView(card);
@@ -292,10 +309,7 @@ public class ServerActivity extends BaseActivity {
         LinearLayout btns = Ui.row(this);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
         blp.topMargin = Ui.dp(this, 8);
-        Button connect = new Button(this);
-        connect.setText("Bağlan");
-        connect.setEnabled(!saved.isEmpty() && !conn);
-        connect.setOnClickListener(v -> {
+        TextView connect = tbtn("Bağlan", true, tint, (!saved.isEmpty() && !conn), () -> {
             String u = Ui.prefs(this).getString("mcpRelay", "").trim();
             if (u.isEmpty()) { Ui.toast(this, "Önce relay adresi gir"); return; }
             if (!u.startsWith("http")) { Ui.toast(this, "Adres http(s):// ile başlamalı"); return; }
@@ -303,10 +317,7 @@ public class ServerActivity extends BaseActivity {
             RelayClient.connect(this, u, token);
             build();
         });
-        Button stop = new Button(this);
-        stop.setText("Bağlantıyı kes");
-        stop.setEnabled(conn);
-        stop.setOnClickListener(v -> { RelayClient.disconnect(); build(); });
+        TextView stop = tbtn("Bağlantıyı kes", false, 0xffe0675c, conn, () -> { RelayClient.disconnect(); build(); });
         LinearLayout.LayoutParams e1 = new LinearLayout.LayoutParams(0, -2, 1);
         e1.rightMargin = Ui.dp(this, 6);
         LinearLayout.LayoutParams e2 = new LinearLayout.LayoutParams(0, -2, 1);
@@ -320,5 +331,11 @@ public class ServerActivity extends BaseActivity {
             Ui.prefs(this).edit().putString("mcpRelay", v.trim()).apply();
             build();
         });
+    }
+
+    private static String uptime(long since) {
+        if (since <= 0) return "—";
+        long s = (System.currentTimeMillis() - since) / 1000;
+        return String.format(java.util.Locale.US, "%d:%02d", s / 60, s % 60);
     }
 }
