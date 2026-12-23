@@ -901,7 +901,9 @@ public class EditorActivity extends BaseActivity {
         if (code.smali) {
             item(l, R.drawable.e_java, "SMALI'den JAVA'ya", null, true, this::toJava);
             item(l, R.drawable.g_layers, "Akış diyagramı", null, true, this::flow);
+            item(l, R.drawable.g_link, "Çağrı ağacı", null, true, this::callTree);
             item(l, R.drawable.e_query, "Talimat sorgusu", null, true, this::instructions);
+            item(l, R.drawable.e_learn, "Metoda log ekle", null, true, this::logInject);
         }
         item(l, R.drawable.e_back, "Önceki pozisyon", null, !back.isEmpty(), () -> history(back, forward));
         item(l, R.drawable.e_fwd, "Sonraki pozisyon", null, !forward.isEmpty(), () -> history(forward, back));
@@ -1030,6 +1032,119 @@ public class EditorActivity extends BaseActivity {
             Engine.write(out, java, false);
             return out;
         }, out -> { if (out != null) startActivity(new Intent(this, EditorActivity.class).putExtra("path", out.getPath())); });
+    }
+
+    /** Çağrı ağacı: bu metodu kimler çağırıyor + bu metot kimleri çağırıyor. */
+    private void callTree() {
+        if (!code.smali || dexType == null) { Ui.toast(this, "Smali sınıfı değil"); return; }
+        if (!Premium.gate(this, "Çağrı ağacı")) return;
+        String text = code.getText().toString();
+        int[] m = code.method(Math.max(0, code.getSelectionStart()));
+        if (m == null) { Ui.toast(this, "İmleci bir metodun içine koy"); return; }
+        int from = code.lineStart(m[0]);
+        int to = m[1] >= code.lineOf(text.length()) ? text.length() : code.lineStart(m[1] + 1);
+        String method = text.substring(from, to);
+        int nl = method.indexOf('\n');
+        String firstLine = nl < 0 ? method : method.substring(0, nl);
+        int paren = firstLine.indexOf('(');
+        if (paren < 0) { Ui.toast(this, "Metot imzası okunamadı"); return; }
+        String head = firstLine.substring(0, paren);
+        final String name = head.substring(head.lastIndexOf(' ') + 1);
+        final String ref = dexType + "->" + name + firstLine.substring(paren).trim();
+        final DexEdit dex = DexEdit.current;
+        if (dex == null) return;
+        java.util.LinkedHashSet<String> calleeSet = new java.util.LinkedHashSet<>();
+        for (String line : method.split("\n")) {
+            String t = line.trim();
+            if (!t.startsWith("invoke-")) continue;
+            int b = t.indexOf("}, ");
+            if (b >= 0) calleeSet.add(t.substring(b + 3));
+        }
+        final java.util.List<String> callees = new ArrayList<>(calleeSet);
+        Ui.task(this, () -> {
+            java.util.List<String> callers = new ArrayList<>();
+            for (String c : dex.where.keySet()) {
+                if (c.equals(dexType)) continue;
+                try { if (dex.refers(c, s -> s.contains(ref))) callers.add(c); } catch (Exception ignored) { }
+            }
+            return callers;
+        }, callers -> {
+            if (callers == null) return;
+            Ui.list(this, name + "()", Arrays.asList("Çağıranlar (" + callers.size() + ")", "Çağırdıkları (" + callees.size() + ")"), k -> {
+                if (k == 0) {
+                    if (callers.isEmpty()) { Ui.message(this, "Çağıranlar", "Bu metodu çağıran sınıf bulunamadı (yetim ya da yalnızca yansıma ile)."); return; }
+                    java.util.List<String> labels = new ArrayList<>();
+                    for (String c : callers) labels.add(c.substring(1, c.length() - 1).replace('/', '.'));
+                    Ui.list(this, "Çağıranlar (" + labels.size() + ")", labels, i -> Ui.copy(this, "Sınıf", callers.get(i)));
+                } else {
+                    if (callees.isEmpty()) { Ui.message(this, "Çağırdıkları", "Bu metot başka bir metot çağırmıyor."); return; }
+                    Ui.list(this, "Çağırdıkları (" + callees.size() + ")", callees, i -> Ui.copy(this, "Çağrı", callees.get(i)));
+                }
+            });
+        });
+    }
+
+    /** Seçili metodun başına Log.d ekler (çağrıldığında logcat'e yazar). .locals gerektirir, kaydedene kadar yazmaz. */
+    private void logInject() {
+        if (!code.smali || dexType == null) { Ui.toast(this, "Smali sınıfı değil"); return; }
+        if (!Premium.gate(this, "Metoda log ekle")) return;
+        String text = code.getText().toString();
+        int[] m = code.method(Math.max(0, code.getSelectionStart()));
+        if (m == null) { Ui.toast(this, "İmleci bir metodun içine koy"); return; }
+        int from = code.lineStart(m[0]);
+        int to = m[1] >= code.lineOf(text.length()) ? text.length() : code.lineStart(m[1] + 1);
+        String method = text.substring(from, to);
+        int nl = method.indexOf('\n');
+        String firstLine = nl < 0 ? method : method.substring(0, nl);
+        int paren = firstLine.indexOf('(');
+        String head = paren < 0 ? firstLine : firstLine.substring(0, paren);
+        String name = head.substring(head.lastIndexOf(' ') + 1);
+        String cls = dexType.substring(dexType.lastIndexOf('/') + 1).replace(";", "");
+        String out = injectLog(method, "DM", cls + "." + name + " cagrildi");
+        if (out == null) { Ui.message(this, "Log eklenemedi", "Bu metoda eklenemedi (soyut/yerel ya da .registers kullanıyor). Baksmali .locals çıktısı gerekir."); return; }
+        code.setText(text.substring(0, from) + out + text.substring(to));
+        Ui.toast(this, "Log eklendi — Kaydet'e bas");
+    }
+
+    /** Metot smali'sinin başına Log.d enjekte eder. .locals'ı 2 artırır, yeni iki yerel register'ı kullanır. */
+    static String injectLog(String method, String tag, String msg) {
+        String[] lines = method.split("\n", -1);
+        int locIdx = -1, locVal = -1;
+        for (int i = 0; i < lines.length; i++) {
+            String t = lines[i].trim();
+            if (t.startsWith(".method") && (t.contains(" abstract ") || t.contains(" native "))) return null;
+            if (t.startsWith(".registers ")) return null;
+            if (t.startsWith(".locals ")) { try { locVal = Integer.parseInt(t.substring(8).trim()); } catch (Exception e) { return null; } locIdx = i; break; }
+        }
+        if (locIdx < 0) return null;
+        int ins = -1;
+        boolean inAnno = false;
+        for (int i = locIdx + 1; i < lines.length; i++) {
+            String t = lines[i].trim();
+            if (t.isEmpty() || t.startsWith("#")) continue;
+            if (t.startsWith(".annotation")) { inAnno = true; continue; }
+            if (t.startsWith(".end annotation")) { inAnno = false; continue; }
+            if (inAnno) continue;
+            if (t.startsWith(".") || t.startsWith(":")) continue;
+            ins = i; break;
+        }
+        if (ins < 0) return null;
+        int r0 = locVal, r1 = locVal + 1;
+        String ind = lines[ins].substring(0, lines[ins].length() - lines[ins].replaceAll("^\\s+", "").length());
+        if (ind.isEmpty()) ind = "    ";
+        java.util.List<String> add = new ArrayList<>();
+        add.add(ind + "const-string v" + r0 + ", \"" + tag + "\"");
+        add.add(ind + "const-string v" + r1 + ", \"" + msg.replace("\\", "\\\\").replace("\"", "\\\"") + "\"");
+        if (r1 < 16) add.add(ind + "invoke-static {v" + r0 + ", v" + r1 + "}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I");
+        else add.add(ind + "invoke-static/range {v" + r0 + " .. v" + r1 + "}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I");
+        lines[locIdx] = lines[locIdx].replaceFirst("(\\.locals\\s+)\\d+", "$1" + (locVal + 2));
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < lines.length; i++) {
+            if (i == ins) for (String x : add) sb.append(x).append('\n');
+            sb.append(lines[i]);
+            if (i < lines.length - 1) sb.append('\n');
+        }
+        return sb.toString();
     }
 
     private void export() {
