@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sürüm notları</title>
+<style>
+  :root{
+    --bg:#ffffff; --card:#f5f6f8; --line:#e6e8ec; --tx:#1b1f24; --mu:#6b747c; --accent:#2a9d8f;
+    --new:#1f7a63; --newbg:#e3f3ee; --imp:#9a6b12; --impbg:#faf0d8; --fix:#b2443c; --fixbg:#fae8e6;
+  }
+  .dark{
+    --bg:#0e1316; --card:#161d22; --line:#263038; --tx:#e6ebee; --mu:#8b97a0; --accent:#39b7a0;
+    --new:#39b77a; --newbg:#16331f; --imp:#e0a33a; --impbg:#3a2f14; --fix:#e0675c; --fixbg:#3a1b1a;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--tx);
+    font-family:-apple-system,"Segoe UI",Roboto,sans-serif;padding:18px 16px 40px;line-height:1.5;-webkit-text-size-adjust:100%}
+  h1{font-size:20px;margin:4px 0 2px}
+  .lead{color:var(--mu);font-size:13px;margin:0 0 18px}
+  .ver{display:flex;align-items:baseline;gap:10px;margin:22px 0 4px}
+  .ver h2{font-size:17px;margin:0}
+  .ver .d{color:var(--mu);font-size:12px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px 14px;margin-top:8px}
+  ul{list-style:none;margin:0;padding:0}
+  li{display:flex;gap:9px;align-items:flex-start;padding:9px 0;border-top:1px solid var(--line);font-size:14px}
+  li:first-child{border-top:0}
+  .tag{flex:0 0 auto;font-size:9.5px;font-weight:800;letter-spacing:.3px;padding:3px 7px;border-radius:6px;margin-top:1px;min-width:46px;text-align:center}
+  .t-new{color:var(--new);background:var(--newbg)}
+  .t-imp{color:var(--imp);background:var(--impbg)}
+  .t-fix{color:var(--fix);background:var(--fixbg)}
+  b{font-weight:600}
+  code{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;background:var(--line);padding:1px 5px;border-radius:5px}
+  .foot{color:var(--mu);font-size:12px;margin-top:26px;text-align:center}
+</style>
+</head>
+<body>
+<h1>DM Manager — Sürüm notları</h1>
+<p class="lead">Darknes Lord · bu sürümlerde eklenen özellikler ve düzeltmeler.</p>
+
+<div class="ver"><h2>v6.0</h2></div>
+<div class="card"><ul>
+  <li><span class="tag t-new">YENİ</span><span><b>Sürüm notları sayfası:</b> Eklenen tüm özellikler bu şık sayfada (About → Sürüm notları).</span></li>
+</ul></div>
+
+<div class="ver"><h2>v5.9</h2></div>
+<div class="card"><ul>
+  <li><span class="tag t-new">YENİ</span><span><b>Görsel renk seçici:</b> ARSC (kaynak) düzenleyicide bir renge dokununca canlı önizlemeli R/G/B/Saydamlık kaydırıcılarıyla rengi değiştir.</span></li>
+  <li><span class="tag t-new">YENİ</span><span><b>Toplu imzala:</b> Birden çok APK seç → tek anahtarla hepsini <code>-imzali.apk</code> olarak imzala.</span></li>
+</ul></div>
+
+<div class="ver"><h2>v5.8</h2></div>
+<div class="card"><ul>
+  <li><span class="tag t-new">YENİ</span><span><b>Reklamsız + Premium (otomatik):</b> Tek dokunuşla boolean premium/VIP kapılarını TRUE yapar ve riskli olmayan reklam regexlerini uygular, özet verir.</span></li>
+  <li><span class="tag t-new">YENİ</span><span><b>İmza karşılaştırma:</b> İki APK aynı anahtarla mı imzalı (üstüne kurulum uyumu) kontrol eder.</span></li>
+</ul></div>
+
+<div class="ver"><h2>v5.7</h2></div>
+<div class="card"><ul>
+  <li><span class="tag t-new">YENİ</span><span><b>Çağrı ağacı:</b> Bir metodu kimler çağırıyor + o metot kimleri çağırıyor.</span></li>
+  <li><span class="tag t-new">YENİ</span><span><b>Metoda log ekle:</b> Seçili metodun başına otomatik <code>Log.d</code> enjekte eder.</span></li>
+</ul></div>
+
+<div class="ver"><h2>v5.6</h2></div>
+<div class="card"><ul>
+  <li><span class="tag t-new">YENİ</span><span><b>URL / IP / anahtar avcısı:</b> APK içindeki tüm adres ve olası anahtar/token'ları listeler.</span></li>
+  <li><span class="tag t-new">YENİ</span><span><b>Ad SDK tespiti:</b> AdMob, AppLovin, Unity, IronSource, Firebase… rozetlerle gösterir.</span></li>
+  <li><span class="tag t-new">YENİ</span><span><b>Manifest analizi:</b> İzinler, dışa açık bileşenler, debuggable/backup; riskli olanları işaretler.</span></li>
+</ul></div>
+
+<div class="ver"><h2>v5.5</h2></div>
+<div class="card"><ul>
+  <li><span class="tag t-new">YENİ</span><span><b>APK Simgesini Çıkar:</b> Bilgi penceresinde simgeye dokun → PNG / WEBP / ZIP olarak çıkar.</span></li>
+  <li><span class="tag t-fix">DÜZELTME</span><span>Hızlı düzenleme üst simge hizası düzeltildi, kısa etiketler.</span></li>
+</ul></div>
+
+<div class="ver"><h2>v5.4</h2></div>
+<div class="card"><ul>
+  <li><span class="tag t-imp">GELİŞME</span><span><b>Hızlı düzenleme premium tasarım:</b> Büyük simge + kart gruplar (Kimlik / Sürüm / Uyumluluk).</span></li>
+  <li><span class="tag t-new">YENİ</span><span><b>Premium simge seçici:</b> Çirkin dosya yöneticisi yerine son resimler ızgarası.</span></li>
+  <li><span class="tag t-new">YENİ</span><span><b>Klonla / Tam düzenleme</b> iki seçenek.</span></li>
+</ul></div>
+
+<div class="ver"><h2>v5.1 – v5.3</h2></div>
+<div class="card"><ul>
+  <li><span class="tag t-new">YENİ</span><span><b>Hazır Regexler çoklu seçim:</b> Birden çok regexi işaretle, "Tümünü seç", tek seferde uygula.</span></li>
+  <li><span class="tag t-imp">GELİŞME</span><span>Regex ve tarama ekranları yeniden tasarlandı; tüm renkler tema rengine uyuyor.</span></li>
+  <li><span class="tag t-new">YENİ</span><span>Anahtar kelime listesine 106 yeni premium/VIP kelime eklendi.</span></li>
+</ul></div>
+
+<div class="ver"><h2>v5.0 ve öncesi</h2></div>
+<div class="card"><ul>
+  <li><span class="tag t-new">YENİ</span><span><b>İmza Anahtarı:</b> Anahtar üret (JKS/BKS), içe aktar, APK imzala (v1/v2/v3).</span></li>
+  <li><span class="tag t-new">YENİ</span><span><b>Dialog / Toast Dene:</b> Zip/apk/dex içindeki dialog/toast sınıfını bul, invoke'u oku, izole çalıştır.</span></li>
+  <li><span class="tag t-new">YENİ</span><span><b>Eklenen sınıf bulma:</b> Sonradan eklenen dialog/toast/overlay sınıflarını tespit, aç/çağıranlar/dene/kaldır.</span></li>
+  <li><span class="tag t-new">YENİ</span><span><b>Simge çıkar:</b> Uygulama/APK simgesini PNG olarak kaydet.</span></li>
+  <li><span class="tag t-imp">GELİŞME</span><span>Metin karşılaştırma MT tarzı yan yana; yenileme animasyonu; dosya oluşturma uzantı çipleri.</span></li>
+  <li><span class="tag t-fix">DÜZELTME</span><span>Sabit imza anahtarı — güncellemelerde veri sıfırlanmıyor.</span></li>
+</ul></div>
+
+<p class="foot">DM Manager · Darknes Lord</p>
+<script>if(location.search.indexOf('dark')>=0)document.documentElement.classList.add('dark');</script>
+</body>
+</html>

@@ -99,14 +99,27 @@ final class About {
         entry(a, root, R.drawable.f_book, "Resmî kılavuz", null, open ->
                 Ui.message(a, "Kılavuz", "Dokun: aç\nSatırı yana kaydır: seç\nEşitle düğmesine basılı tut: filtre\nÜst klasör düğmesine basılı tut: yola git\nAlt çubuktan yukarı kaydır: yer imleri\nBasılı tut: menü\nMenüde • işaretli öğeye basılı tut: onaysız yap"));
         entry(a, root, R.drawable.f_thumb, "Önerilen eğitimler", null, open -> Ui.message(a, "Eğitimler", "Sonraki aşamada eklenecek."));
-        entry(a, root, R.drawable.f_trend, "Sürüm notları", null, open ->
-                Ui.message(a, "Sürüm " + version(a), "Toplu eklenti yükleme, çeviri ve şifreleme eklentileri, Dex Editör menüsü, yeni çeviri penceresi."));
+        entry(a, root, R.drawable.f_trend, "Sürüm notları", null, open -> changelog(a));
         entry(a, root, R.drawable.f_rocket, "Güncellemeleri kontrol edin", null, open -> Ui.message(a, "Güncelleme", "Güncelleme denetimi henüz yok."));
         entry(a, root, R.drawable.f_info, "Hakkında", about, open -> logo.tap(open, open));
 
         ScrollView sv = new ScrollView(a);
         sv.addView(root);
         new AlertDialog.Builder(a).setView(sv).show();
+    }
+
+    /** Sürüm notlarını assets/changelog.html içinden şık biçimde gösterir. */
+    private static void changelog(Activity a) {
+        android.webkit.WebView w = new android.webkit.WebView(a);
+        w.setBackgroundColor(0x00000000);
+        w.getSettings().setJavaScriptEnabled(true);
+        w.loadUrl("file:///android_asset/changelog.html" + (Ui.dark(a) ? "?dark=1" : ""));
+        AlertDialog d = new AlertDialog.Builder(a).setTitle("Sürüm " + version(a)).setView(w)
+                .setPositiveButton("Kapat", null).create();
+        d.show();
+        android.util.DisplayMetrics dm = a.getResources().getDisplayMetrics();
+        if (d.getWindow() != null)
+            d.getWindow().setLayout(Math.min(Ui.dp(a, 520), dm.widthPixels - Ui.dp(a, 24)), (int) (dm.heightPixels * 0.85f));
     }
 
     private static TextView link(Activity a, String text, Runnable run) {
