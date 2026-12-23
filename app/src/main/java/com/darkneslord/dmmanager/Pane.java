@@ -111,7 +111,7 @@ final class Pane extends BaseAdapter {
                         if (balloon.full()) {
                             view.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
                             balloon.startRefresh();
-                            hardReload(balloon::finishRefresh);
+                            flashReload(balloon::finishRefresh);
                         } else balloon.release();
                         return true;
                     }
@@ -235,6 +235,16 @@ final class Pane extends BaseAdapter {
     void hardReload(Runnable after) {
         Ui.CACHE.evictAll();
         reload(after);
+    }
+
+    /** Görünür yenileme: liste kısaca soluklaşır, diskten yeniden okunur, sonra canlanır. */
+    void flashReload(Runnable after) {
+        Ui.CACHE.evictAll();
+        view.animate().alpha(0.3f).setDuration(110).withEndAction(() -> reload(() -> {
+            view.setAlpha(0.3f);
+            view.animate().alpha(1f).setDuration(200).start();
+            if (after != null) after.run();
+        })).start();
     }
 
     void reload(Runnable after) {

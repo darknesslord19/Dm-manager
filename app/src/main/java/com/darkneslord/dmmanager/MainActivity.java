@@ -91,9 +91,8 @@ public class MainActivity extends BaseActivity {
 
     void refresh() {
         Engine.keepTime = Ui.prefs(this).getBoolean("keepTime", true);
-        for (Pane p : panes) p.hardReload(null);
+        for (Pane p : panes) p.flashReload(null);
         status();
-        Ui.toast(this, "Yenilendi");
     }
 
     private boolean allowed() {

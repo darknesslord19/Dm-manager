@@ -20,7 +20,6 @@ final class Balloon extends View {
 
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint label = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path shape = new Path();
     private final RectF arc = new RectF();
 
@@ -39,9 +38,6 @@ final class Balloon extends View {
         ink.setStrokeWidth(Ui.dp(c, 2));
         ink.setStrokeCap(Paint.Cap.ROUND);
         ink.setStrokeJoin(Paint.Join.ROUND);
-        label.setColor(on);
-        label.setTextSize(Ui.dp(c, 11));
-        label.setTextAlign(Paint.Align.CENTER);
         max = Ui.dp(c, 92);
         trigger = Ui.dp(c, 58);
         headH = Ui.dp(c, 48);
@@ -118,7 +114,10 @@ final class Balloon extends View {
         shape.close();
         c.drawPath(shape, fill);
 
-        float cx = w * touchX, cy = depth * 0.62f;
+        float cx = w * touchX;
+        // Gösterge her zaman jölenin içinde, kırpılmadan ortalanır.
+        float cy = Math.min(depth * 0.5f, depth - rad - Ui.dp(getContext(), 6));
+        if (cy < rad) return;
         c.save();
         c.translate(cx, cy);
         if (state == REFRESHING) {
@@ -127,19 +126,12 @@ final class Balloon extends View {
             c.drawArc(arc, 0, 270, false, ink);
             c.drawLine(rad, 0, rad - Ui.dp(getContext(), 3), -Ui.dp(getContext(), 4), ink);
         } else {
-            // Ok: aşağı bakar; eşikte yukarı döner.
+            // Ok: aşağı bakar; eşiğe gelince yukarı döner.
             c.rotate(progress * 180);
             c.drawLine(0, -rad, 0, rad, ink);
-            c.drawLine(0, rad, -rad * 0.62f, rad * 0.38f, ink);
-            c.drawLine(0, rad, rad * 0.62f, rad * 0.38f, ink);
+            c.drawLine(0, rad, -rad * 0.6f, rad * 0.4f, ink);
+            c.drawLine(0, rad, rad * 0.6f, rad * 0.4f, ink);
         }
         c.restore();
-
-        // Yazı: yeterince sarktıysa göster.
-        if (depth > trigger * 0.5f) {
-            String t = state == REFRESHING ? "Yenileniyor…" : full() ? "Bırak, yenile" : "Yenile";
-            float ty = cy + rad + Ui.dp(getContext(), 15);
-            if (ty < depth + Ui.dp(getContext(), 18)) c.drawText(t, cx, ty, label);
-        }
     }
 }
