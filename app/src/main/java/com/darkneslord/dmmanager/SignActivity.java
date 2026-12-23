@@ -176,16 +176,18 @@ public class SignActivity extends BaseActivity {
         Ui.pad(form, 22, 8, 22, 0);
 
         final String[] kind = {"JKS"};
+        EditText file = Ui.field(this, "benim.jks", "dosya adı");
+
         LinearLayout seg = Ui.row(this);
         seg.setGravity(Gravity.CENTER_VERTICAL);
         TextView jks = segBtn("JKS", true), bks = segBtn("BKS", false);
-        jks.setOnClickListener(v -> { kind[0] = "JKS"; style(jks, true); style(bks, false); });
-        bks.setOnClickListener(v -> { kind[0] = "BKS"; style(jks, false); style(bks, true); });
+        // Tür değişince dosya uzantısını da değiştir (BKS→.bks, JKS→.jks). İmzalama türü uzantıdan anladığı için şart.
+        jks.setOnClickListener(v -> { kind[0] = "JKS"; style(jks, true); style(bks, false); setExt(file, ".jks"); });
+        bks.setOnClickListener(v -> { kind[0] = "BKS"; style(jks, false); style(bks, true); setExt(file, ".bks"); });
         seg.addView(jks); seg.addView(bks);
         form.addView(label("Tür"));
         form.addView(seg);
 
-        EditText file = Ui.field(this, "benim.jks", "dosya adı");
         EditText pass = pwd("Parola");
         EditText alias = Ui.field(this, "release", "alias");
         EditText apass = pwd("Alias parolası");
@@ -232,9 +234,12 @@ public class SignActivity extends BaseActivity {
             if (fn.isEmpty() || sp.isEmpty() || al.isEmpty()) { Ui.toast(this, "Dosya adı, parola ve alias gerekli"); return; }
             if (sp.length() < 6) { Ui.toast(this, "Parola en az 6 karakter olmalı"); return; }
             if (ap.isEmpty()) ap = sp;
-            String ext = kind[0].equals("BKS") ? ".bks" : ".jks";
-            String low = fn.toLowerCase(Locale.ROOT);
-            if (!(low.endsWith(".jks") || low.endsWith(".bks") || low.endsWith(".keystore") || low.endsWith(".p12"))) fn = fn + ext;
+            // Uzantıyı türe göre zorla: BKS → .bks, JKS → .jks/.keystore/.p12 (asla .bks). İmzalama türü uzantıdan okur.
+            int d2 = fn.lastIndexOf('.');
+            String bn = d2 < 0 ? fn : fn.substring(0, d2);
+            String lowExt = d2 < 0 ? "" : fn.substring(d2).toLowerCase(Locale.ROOT);
+            if (kind[0].equals("BKS")) fn = bn + ".bks";
+            else fn = bn + (lowExt.equals(".keystore") || lowExt.equals(".p12") || lowExt.equals(".pfx") ? lowExt : ".jks");
             int yrs = 30; try { yrs = Integer.parseInt(years.getText().toString().trim()); } catch (Exception ignored) { }
             final String fFn = fn, fAp = ap, fKind = kind[0]; final int fYrs = yrs;
             final String cnS = cn.getText().toString().trim(), orgS = org.getText().toString().trim(), cS = country.getText().toString().trim();
@@ -289,6 +294,15 @@ public class SignActivity extends BaseActivity {
         EditText e = Ui.field(this, "", hint);
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         return e;
+    }
+
+    private void setExt(EditText f, String ext) {
+        String n = f.getText().toString().trim();
+        int dot = n.lastIndexOf('.');
+        String base = dot < 0 ? n : n.substring(0, dot);
+        if (base.isEmpty()) base = "benim";
+        f.setText(base + ext);
+        f.setSelection(f.getText().length());
     }
 
     private TextView label(String s) {
