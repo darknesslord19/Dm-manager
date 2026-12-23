@@ -11,9 +11,6 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
-      - name: İmza anahtarı (kalıcı, depoya girmez)
-        uses: actions/cache@v4
-        with: { path: ~/.dmkeys, key: dmkeys-v1 }
       - name: Derle
         run: set -o pipefail; gradle assembleRelease assembleDebug --no-daemon 2>&1 | tee build.log
       - name: Yayinla
@@ -22,18 +19,9 @@ jobs:
         run: |
           mkdir out; cp build.log out/
           cp app/build/outputs/apk/release/*.apk out/ 2>/dev/null || true
-          BT="$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)"
-          cp "$BT/lib/apksigner.jar" out/
-          mkdir -p ~/.dmkeys
-          if [ ! -f ~/.dmkeys/dm.keystore ]; then
-            keytool -genkeypair -keystore ~/.dmkeys/dm.keystore -storepass dmmanager123 -keypass dmmanager123 -alias dm -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=DM Manager" || true
-          fi
-          UNS="$(ls app/build/outputs/apk/release/*unsigned*.apk 2>/dev/null | head -1)"
-          if [ -n "$UNS" ] && [ -f ~/.dmkeys/dm.keystore ]; then
-            "$BT/apksigner" sign --ks ~/.dmkeys/dm.keystore --ks-pass pass:dmmanager123 --ks-key-alias dm --out out/dm-manager-imzali.apk "$UNS" && echo "imzalandi"
-          fi
+          cp "$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/lib/apksigner.jar" out/
           gh release delete son-derleme --yes --cleanup-tag || true
-          gh release create son-derleme out/* --prerelease --title "Son derleme" --notes "Commit $GITHUB_SHA — kurulabilir: dm-manager-imzali.apk" --target "$GITHUB_SHA"
+          gh release create son-derleme out/* --prerelease --title "Son derleme (imzasiz)" --notes "Commit $GITHUB_SHA" --target "$GITHUB_SHA"
       - name: KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
