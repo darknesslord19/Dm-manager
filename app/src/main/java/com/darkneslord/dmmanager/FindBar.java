@@ -52,9 +52,12 @@ final class FindBar extends LinearLayout {
         addView(top);
         find = field(c, "Bul", "edFind");
         with = field(c, "Rep", "edWith");
-        TextView lib = Ui.text(c, "📚", 15, Ui.tx(c));
-        lib.setGravity(Gravity.CENTER);
-        lib.setContentDescription("Hazır ifadeler");
+        android.widget.ImageView lib = new android.widget.ImageView(c);
+        lib.setImageDrawable(Ui.icon(c, R.drawable.g_regex_lib, Ui.accent(c)));
+        lib.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        Ui.pad(lib, 0, 3, 0, 3);
+        Ui.ripple(lib);
+        lib.setContentDescription("Hazır Regexler");
         lib.setOnClickListener(v -> RegexLib.pick(c, "Kullan", it -> {
             find.setText(it.find);
             with.setText(it.repl);

@@ -259,9 +259,9 @@ restart; tap "Menü"; sleep 1; adb shell input swipe 300 1900 300 500 400; sleep
 # HTML: dokununca Önizle / Düzenle / Tarayıcı seçimi
 restart; tap "Karsi/"; tap "Karsi"; sleep 2; tap "sayfa.html"; sleep 2; shot h5-html-secim
 tap "Önizle"; sleep 4; shot h6-html-onizleme; back; sleep 1
-# Hazır ifadeler: kütüphane ekranı ve editördeki 📚
-restart; tap "Menü"; sleep 1; adb shell input swipe 300 1900 300 500 400; sleep 1; adb shell input swipe 300 1900 300 500 400; sleep 1; tap "Hazır ifadeler"; sleep 2; shot r1-regex-kutuphane
-tap "Reklam metotlarını boşalt (void)  (liste 1, 9)"; sleep 1; tap "Ayrıntılar"; sleep 1; shot r2-regex-ayrinti; tap "Kapat"; sleep 1
-restart; tap "Download/"; tap "Download"; sleep 2; tap "Deneme.smali"; sleep 4; tap "Seçenekler"; sleep 1; tap "Ara"; sleep 1; tap "Hazır ifadeler"; sleep 2; shot r3-bul-cubugu-kutuphane
+# Hazır Regexler: kütüphane ekranı ve editördeki kitap düğmesi
+restart; tap "Menü"; sleep 1; adb shell input swipe 300 1900 300 500 400; sleep 1; adb shell input swipe 300 1900 300 500 400; sleep 1; tap "Hazır Regexler"; sleep 2; shot r1-regex-kutuphane
+tap "Reklam metotlarını boşalt"; sleep 1; tap "Ayrıntılar"; sleep 1; shot r2-regex-ayrinti; tap "Kapat"; sleep 1
+restart; tap "Download/"; tap "Download"; sleep 2; tap "Deneme.smali"; sleep 4; tap "Seçenekler"; sleep 1; tap "Ara"; sleep 1; tap "Hazır Regexler"; sleep 2; shot r3-bul-cubugu-kutuphane; tap "VPN"; sleep 1; shot r4-regex-kategori-acik
 adb logcat -d > log.txt; grep -E "AndroidRuntime|dmmanager.*(Error|Exception)|dalvik.*Verif" log.txt | head -60 > shots/log.txt
 adb logcat -d -b crash > shots/cokme.txt

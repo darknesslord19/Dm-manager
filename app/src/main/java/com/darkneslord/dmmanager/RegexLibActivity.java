@@ -13,7 +13,7 @@ import java.util.*;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Hazır ifadeler kütüphanesi: hazır olanları gör, kendi ifadelerini ekle/düzenle/sil, içe/dışa al, dene. */
+/** Hazır Regexler kütüphanesi: hazır olanları gör, kendi ifadelerini ekle/düzenle/sil, içe/dışa al, dene. */
 public class RegexLibActivity extends BaseActivity {
     private static final int REQ_IMPORT = 61;
     private LinearLayout list;
@@ -22,14 +22,14 @@ public class RegexLibActivity extends BaseActivity {
         super.onCreate(s);
         LinearLayout root = Ui.column(this);
         root.setBackgroundColor(Ui.bg(this));
-        LinearLayout h = header("Hazır ifadeler");
+        LinearLayout h = header("Hazır Regexler");
         action(h, R.drawable.i_plus, "Yeni ifade", () -> edit(-1));
         action(h, R.drawable.i_more, "Seçenekler", () -> Ui.list(this, null, Arrays.asList("İçe al (.json / .txt)", "Kendi ifadelerimi Download'a dışa ver", "Nasıl kullanılır?"), w -> {
             if (w == 0) startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_IMPORT);
             else if (w == 1) exportUser();
-            else Ui.message(this, "Hazır ifadeler",
-                        "DEX düzenleyicide: Ara sekmesi › Hazır ifadeler. İfade önce sayılabilir, sonra tüm sınıflarda ya da arama sonuçlarında uygulanır.\n\n"
-                                + "Metin/smali editöründe: Bul çubuğundaki 📚 düğmesi ifadeyi Bul/Değiştir alanlarına koyar.\n\n"
+            else Ui.message(this, "Hazır Regexler",
+                        "DEX düzenleyicide: Ara sekmesi › Hazır Regexler. İfade önce sayılabilir, sonra tüm sınıflarda ya da arama sonuçlarında uygulanır.\n\n"
+                                + "Metin/smali editöründe: Bul çubuğundaki kitap düğmesi ifadeyi Bul/Değiştir alanlarına koyar.\n\n"
                                 + "İfadeler tüm sınıf metninde çalışır; \\n ile birden çok satırı kapsayabilir. Değiştirmede $1, $2 grupları kullanılır.\n\n"
                                 + "Kendi ifadelerin DMManager/Regex/kendi.json dosyasında durur. İçe alırken .json ya da her satırı \"ad<TAB>bul<TAB>değiştir\" olan .txt kabul edilir.");
         }));
@@ -40,12 +40,13 @@ public class RegexLibActivity extends BaseActivity {
         root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root);
         fill();
+        if (getIntent().getBooleanExtra("ekle", false)) edit(-1);
     }
 
     private void fill() {
         list.removeAllViews();
         List<RegexLib.Item> user = RegexLib.user();
-        section("Benim ifadelerim (" + user.size() + ")");
+        section("Benim regexlerim (" + user.size() + ")");
         if (user.isEmpty()) {
             TextView e = Ui.text(this, "Henüz yok. Sağ üstteki + ile ekle ya da hazır bir ifadeye dokunup \"Kopyasını düzenle\" de.", 13, Ui.mu(this));
             Ui.pad(e, 16, 4, 16, 10);
@@ -60,22 +61,11 @@ public class RegexLibActivity extends BaseActivity {
     }
 
     private void section(String t) {
-        TextView v = Ui.text(this, t, 13, Ui.accent(this));
-        Ui.pad(v, 16, 16, 16, 4);
-        list.addView(v);
+        list.addView(RegexLib.section(this, t, -1, null, null));
     }
 
     private void row(RegexLib.Item it, Runnable tap) {
-        LinearLayout r = Ui.column(this);
-        Ui.pad(r, 16, 8, 16, 8);
-        Ui.ripple(r);
-        r.addView(Ui.text(this, (it.risky ? "⚠ " : "") + it.name, 15, Ui.tx(this)));
-        TextView f = Ui.text(this, it.find.length() > 90 ? it.find.substring(0, 90) + "…" : it.find, 11, Ui.mu(this));
-        f.setTypeface(android.graphics.Typeface.MONOSPACE);
-        f.setSingleLine(true);
-        r.addView(f);
-        r.setOnClickListener(v -> tap.run());
-        list.addView(r);
+        list.addView(RegexLib.row(this, it, tap));
     }
 
     private void builtinMenu(RegexLib.Item it) {

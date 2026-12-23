@@ -204,7 +204,7 @@ public class DexActivity extends BaseActivity {
         } else if (tab == 2) {
             add(SECTION, "İşlev", null);
             action(R.drawable.i_search, "Yeni bir arama başlat", () -> search(false));
-            action(R.drawable.e_replace, "Hazır ifadeler (reklam, VPN, analitik…)", this::library);
+            action(R.drawable.g_regex, "Hazır Regexler", this::library);
             if (found != null) results();
         } else {
             add(SECTION, "İşlev", null);
