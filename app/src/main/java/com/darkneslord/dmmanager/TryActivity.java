@@ -87,10 +87,12 @@ public class TryActivity extends Activity {
         int sz = Ui.dp(this, 44), m = Ui.dp(this, 10);
         try {
             // Modun dialogu "attached dialog" (FIRST_SUB_WINDOW+3) katmanında; X'i onun ÜSTÜNE,
-            // FIRST_SUB_WINDOW+5 (above sub panel) katmanına koyuyoruz ki hep görünür ve tıklanır olsun.
+            // FIRST_SUB_WINDOW+5 (above sub panel) katmanına koyuyoruz ki hep görünür olsun.
+            // Odaklanabilir + NOT_TOUCH_MODAL: X'e dokunuş tıklanır, X dışındaki dokunuşlar mod'a geçer,
+            // ayrıca geri tuşu da bu pencereye gelip ekranı kapatır.
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(sz, sz,
                     WindowManager.LayoutParams.FIRST_SUB_WINDOW + 5,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                             | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                     PixelFormat.TRANSLUCENT);
             lp.gravity = Gravity.TOP | Gravity.END;
