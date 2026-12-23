@@ -76,6 +76,11 @@ public class TryActivity extends Activity {
                     String r = Inject.invokeEntry(this, cls, entry, this::hookDialog);
                     hint.setText(r);
                     addCloseButton();
+                    // Mod penceresini geç gösterirse katmanı tekrar en üste al.
+                    View dv = getWindow().getDecorView();
+                    dv.postDelayed(this::addCloseButton, 350);
+                    dv.postDelayed(this::addCloseButton, 900);
+                    dv.postDelayed(this::addCloseButton, 1800);
                 } catch (Throwable t) { fail(t); }
             });
         }).start();
@@ -93,17 +98,21 @@ public class TryActivity extends Activity {
     }
 
     /**
-     * Tam ekran şeffaf kapatma katmanı: modun dialog penceresinin ÜSTÜNDE (FIRST_SUB_WINDOW+5).
-     * Dialog görünür kalır ama her dokunuş bu katmana gelir → ekrana / X'e dokununca ya da geri
-     * tuşuyla kapanır. Küçük pencereli X'in dokunuşu moda kaptırma sorununu kesin çözer, ayrıca
-     * modun kendi başına Telegram/tarayıcı açması gibi yan etkileri de engeller.
+     * Tam ekran şeffaf kapatma katmanı. Modun penceresi sistem overlay'i (katman ~2038) de olabilir,
+     * normal dialog da; bu yüzden izin varsa katmanı OVERLAY olarak modun ÜSTÜNE ekleriz (overlay'ler
+     * eklenme sırasına göre üst üste gelir, o yüzden modtan SONRA ekleyip birkaç kez yukarı alırız),
+     * izin yoksa alt-pencere (1005) olarak. Her iki halde: ekrana/X'e dokun ya da geri → kapanır.
      */
-    private void addCloseButton() {
-        if (closeBtn != null) return;
+    private View buildLayer() {
         int m = Ui.dp(this, 10), sz = Ui.dp(this, 44);
         FrameLayout layer = new FrameLayout(this);
         layer.setClickable(true);
+        layer.setFocusableInTouchMode(true);
         layer.setOnClickListener(v -> finish());               // her yere dokun → kapat
+        layer.setOnKeyListener((v, k, e) -> {
+            if (k == android.view.KeyEvent.KEYCODE_BACK && e.getAction() == android.view.KeyEvent.ACTION_UP) { finish(); return true; }
+            return false;
+        });
 
         ImageView x = new ImageView(this);
         x.setImageDrawable(Ui.icon(this, R.drawable.g_x, 0xffffffff));
@@ -132,17 +141,50 @@ public class TryActivity extends Activity {
         tp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
         tp.bottomMargin = Ui.dp(this, 28);
         layer.addView(tip, tp);
+        return layer;
+    }
 
+    private boolean canOverlay() {
+        try { return android.provider.Settings.canDrawOverlays(this); } catch (Throwable t) { return false; }
+    }
+
+    private boolean usingOverlay;
+
+    /** Katmanı kaldırıp modun üstüne yeniden ekler (overlay sırası en sona gelsin diye). */
+    private void addCloseButton() {
+        boolean overlay = canOverlay();
+        if (closeBtn != null) {
+            if (!overlay && !usingOverlay) return;              // alt-pencere zaten eklendi, tekrar gerekmez
+            try { getWindowManager().removeViewImmediate(closeBtn); } catch (Throwable ignore) { }
+            closeBtn = null;
+        }
+        if (overlay && tryAdd(true)) return;
+        tryAdd(false);                                          // overlay yoksa / patlarsa alt-pencere
+    }
+
+    private boolean tryAdd(boolean overlay) {
         try {
-            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(-1, -1,
-                    WindowManager.LayoutParams.FIRST_SUB_WINDOW + 5,
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                    PixelFormat.TRANSLUCENT);
-            lp.token = getWindow().getDecorView().getWindowToken();
-            if (lp.token == null) return;
+            View layer = buildLayer();
+            WindowManager.LayoutParams lp;
+            if (overlay) {
+                lp = new WindowManager.LayoutParams(-1, -1,
+                        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                        PixelFormat.TRANSLUCENT);
+            } else {
+                lp = new WindowManager.LayoutParams(-1, -1,
+                        WindowManager.LayoutParams.FIRST_SUB_WINDOW + 5,
+                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                        PixelFormat.TRANSLUCENT);
+                lp.token = getWindow().getDecorView().getWindowToken();
+                if (lp.token == null) return false;
+            }
             getWindowManager().addView(layer, lp);
+            layer.requestFocus();
             closeBtn = layer;
-        } catch (Throwable ignore) { }
+            usingOverlay = overlay;
+            return true;
+        } catch (Throwable t) { return false; }
     }
 
     private int statusBar() {
