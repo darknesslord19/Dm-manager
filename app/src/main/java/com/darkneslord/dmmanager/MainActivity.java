@@ -755,6 +755,59 @@ public class MainActivity extends BaseActivity {
         return null;
     }
 
+    private boolean allApks(Pane p, List<String> names) {
+        if (names.isEmpty()) return false;
+        for (String n : names) if (!Pane.ext(n).equals("apk")) return false;
+        return true;
+    }
+
+    /** Seçili APK'ları aynı anahtarla toplu imzalar (her biri yanına -imzali.apk). */
+    private void batchSign(List<File> apks) {
+        if (!Premium.gate(this, "Toplu imzala")) return;
+        File[] fs = Keys.dir().listFiles();
+        List<File> ks = new ArrayList<>();
+        if (fs != null) for (File f : fs) {
+            String n = f.getName().toLowerCase(java.util.Locale.ROOT);
+            if (f.isFile() && (n.endsWith(".jks") || n.endsWith(".bks") || n.endsWith(".keystore") || n.endsWith(".p12") || n.endsWith(".pfx"))) ks.add(f);
+        }
+        if (ks.isEmpty()) { Ui.message(this, "Toplu imzala", "Önce menü → İmza Anahtarı'ndan bir anahtar üret ya da içe aktar."); return; }
+        List<String> labels = new ArrayList<>();
+        for (File k : ks) labels.add(k.getName());
+        Ui.list(this, apks.size() + " APK imzala — anahtar seç", labels, i -> {
+            File key = ks.get(i);
+            EditText e = Ui.field(this, "", "Keystore parolası");
+            e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            new AlertDialog.Builder(this).setTitle("Keystore parolası").setView(Ui.boxed(this, e))
+                    .setNegativeButton("İptal", null)
+                    .setPositiveButton("İmzala", (d, w) -> {
+                        String pass = e.getText().toString();
+                        Ui.task(this, () -> {
+                            Signer.Key sk;
+                            try { sk = Signer.keystore(key, pass.toCharArray()); }
+                            catch (Exception ex) { return new Object[]{-1, Ui.error(ex), null}; }
+                            int ok = 0;
+                            List<String> fail = new ArrayList<>();
+                            for (File apk : apks) {
+                                try {
+                                    File out = Engine.unique(apk.getParentFile(), apk.getName().replaceAll("(?i)\\.apk$", "") + "-imzali.apk");
+                                    Signer.sign(apk, out, sk, true, true, true);
+                                    ok++;
+                                } catch (Exception ex) { fail.add(apk.getName()); }
+                            }
+                            return new Object[]{ok, null, fail};
+                        }, r -> {
+                            if (r == null) return;
+                            int first = (int) r[0];
+                            if (first == -1) { Ui.message(this, "Toplu imzala", "Keystore açılamadı: " + r[1]); return; }
+                            refresh();
+                            @SuppressWarnings("unchecked") List<String> fail = (List<String>) r[2];
+                            Ui.message(this, "Toplu imzala", first + " / " + apks.size() + " APK imzalandı (-imzali.apk)."
+                                    + (fail.isEmpty() ? "" : "\n\nBaşarısız:\n" + String.join("\n", fail)));
+                        });
+                    }).show();
+        });
+    }
+
     private void apkActions(Pane p, Engine.Item item) {
         // Ücretsiz: İmzayı doğrula, Arşiv olarak aç. Diğer tüm APK araçları Premium.
         String[] names = {"Klonla / Düzenle", "APK imzala", "İmzayı doğrula", "Arşiv olarak aç",
@@ -1509,6 +1562,7 @@ public class MainActivity extends BaseActivity {
         item(g, d, R.drawable.g_share, "Paylaş", many || i.dir || p.archive ? null : () -> external(i.path, true), () -> copy("Yol", i.path));
         item(g, d, R.drawable.g_upload, "Çıkart...", !many && !i.dir && !p.archive && Engine.isArchiveName(i.name) ? () -> extract(i) : null, null);
         item(g, d, R.drawable.i_key, "İmza dosyası", !many && !p.archive && Pane.ext(i.name).equals("apk") ? () -> sign(i.path) : null, null);
+        item(g, d, R.drawable.i_key, "Toplu imzala", many && !p.archive && allApks(p, names) ? () -> batchSign(files(p, names)) : null, null);
         item(g, d, R.drawable.g_done, "İle aç...", many || i.dir ? null : () -> openWith(p, i), null);
         item(g, d, R.drawable.g_bookmarks, "Yer imi ekle", () -> mark(!many && i.dir ? i.path : p.path), null);
         compareItems(g, d, p, names);

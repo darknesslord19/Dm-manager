@@ -293,6 +293,13 @@ public class ArscActivity extends BaseActivity {
 
     private void edit(String name, Arsc.Value v) {
         if (!v.editable) { Ui.message(this, name, "Bu karmaşık bir kaynak (style, array ya da plurals); henüz düzenlenemiyor."); return; }
+        if (ColorPick.isColor(v.text)) {   // renk değeri → görsel seçici
+            ColorPick.show(this, ColorPick.parse(v.text), c -> {
+                try { arsc.set(v, ColorPick.hex(c)); fill(); }
+                catch (Exception e) { Ui.toast(this, Ui.error(e)); }
+            });
+            return;
+        }
         editor(name, v.text, now -> {
             try {
                 arsc.set(v, now);
