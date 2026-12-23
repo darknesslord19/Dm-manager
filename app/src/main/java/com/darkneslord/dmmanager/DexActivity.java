@@ -206,6 +206,7 @@ public class DexActivity extends BaseActivity {
             action(R.drawable.i_search, "Yeni bir arama başlat", () -> search(false));
             action(R.drawable.g_regex, "Hazır Regexler", this::library);
             action(R.drawable.g_scan, "Anahtar kelimeler", this::scanFlow);
+            action(R.drawable.g_scan, "Eklenen sınıfları bul (dialog, toast…)", this::injectFlow);
             if (found != null) results();
         } else {
             add(SECTION, "İşlev", null);
@@ -865,6 +866,60 @@ public class DexActivity extends BaseActivity {
             if (r == null) return;
             String label = member.isEmpty() ? type : member;
             show(r, label, Pattern.compile(Pattern.quote(label)), 0);
+        });
+    }
+
+    /** Sonradan eklenen (dialog/toast/overlay) sınıfları bulur; açma, pasif yapma, kaldırma, deneme. */
+    private void injectFlow() {
+        if (dex == null) return;
+        Map<String, Integer> pkgCount = new java.util.HashMap<>();
+        for (String t : dex.where.keySet()) {
+            String k = Inject.pkg2(t);
+            pkgCount.put(k, (pkgCount.containsKey(k) ? pkgCount.get(k) : 0) + 1);
+        }
+        List<String> scope = new ArrayList<>(dex.where.keySet());
+        DexSearch.run(this, scope, LIMIT, type -> Inject.detect(dex, type, pkgCount), f -> 1, results -> {
+            if (results == null) return;
+            List<Inject.Finding> all = new ArrayList<>();
+            for (Inject.Finding f : results) if (f != null) all.add(f);
+            if (all.isEmpty()) {
+                Ui.message(this, "Eklenen sınıflar", "Ekrana dialog/toast/overlay çıkaran, sonradan eklenmiş gibi görünen bir sınıf bulunamadı.");
+                return;
+            }
+            Collections.sort(all, (x, y) -> y.score - x.score);
+            Inject.show(this, all, new Inject.Callbacks() {
+                @Override public void open(Inject.Finding f) { openClass(f.type, 1); }
+                @Override public void callers(Inject.Finding f) {
+                    Ui.task(DexActivity.this, () -> Inject.callers(dex, f.type), list -> {
+                        if (list == null) return;
+                        if (list.isEmpty()) { Ui.message(DexActivity.this, f.title, "Bu sınıfı çağıran başka bir sınıf bulunamadı (yetim olabilir)."); return; }
+                        List<String> names = new ArrayList<>();
+                        for (String t : list) names.add(t.substring(1, t.length() - 1).replace('/', '.'));
+                        Ui.list(DexActivity.this, "Çağıranlar (" + names.size() + ")", names, w -> openClass(list.get(w), 1));
+                    });
+                }
+                @Override public void disable(Inject.Finding f) {
+                    Ui.confirm(DexActivity.this, "Pasif yap", f.title + " sınıfına yapılan tüm çağrılar kaldırılsın mı? (Kaydedene kadar dosyaya yazılmaz.)", "Pasif yap", () ->
+                        Ui.task(DexActivity.this, () -> Inject.disableCalls(dex, f.type, getCacheDir()), r -> {
+                            if (r != null) Ui.message(DexActivity.this, "Pasif yapıldı", r[1] + " çağrı, " + r[0] + " sınıfta kaldırıldı.\n\nAPK\u2019ye yazmak için Kaydet (kutu) düğmesine bas.");
+                        }));
+                }
+                @Override public void remove(Inject.Finding f) {
+                    Ui.confirm(DexActivity.this, "Kaldır", f.title + " sınıfı silinsin mi? Önce ona yapılan çağrılar kaldırılır, sonra sınıf dex\u2019ten çıkarılır.", "Kaldır", () ->
+                        Ui.task(DexActivity.this, () -> {
+                            int[] r = Inject.disableCalls(dex, f.type, getCacheDir());
+                            dex.delete(java.util.Collections.singleton(f.type), getCacheDir());
+                            return r;
+                        }, r -> {
+                            if (r != null) Ui.message(DexActivity.this, "Kaldırıldı", f.title + " silindi, " + r[1] + " çağrı temizlendi.\n\nKaydet (kutu) düğmesine bas.");
+                        }));
+                }
+                @Override public void run(Inject.Finding f) {
+                    Ui.confirm(DexActivity.this, "Dene (dikkat)", f.title + " gerçekten çalıştırılsın mı? Bu, modun kodunu uygulama içinde koşturur; kendi kaynağına bağlıysa hata verebilir.", "Çalıştır", () ->
+                        Ui.task(DexActivity.this, () -> { try { return Inject.runNow(DexActivity.this, dex.source, f.type); } catch (Throwable t) { return "HATA: " + t; } },
+                            msg -> Ui.message(DexActivity.this, f.title, msg == null ? "Sonuç yok" : msg)));
+                }
+            });
         });
     }
 

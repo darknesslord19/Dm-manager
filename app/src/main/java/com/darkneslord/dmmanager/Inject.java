@@ -1,0 +1,291 @@
+package com.darkneslord.dmmanager;
+
+import android.app.Activity;
+import android.app.Dialog;
+import android.content.Context;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.view.Window;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import dalvik.system.DexClassLoader;
+import java.io.File;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.Predicate;
+
+/**
+ * Sonradan eklenen (enjekte) sınıfları bulur: ekrana dialog/toast/overlay çıkaran sınıflar,
+ * özellikle uygulamanın kendi paketine benzemeyenler. Bulunanı açma, çağıranları bulma,
+ * pasif yapma (çağrılarını nop'lama), kaldırma ve deneme (gerçekten çalıştırma) seçenekleri.
+ */
+final class Inject {
+    private Inject() { }
+
+    static final Predicate<String> DIALOG = s -> s.contains("Landroid/app/Dialog;") || s.contains("AlertDialog")
+            || s.contains("Landroid/app/AlertDialog") || s.contains("Landroidx/appcompat/app/AlertDialog");
+    static final Predicate<String> TOAST = s -> s.contains("Landroid/widget/Toast;");
+    static final Predicate<String> OVERLAY = s -> s.contains("Landroid/view/WindowManager")
+            || s.contains("TYPE_APPLICATION_OVERLAY");
+    private static final java.util.regex.Pattern MOD_NAME = java.util.regex.Pattern.compile(
+            "mod|hack|menu|inject|patch|cheat|dpmods|lucky|vip|unlock|overlay|float", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    static final class Finding {
+        String type, title, sub;
+        int score;
+    }
+
+    static String pkg2(String type) {
+        int a = type.indexOf('/');
+        if (a < 0) return type;
+        int b = type.indexOf('/', a + 1);
+        return b < 0 ? type.substring(0, a) : type.substring(0, b);
+    }
+
+    /** Bir sınıf enjekte mod adayı mı? dialog/toast/overlay çıkarıyorsa işaretle. */
+    static Finding detect(DexEdit dex, String type, Map<String, Integer> pkgCount) {
+        boolean dialog = dex.refers(type, DIALOG);
+        boolean toast = dex.refers(type, TOAST);
+        boolean overlay = dex.refers(type, OVERLAY);
+        if (!(dialog || toast || overlay)) return null;
+        int pc = pkgCount.containsKey(pkg2(type)) ? pkgCount.get(pkg2(type)) : 0;
+        boolean rare = pc <= 4;
+        boolean kw = MOD_NAME.matcher(type).find();
+        Finding f = new Finding();
+        f.type = type;
+        int s = type.lastIndexOf('/');
+        String cls = type.substring(s < 0 ? 1 : s + 1, type.length() - 1);
+        String pkg = type.substring(1, (s < 0 ? type.length() - 1 : s)).replace('/', '.');
+        f.title = cls;
+        List<String> tags = new ArrayList<>();
+        if (dialog) tags.add("dialog");
+        if (toast) tags.add("toast");
+        if (overlay) tags.add("overlay");
+        if (rare) tags.add("tek paket");
+        if (kw) tags.add("mod adı");
+        f.sub = pkg + "  ·  " + TextUtils.join(", ", tags);
+        f.score = (dialog ? 60 : 0) + (toast ? 40 : 0) + (overlay ? 55 : 0) + (rare ? 40 : 0) + (kw ? 30 : 0);
+        return f;
+    }
+
+    /** Bu sınıfı çağıran (invoke eden) diğer sınıflar. */
+    static List<String> callers(DexEdit dex, String type) {
+        List<String> r = new ArrayList<>();
+        Predicate<String> p = s -> s.contains(type);
+        for (String c : dex.where.keySet()) {
+            if (c.equals(type)) continue;
+            try { if (dex.refers(c, p)) r.add(c); } catch (Exception ignored) { }
+        }
+        return r;
+    }
+
+    /** Pasif yap: bu sınıfa yapılan tüm invoke çağrılarını kaldırır (nop). {değişen sınıf, kaldırılan çağrı}. */
+    static int[] disableCalls(DexEdit dex, String type, File dir) throws Exception {
+        String ref = type + "->";
+        int classes = 0, calls = 0;
+        for (String c : new ArrayList<>(dex.where.keySet())) {
+            if (c.equals(type)) continue;
+            String smali;
+            try { smali = dex.smali(c); } catch (Exception e) { continue; }
+            if (!smali.contains(ref)) continue;
+            String[] rows = smali.split("\n", -1);
+            StringBuilder out = new StringBuilder();
+            boolean awaitResult = false;
+            int removed = 0;
+            for (String row : rows) {
+                String t = row.trim();
+                if (awaitResult && t.startsWith("move-result")) {
+                    String reg = t.substring(t.lastIndexOf(' ') + 1);
+                    int sp = 0; while (sp < row.length() && (row.charAt(sp) == ' ' || row.charAt(sp) == '\t')) sp++;
+                    String indent = row.substring(0, sp);
+                    if (t.startsWith("move-result-wide")) out.append(indent).append("const-wide/16 ").append(reg).append(", 0x0\n");
+                    else out.append(indent).append("const/4 ").append(reg).append(", 0x0\n");
+                    awaitResult = false;
+                    continue;
+                }
+                if (t.startsWith("invoke-") && t.contains(ref)) { awaitResult = true; removed++; continue; }
+                if (!t.isEmpty() && !t.startsWith("#") && !t.startsWith(".") && !t.startsWith(":")) awaitResult = false;
+                out.append(row).append('\n');
+            }
+            if (removed == 0) continue;
+            try { dex.compile(c, out.toString(), dir); classes++; calls += removed; }
+            catch (Exception ignored) { }
+        }
+        return new int[]{classes, calls};
+    }
+
+    // ---- gerçekten çalıştırma (deneme) ----
+
+    /** Kaynağı geçici dosyaya kopyalayıp DexClassLoader ile sınıfı yükler, uygun giriş metodunu çağırır. */
+    static String runNow(Activity a, File source, String type) throws Throwable {
+        File dir = new File(a.getCacheDir(), "trydex");
+        dir.mkdirs();
+        File copy = new File(dir, "try" + (source.getName().toLowerCase(Locale.ROOT).endsWith(".apk") ? ".apk" : ".dex"));
+        Files.copy(source.toPath(), copy.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        File opt = new File(dir, "opt");
+        opt.mkdirs();
+        DexClassLoader loader = new DexClassLoader(copy.getAbsolutePath(), opt.getAbsolutePath(), null, a.getClassLoader());
+        String dot = type.substring(1, type.length() - 1).replace('/', '.');
+        Class<?> cls = loader.loadClass(dot);
+
+        // 1) static void m(Activity/Context)
+        for (Method m : cls.getDeclaredMethods()) {
+            if (Modifier.isStatic(m.getModifiers()) && m.getReturnType() == void.class && m.getParameterTypes().length == 1 && ctxParam(m.getParameterTypes()[0])) {
+                m.setAccessible(true); m.invoke(null, a);
+                return "static " + m.getName() + "(Context) çağrıldı.";
+            }
+        }
+        // 2) static void show/open/display/main (argümansız)
+        for (Method m : cls.getDeclaredMethods()) {
+            if (Modifier.isStatic(m.getModifiers()) && m.getReturnType() == void.class && m.getParameterTypes().length == 0 && entryName(m.getName())) {
+                m.setAccessible(true); m.invoke(null);
+                return "static " + m.getName() + "() çağrıldı.";
+            }
+        }
+        // 3) new(Activity/Context) [+ show()]
+        for (Constructor<?> c : cls.getDeclaredConstructors()) {
+            if (c.getParameterTypes().length == 1 && ctxParam(c.getParameterTypes()[0])) {
+                c.setAccessible(true);
+                Object o = c.newInstance(a);
+                String shown = callShow(o, a);
+                if (o instanceof Dialog) { ((Dialog) o).show(); return "new(Context) + Dialog.show()."; }
+                return "new(Context)" + (shown == null ? "" : " + " + shown) + " çağrıldı.";
+            }
+        }
+        // 4) new() [+ show(Activity)/show()]
+        for (Constructor<?> c : cls.getDeclaredConstructors()) {
+            if (c.getParameterTypes().length == 0) {
+                c.setAccessible(true);
+                Object o = c.newInstance();
+                String shown = callShow(o, a);
+                if (o instanceof Dialog) { ((Dialog) o).show(); return "new() + Dialog.show()."; }
+                if (shown != null) return "new() + " + shown + " çağrıldı.";
+            }
+        }
+        throw new NoSuchMethodException("Uygun giriş metodu yok (ör. show(Activity) / static show(Context)).");
+    }
+
+    private static boolean ctxParam(Class<?> p) { return p == Context.class || p == Activity.class || p.isAssignableFrom(Activity.class); }
+    private static boolean entryName(String n) {
+        String s = n.toLowerCase(Locale.ROOT);
+        return s.equals("show") || s.equals("open") || s.equals("display") || s.equals("main") || s.equals("init") || s.startsWith("show");
+    }
+
+    private static String callShow(Object o, Activity a) {
+        for (Method m : o.getClass().getDeclaredMethods()) {
+            if (!entryName(m.getName()) || m.getReturnType() != void.class) continue;
+            try {
+                if (m.getParameterTypes().length == 0) { m.setAccessible(true); m.invoke(o); return m.getName() + "()"; }
+                if (m.getParameterTypes().length == 1 && ctxParam(m.getParameterTypes()[0])) { m.setAccessible(true); m.invoke(o, a); return m.getName() + "(Context)"; }
+            } catch (Exception ignored) { }
+        }
+        return null;
+    }
+
+    // ---- sonuç ekranı ----
+
+    interface Callbacks {
+        void open(Finding f);
+        void callers(Finding f);
+        void disable(Finding f);
+        void remove(Finding f);
+        void run(Finding f);
+    }
+
+    static void show(Activity a, List<Finding> all, Callbacks cb) {
+        boolean dk = Ui.dark(a);
+        int accent = Ui.accent(a);
+        android.app.Dialog d = new android.app.Dialog(a);
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout box = Ui.column(a);
+
+        LinearLayout head = Ui.row(a);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        Ui.pad(head, 20, 14, 6, 6);
+        ImageView ic = new ImageView(a);
+        ic.setImageDrawable(Ui.icon(a, R.drawable.g_scan, accent));
+        head.addView(ic, Ui.dp(a, 24), Ui.dp(a, 24));
+        TextView title = Ui.text(a, "Eklenen sınıflar", 20, Ui.tx(a));
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        Ui.pad(title, 12, 0, 0, 0);
+        head.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        head.addView(Ui.button(a, R.drawable.g_x, Ui.tx(a), "Kapat", d::dismiss), Ui.dp(a, 48), Ui.dp(a, 48));
+        box.addView(head);
+
+        TextView sum = Ui.text(a, "Ekrana dialog/toast/overlay çıkaran sınıflar. En olası mod en üstte.", 13, Ui.mu(a));
+        Ui.pad(sum, 20, 0, 20, 8);
+        box.addView(sum);
+
+        LinearLayout body = Ui.column(a);
+        Ui.pad(body, 12, 0, 12, 8);
+        ScrollView sv = new ScrollView(a);
+        sv.addView(body);
+        box.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+        for (Finding f : all) body.addView(card(a, f, dk, accent, cb, d));
+
+        d.setContentView(box);
+        d.getWindow().setBackgroundDrawableResource(dk ? R.drawable.dialog_bg_rounded_dark : R.drawable.dialog_bg_rounded);
+        d.show();
+        android.util.DisplayMetrics dm = a.getResources().getDisplayMetrics();
+        d.getWindow().setLayout(Math.min(Ui.dp(a, 460), dm.widthPixels - Ui.dp(a, 24)), (int) (dm.heightPixels * 0.88f));
+    }
+
+    private static View card(Activity a, Finding f, boolean dk, int accent, Callbacks cb, android.app.Dialog host) {
+        LinearLayout c = Ui.column(a);
+        Ui.pad(c, 14, 12, 14, 10);
+        GradientDrawable bg = Ui.round(dk ? 0xff2e2e2e : 0xffffffff, Ui.dp(a, 14));
+        bg.setStroke(Ui.dp(a, 1), dk ? 0xff444444 : 0xffe3e5e8);
+        c.setBackground(bg);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = Ui.dp(a, 8);
+        c.setLayoutParams(lp);
+
+        TextView t = Ui.text(a, f.title, 15, Ui.tx(a));
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        c.addView(t);
+        TextView sub = Ui.text(a, f.sub, 12.5f, Ui.mu(a));
+        Ui.pad(sub, 0, 3, 0, 0);
+        c.addView(sub);
+
+        LinearLayout b1 = Ui.row(a);
+        Ui.pad(b1, 0, 8, 0, 0);
+        b1.addView(chip(a, "Aç", accent, false, () -> cb.open(f)));
+        b1.addView(chip(a, "Çağıranlar", accent, false, () -> cb.callers(f)));
+        b1.addView(chip(a, "Dene", accent, true, () -> cb.run(f)));
+        c.addView(b1);
+        LinearLayout b2 = Ui.row(a);
+        Ui.pad(b2, 0, 8, 0, 0);
+        b2.addView(chip(a, "Pasif yap", 0xffb45309, false, () -> cb.disable(f)));
+        b2.addView(chip(a, "Kaldır", 0xffc62828, false, () -> cb.remove(f)));
+        c.addView(b2);
+        return c;
+    }
+
+    private static TextView chip(Activity a, String label, int color, boolean filled, Runnable run) {
+        TextView t = Ui.text(a, label, 13, filled ? 0xffffffff : color);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setGravity(Gravity.CENTER);
+        GradientDrawable g = Ui.round(filled ? color : 0, Ui.dp(a, 9));
+        if (!filled) g.setStroke(Ui.dp(a, 1), color & 0x00ffffff | 0x66000000);
+        t.setBackground(g);
+        Ui.pad(t, 14, 7, 14, 7);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.rightMargin = Ui.dp(a, 8);
+        t.setLayoutParams(lp);
+        t.setOnClickListener(v -> run.run());
+        return t;
+    }
+}
