@@ -32,6 +32,10 @@
          dosya listesi görünür, boşluğa dokununca kapanır) ama taban Material.Light olduğu için
          modun kendi Dialog'u orijinal (Material varsayılan) genişliğinde çıkar; eski
          Theme.Translucent tabanında olduğu gibi tam genişliğe yayılmaz. -->
+    <!-- Opak boş sayfa: mod yalıtılmış tam ekran bir sayfada çalışır, sayfa kapanınca çıkar.
+         Taban Material olduğu için modun Dialog'u yine orijinal genişliğinde görünür. -->
+    <style name="TryThemeOpaque" parent="android:Theme.Material.Light.NoActionBar"/>
+
     <style name="TryTheme" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowIsTranslucent">true</item>

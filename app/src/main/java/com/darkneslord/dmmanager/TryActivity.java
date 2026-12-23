@@ -1,7 +1,7 @@
 package com.darkneslord.dmmanager;
 
 import android.app.Activity;
-import android.graphics.Color;
+import android.app.Dialog;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -10,25 +10,24 @@ import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.io.File;
 import java.security.Permission;
 
 /**
- * Enjekte bir mod'u (dialog/toast) yalıtılmış, şeffaf bir ekranda çalıştırır.
- * Böylece modun finish()/System.exit() çağrısı ana Dex editörünü değil bu geçici ekranı kapatır.
- * Modun kendi dialogu tüm ekranı kaplasa bile her zaman üstte duran bir X kapatma düğmesi eklenir.
+ * Enjekte bir mod'u (dialog/toast) OPAK boş bir sayfada, yalıtılmış (ayrı işlem/görev) çalıştırır.
+ * Sayfa kapanınca (geri tuşu, dialog dışına dokunma, ya da sağ üstteki X) her şey kapanır;
+ * modun System.exit()'i yalnız bu geçici işlemi öldürür, ana editör ayakta kalır.
  */
 public class TryActivity extends Activity {
 
     private SecurityManager prev;
     private boolean guarded;
     private View closeBtn;
-    private View closeFallback;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        // Modun System.exit() ile uygulamayı öldürmesini engelle (mümkünse; API 34+ desteklemeyebilir).
         try {
             prev = System.getSecurityManager();
             System.setSecurityManager(new SecurityManager() {
@@ -39,17 +38,28 @@ public class TryActivity extends Activity {
             guarded = true;
         } catch (Throwable ignore) { }
 
+        getWindow().setStatusBarColor(Ui.bar(this));
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(0x33000000);
-        TextView hint = new TextView(this);
-        hint.setText("Çalıştırılıyor… (sağ üstteki X ile kapat)");
-        hint.setTextColor(Color.WHITE);
-        hint.setGravity(Gravity.CENTER);
-        root.addView(hint, new FrameLayout.LayoutParams(-1, -1));
+        root.setBackgroundColor(Ui.bg(this));              // opak boş sayfa
         root.setOnClickListener(v -> finish());
-        setContentView(root);
 
-        // X düğmesi: pencere eklenince, modun dialogunun üstünde.
+        LinearLayout col = Ui.column(this);
+        col.setGravity(Gravity.CENTER);
+        Ui.pad(col, 30, 0, 30, 0);
+        ImageView ic = new ImageView(this);
+        ic.setImageDrawable(Ui.icon(this, R.drawable.g_play, Ui.themeTint(this)));
+        col.addView(ic, Ui.dp(this, 40), Ui.dp(this, 40));
+        TextView hint = Ui.text(this, "Mod önizleme çalışıyor", 16, Ui.tx(this));
+        hint.setGravity(Gravity.CENTER);
+        Ui.pad(hint, 0, 14, 0, 0);
+        col.addView(hint);
+        TextView sub = Ui.text(this, "Kapatmak için: sağ üstteki X, geri tuşu ya da dialog dışına dokun.", 13, Ui.mu(this));
+        sub.setGravity(Gravity.CENTER);
+        Ui.pad(sub, 0, 6, 0, 0);
+        col.addView(sub);
+        root.addView(col, new FrameLayout.LayoutParams(-1, -1));
+        this.hint = hint;
+        setContentView(root);
         root.post(this::addCloseButton);
 
         String source = getIntent().getStringExtra("source");
@@ -63,15 +73,25 @@ public class TryActivity extends Activity {
             catch (Throwable t) { post(() -> fail(t)); return; }
             post(() -> {
                 try {
-                    String r = Inject.invokeEntry(this, cls, entry);
-                    hint.setText(r + "\n\n(sağ üstteki X ile kapat)");
-                    addCloseButton();   // mod dialogu açıldıktan sonra tekrar en üste al
+                    String r = Inject.invokeEntry(this, cls, entry, this::hookDialog);
+                    hint.setText(r);
+                    addCloseButton();
                 } catch (Throwable t) { fail(t); }
             });
         }).start();
     }
 
-    /** Her zaman üstte duran, modun dialogunu da kapatabilen X düğmesi. */
+    private TextView hint;
+
+    /** Mod'un Dialog'unu yakala: dışına dokununca / geri ile kapanabilsin ve kapandığında sayfa da çıksın. */
+    private void hookDialog(Dialog d) {
+        try {
+            d.setCancelable(true);
+            d.setCanceledOnTouchOutside(true);
+            d.setOnDismissListener(x -> { if (!isFinishing()) finish(); });
+        } catch (Throwable ignore) { }
+    }
+
     private void addCloseButton() {
         if (closeBtn != null) return;
         ImageView x = new ImageView(this);
@@ -86,10 +106,6 @@ public class TryActivity extends Activity {
         x.setOnClickListener(v -> finish());
         int sz = Ui.dp(this, 44), m = Ui.dp(this, 10);
         try {
-            // Modun dialogu "attached dialog" (FIRST_SUB_WINDOW+3) katmanında; X'i onun ÜSTÜNE,
-            // FIRST_SUB_WINDOW+5 (above sub panel) katmanına koyuyoruz ki hep görünür olsun.
-            // Odaklanabilir + NOT_TOUCH_MODAL: X'e dokunuş tıklanır, X dışındaki dokunuşlar mod'a geçer,
-            // ayrıca geri tuşu da bu pencereye gelip ekranı kapatır.
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(sz, sz,
                     WindowManager.LayoutParams.FIRST_SUB_WINDOW + 5,
                     WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
@@ -99,19 +115,10 @@ public class TryActivity extends Activity {
             lp.x = m;
             lp.y = m + statusBar();
             lp.token = getWindow().getDecorView().getWindowToken();
-            if (lp.token == null) return;   // pencere henüz hazır değil; sonraki çağrıda eklenir
+            if (lp.token == null) return;
             getWindowManager().addView(x, lp);
             closeBtn = x;
-        } catch (Throwable t) {
-            // Panel eklenemezse: en azından aktivitenin kendi katmanına koy (dialog tam ekran değilse çalışır).
-            if (closeFallback == null && getWindow() != null) {
-                FrameLayout.LayoutParams fl = new FrameLayout.LayoutParams(sz, sz);
-                fl.gravity = Gravity.TOP | Gravity.END;
-                fl.topMargin = m + statusBar();
-                fl.rightMargin = m;
-                try { addContentView(x, fl); closeFallback = x; } catch (Throwable ignore) { }
-            }
-        }
+        } catch (Throwable ignore) { }
     }
 
     private int statusBar() {
@@ -122,6 +129,7 @@ public class TryActivity extends Activity {
     private void post(Runnable r) { runOnUiThread(r); }
 
     private void fail(Throwable t) {
+        if (hint != null) hint.setText("HATA");
         Ui.message(this, "Dene", "HATA: " + Inject.rootMsg(t)
                 + "\n\nBu mod kendi uygulamasının kaynağına/sınıfına bağlıysa tek başına çalıştırılamaz.");
     }

@@ -250,7 +250,7 @@ final class Inject {
     }
 
     /** UI thread'de: uygun giriş metodunu bulup çağırır (dialog/toast burada açılır). Bir aday patlarsa diğerini dener. */
-    static String invokeEntry(Activity a, Class<?> cls, String preferred) throws Throwable {
+    static String invokeEntry(Activity a, Class<?> cls, String preferred, java.util.function.Consumer<Dialog> onDialog) throws Throwable {
         Throwable last = null;
         // 0) host'un onCreate'inde çağırdığı metot (varsa) önce denenir
         if (preferred != null) {
@@ -286,7 +286,7 @@ final class Inject {
                 try {
                     c.setAccessible(true);
                     Object o = c.newInstance(a);
-                    if (o instanceof Dialog) { ((Dialog) o).show(); return "new(Context) + Dialog.show()."; }
+                    if (o instanceof Dialog) { if (onDialog != null) onDialog.accept((Dialog) o); ((Dialog) o).show(); return "new(Context) + Dialog.show()."; }
                     String shown = callShow(o, a);
                     if (shown != null) return "new(Context) + " + shown + " çağrıldı.";
                     last = new NoSuchMethodException("new(Context) oldu ama show() yok");
@@ -299,7 +299,7 @@ final class Inject {
                 try {
                     c.setAccessible(true);
                     Object o = c.newInstance();
-                    if (o instanceof Dialog) { ((Dialog) o).show(); return "new() + Dialog.show()."; }
+                    if (o instanceof Dialog) { if (onDialog != null) onDialog.accept((Dialog) o); ((Dialog) o).show(); return "new() + Dialog.show()."; }
                     String shown = callShow(o, a);
                     if (shown != null) return "new() + " + shown + " çağrıldı.";
                 } catch (Throwable t) { last = t; }

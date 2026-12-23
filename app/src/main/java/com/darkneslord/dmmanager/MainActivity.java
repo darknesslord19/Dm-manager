@@ -2040,7 +2040,7 @@ public class MainActivity extends BaseActivity {
         l.addView(r, -1, Ui.dp(this, 48));
     }
 
-    private static final String[] TOOLS = {"Geri dönüşüm Kutusu", "Yüklü Uygulamalar", "Simge çıkar", "Metin Editörü", "Terminal Simülatörü",
+    private static final String[] TOOLS = {"Geri dönüşüm Kutusu", "Yüklü Uygulamalar", "Simge çıkar", "Dialog / Toast Dene", "İmza Anahtarı", "Metin Editörü", "Terminal Simülatörü",
             "Depolama Analizi", "Klasörleri Karşılaştır", "Renk seçici", "Düzen inceleyici", "Geçerli etkinlik", "Yama yöneticisi", "Hazır Regexler", "FTP sunucusu", "FTP istemcisi", "SFTP istemcisi", "SMB istemcisi",
             "Eklenti Yöneticisi", "Uzak Yönetici", "Hızlı aktarım", "MCP Hizmeti"};
 
