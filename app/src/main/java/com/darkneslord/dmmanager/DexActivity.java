@@ -215,6 +215,7 @@ public class DexActivity extends BaseActivity {
         } else if (tab == 2) {
             add(SECTION, "İşlev", null);
             action(R.drawable.i_search, "Yeni bir arama başlat", () -> search(false));
+            action(R.drawable.g_scan, "Reklamsız + Premium (otomatik)", this::autoPatch);
             gridRow(new int[]{R.drawable.g_regex, R.drawable.g_scan, R.drawable.g_inject},
                     new String[]{"Hazır Regex", "Anahtar kelime", "Eklenen sınıf"},
                     new Runnable[]{this::library, this::scanFlow, this::injectFlow});
@@ -1035,6 +1036,51 @@ public class DexActivity extends BaseActivity {
                     else find("usages", f.type, f.member);
                 }
                 @Override public void keywords() { Scan.editKeywords(DexActivity.this, DexActivity.this::scanFlow); }
+            });
+        });
+    }
+
+    /** Tek dokunuş: boolean premium/VIP kapılarını TRUE yapar ve riskli olmayan reklam regexlerini uygular. */
+    private void autoPatch() {
+        if (dex == null) return;
+        Ui.confirm(this, "Reklamsız + Premium (otomatik)",
+                "Boolean premium/VIP kontrollerini TRUE yapar ve riskli olmayan reklam regexlerini uygular. Kaydedene kadar APK\u2019ya yazılmaz.", "Başlat", () -> {
+            Pattern kw = Scan.pattern(Scan.keywords());
+            Predicate<String> p = x -> kw.matcher(x).find();
+            List<String> scope = new ArrayList<>(dex.where.keySet());
+            DexSearch.run(this, scope, LIMIT, type -> {
+                if (!dex.refers(type, p)) return null;
+                List<Scan.Finding> fs = Scan.inClass(type, dex.smali(type), kw);
+                return fs.isEmpty() ? null : fs;
+            }, List::size, results -> {
+                List<Scan.Finding> gates = new ArrayList<>();
+                if (results != null) for (List<Scan.Finding> l : results) for (Scan.Finding f : l) if (f.booleanGate()) gates.add(f);
+                Ui.task(this, () -> {
+                    int patched = 0;
+                    for (Scan.Finding f : gates) {
+                        try { if (dex.forceReturn(f.type, f.member, 1, getCacheDir()) != null) patched++; } catch (Exception ignored) { }
+                    }
+                    int adClasses = 0, adHits = 0, adRules = 0;
+                    List<String> types = dex.classes();
+                    for (RegexLib.Item it : RegexLib.builtins()) {
+                        if (!"Reklam".equals(it.cat) || it.risky) continue;
+                        adRules++;
+                        try {
+                            Object[] r = dex.replaceRegex(types, Pattern.compile(it.find), it.repl, false, getCacheDir(), null);
+                            adClasses += (int) r[0];
+                            adHits += (int) r[1];
+                        } catch (Exception ignored) { }
+                    }
+                    return new int[]{patched, gates.size(), adClasses, adHits, adRules};
+                }, r -> {
+                    if (r == null) return;
+                    found = null;
+                    fill();
+                    Ui.message(this, "Reklamsız + Premium",
+                            "Premium kapı: " + r[0] + " / " + r[1] + " adet TRUE yapıldı.\n"
+                          + "Reklam regexleri (" + r[4] + " kural): " + r[3] + " eşleşme, " + r[2] + " sınıf.\n\n"
+                          + (r[0] + r[2] > 0 ? "APK\u2019ya yazmak için kutu (Kaydet) düğmesine bas." : "Değişiklik olmadı; bu uygulamada uyan kod bulunamadı."));
+                });
             });
         });
     }

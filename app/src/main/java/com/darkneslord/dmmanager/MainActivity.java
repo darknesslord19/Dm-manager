@@ -722,6 +722,39 @@ public class MainActivity extends BaseActivity {
         return n;
     }
 
+    /** İki APK aynı anahtarla mı imzalı — güncelleme uyumunu gösterir. */
+    private void signatureCompare(File a, File b) {
+        Ui.task(this, () -> new String[]{signerSha(a), signerSha(b)}, r -> {
+            if (r == null) return;
+            String sa = r[0], sb = r[1];
+            boolean same = sa != null && sa.equals(sb);
+            String msg = (same
+                    ? "✓ AYNI imza — biri diğerinin üstüne güncelleme olarak kurulabilir (veri silinmez)."
+                    : "✗ FARKLI imza — üstüne kurulmaz; önce kaldırmak gerekir (veri silinir).")
+                    + "\n\n" + a.getName() + ":\n" + (sa == null ? "imzasız / okunamadı" : sa)
+                    + "\n\n" + b.getName() + ":\n" + (sb == null ? "imzasız / okunamadı" : sb);
+            Ui.message(this, "İmza karşılaştır", msg);
+        });
+    }
+
+    private String signerSha(File apk) {
+        try {
+            PackageManager pm = getPackageManager();
+            Signature sig = null;
+            PackageInfo info = pm.getPackageArchiveInfo(apk.getPath(), PackageManager.GET_SIGNING_CERTIFICATES);
+            if (info != null && info.signingInfo != null) {
+                Signature[] s = info.signingInfo.getApkContentsSigners();
+                if (s != null && s.length > 0) sig = s[0];
+            }
+            if (sig == null) {
+                PackageInfo i2 = pm.getPackageArchiveInfo(apk.getPath(), PackageManager.GET_SIGNATURES);
+                if (i2 != null && i2.signatures != null && i2.signatures.length > 0) sig = i2.signatures[0];
+            }
+            if (sig != null) return Engine.hex(MessageDigest.getInstance("SHA-256").digest(sig.toByteArray()));
+        } catch (Exception ignored) { }
+        return null;
+    }
+
     private void apkActions(Pane p, Engine.Item item) {
         // Ücretsiz: İmzayı doğrula, Arşiv olarak aç. Diğer tüm APK araçları Premium.
         String[] names = {"Klonla / Düzenle", "APK imzala", "İmzayı doğrula", "Arşiv olarak aç",
@@ -1389,8 +1422,11 @@ public class MainActivity extends BaseActivity {
         if (f.get(0).isDirectory() || f.get(1).isDirectory()) return;
         String e0 = Pane.ext(names.get(0)), e1 = Pane.ext(names.get(1));
         boolean apks = e0.equals("apk") && e1.equals("apk"), dexes = e0.equals("dex") && e1.equals("dex");
-        if (apks) item(g, d, R.drawable.g_compare, "Apk karşılaştır", () -> Premium.run(this, "Apk karşılaştırma",
-                () -> Compare.pick(this, "Apk karşılaştırma", f.get(0), f.get(1), false, (o, n, x) -> Compare.apk(this, o, n))), null);
+        if (apks) {
+            item(g, d, R.drawable.g_compare, "Apk karşılaştır", () -> Premium.run(this, "Apk karşılaştırma",
+                    () -> Compare.pick(this, "Apk karşılaştırma", f.get(0), f.get(1), false, (o, n, x) -> Compare.apk(this, o, n))), null);
+            item(g, d, R.drawable.i_key, "İmza karşılaştır", () -> signatureCompare(f.get(0), f.get(1)), null);
+        }
         else if (dexes) item(g, d, R.drawable.g_compare, "Dex karşılaştır", () -> Premium.run(this, "Dex karşılaştırma",
                 () -> Compare.pick(this, "Dex karşılaştırma", f.get(0), f.get(1), true, (o, n, flags) -> Compare.dex(this, o, n, flags))), null);
         else item(g, d, R.drawable.g_compare, "Metni karşılaştır",
