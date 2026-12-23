@@ -980,6 +980,7 @@ public class DexActivity extends BaseActivity {
                 @Override public void run(Inject.Finding f) {
                     Ui.confirm(DexActivity.this, "Dene (dikkat)", f.title + " gerçekten çalıştırılsın mı? Mod yalıtılmış bir ekranda çalışır; EXIT\u2019i editörü kapatmaz. Kendi kaynağına bağlıysa hata verebilir.", "Çalıştır", () ->
                         startActivity(new Intent(DexActivity.this, TryActivity.class)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
                                 .putExtra("source", dex.source.getAbsolutePath())
                                 .putExtra("type", f.type)
                                 .putExtra("entry", f.entry)));
