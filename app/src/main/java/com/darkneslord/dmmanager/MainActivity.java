@@ -1105,12 +1105,12 @@ public class MainActivity extends BaseActivity {
         LinearLayout row = Ui.row(this);
         Ui.pad(row, 0, 10, 0, 2);
         boolean dk = Ui.dark(this);
+        int chipBg = dk ? 0xff3a3a3a : 0xff2b2b2b;   // temaya göre koyu ton
         for (int i = 0; i < CREATE_EXT.length; i++) {
             String ext = CREATE_EXT[i];
-            boolean first = i < 5;
-            TextView chip = Ui.text(this, ext, 13, first ? 0xffffffff : (dk ? 0xffe8eaed : 0xffe8eaed));
+            TextView chip = Ui.text(this, ext, 13, 0xffe8eaed);
             chip.setTypeface(android.graphics.Typeface.MONOSPACE);
-            chip.setBackground(Ui.round(first ? Ui.accent(this) : 0xff2b2b2b, Ui.dp(this, 9)));
+            chip.setBackground(Ui.round(chipBg, Ui.dp(this, 9)));
             Ui.pad(chip, 13, 7, 13, 7);
             Ui.rippleOver(chip, chip.getBackground());
             chip.setOnClickListener(v -> {

@@ -51,7 +51,7 @@ final class Pane extends BaseAdapter {
         view.setAdapter(this);
         frame.addView(view);
         balloon = new Balloon(app);
-        frame.addView(balloon, new FrameLayout.LayoutParams(-1, Ui.dp(app, 150)));
+        frame.addView(balloon, new FrameLayout.LayoutParams(-1, Ui.dp(app, 80)));
         view.setOnItemClickListener((p, v, pos, id) -> {
             app.activate(this);
             if (pos == 0) { if (!isBin()) up(); }
@@ -110,9 +110,9 @@ final class Pane extends BaseAdapter {
                         pulling = false;
                         if (balloon.full()) {
                             view.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
-                            balloon.startRefresh();
-                            flashReload(balloon::finishRefresh);
-                        } else balloon.release();
+                            flashReload(null);
+                        }
+                        balloon.release();
                         return true;
                     }
                     if (swiping) {
