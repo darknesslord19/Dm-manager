@@ -46,11 +46,30 @@ final class Scan {
     // ---- kelime listesi ----
 
     static final String[] DEFAULTS = {
-            "isPro", "isPremium", "isVip", "isPaid", "isPurchased", "isSubscribed", "isUnlocked",
-            "isProUser", "isPremiumUser", "isAdFree", "isActivated", "isRegistered", "isFull",
-            "hasPremium", "hasPro", "hasSubscription", "hasPurchased", "checkPremium", "checkVip",
-            "premium", "vip", "unlock", "subscri", "purchas", "billing", "licen", "trial",
-            "adfree", "ad_free", "entitled", "upgrade", "paywall", "sku_"};
+            "isPro", "isPremium", "isVip", "isPaid", "isPurchased", "isSubscribed",
+            "isUnlocked", "isProUser", "isPremiumUser", "isAdFree", "isActivated", "isRegistered",
+            "isFull", "hasPremium", "hasPro", "hasSubscription", "hasPurchased", "checkPremium",
+            "checkVip", "premium", "vip", "unlock", "subscri", "purchas",
+            "billing", "licen", "trial", "adfree", "ad_free", "entitled",
+            "upgrade", "paywall", "sku_", "vipuser", "alreadyvip", "unlocked",
+            "adremoved", "gopremium", "removed_ads", "is_subscribed", "subscribe_pro", "ispurchase",
+            "purchase", "getpremium", "mispremium", "subscribe", "isuservip", "vipaccess",
+            "proaccess", "premiumaccess", "subscribeduser", "prosubscription", "premiumsubscription", "purchasedsubscription",
+            "vipsubscription", "is_vip_subscribed", "is_pro_subscribed", "is_premium_subscribed", "pro_member", "premium_member",
+            "subscribed_member", "pro_membership", "premium_membership", "purchased_membership", "vip_membership", "is_vip_member",
+            "is_pro_member", "is_premium_member", "vip_status", "pro_status", "premium_status", "vip_plan",
+            "pro_plan", "premium_plan", "vip_upgrade", "pro_upgrade", "premium_upgrade", "vip_feature",
+            "pro_feature", "premium_feature", "vip_content", "pro_content", "premium_content", "accountType",
+            "pro_offer", "premium_offer", "vip_offer", "donate", "isdonate", "is_vip_purchased",
+            "donate_and_remove_ads", "donate_remove_ads", "no_ads", "remove_ads", "ad_removal", "vip_purchase",
+            "pro_purchase", "premium_purchase", "subscription_plan", "subscribed_plan", "vip_plan_purchase", "pro_plan_purchase",
+            "premium_plan_purchase", "upgrade_to_vip", "upgrade_to_pro", "upgrade_to_premium", "buy_premium", "buy_pro",
+            "buy_vip", "purchased_vip", "purchased_pro", "purchased_premium", "membership_plan", "vip_membership_plan",
+            "pro_membership_plan", "premium_membership_plan", "get_member_features", "user_features", "avail_vip_features", "avail_pro_features",
+            "avail_premium_features", "membership_status", "vip_membership_status", "pro_membership_status", "premium_membership_status", "show_vip_content",
+            "show_pro_content", "show_premium_content", "unlock_member_benefits", "member_discounts", "special_offers", "exclusive_access",
+            "get_all_features", "complete_feature_set", "liftime", "Remove Ads", "Restore Successful", "Hitellimit",
+            "UserCreditCount"};
 
     static File keywordsFile() {
         File d = new File(Environment.getExternalStorageDirectory(), "DMManager/Regex");
@@ -253,69 +272,124 @@ final class Scan {
         d.getWindow().setLayout(Math.min(Ui.dp(a, 460), dm.widthPixels - Ui.dp(a, 24)), (int) (dm.heightPixels * 0.88f));
     }
 
+    private static int[] typeColors(int kind, boolean dk) {
+        if (kind == GATE) return new int[]{0xff39b77a, dk ? 0xff16331f : 0xffe4f5ea};
+        if (kind == FIELD) return new int[]{0xff4d9ee8, dk ? 0xff14293b : 0xffe6f1fb};
+        return new int[]{0xffb07ce0, dk ? 0xff2c1f3b : 0xfff1e9fb};
+    }
+
+    private static TextView pill(Activity a, String text, int fg, int bgc, int leftMargin) {
+        TextView p = Ui.text(a, text, 9.5f, fg);
+        p.setTypeface(Typeface.DEFAULT_BOLD);
+        p.setBackground(Ui.round(bgc, Ui.dp(a, 6)));
+        Ui.pad(p, 7, 3, 7, 3);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.leftMargin = Ui.dp(a, leftMargin);
+        p.setLayoutParams(lp);
+        return p;
+    }
+
     private static View card(Activity a, Finding f, boolean dk, int accent, Callbacks cb) {
+        int tint = Ui.themeTint(a);
         LinearLayout c = Ui.column(a);
-        Ui.pad(c, 14, 12, 14, 10);
-        GradientDrawable bg = Ui.round(dk ? 0xff2e2e2e : 0xffffffff, Ui.dp(a, 14));
-        bg.setStroke(Ui.dp(a, 1), dk ? 0xff444444 : 0xffe3e5e8);
+        GradientDrawable bg = Ui.round(dk ? 0xff1c242a : 0xffffffff, Ui.dp(a, 15));
+        bg.setStroke(Ui.dp(a, 1), dk ? 0xff2a333a : 0xffe3e5e8);
         c.setBackground(bg);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = Ui.dp(a, 8);
+        lp.topMargin = Ui.dp(a, 9);
         c.setLayoutParams(lp);
 
         LinearLayout top = Ui.row(a);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        int tag = f.kind == GATE ? 0xff2e7d32 : f.kind == FIELD ? 0xff1565c0 : 0xff6a1b9a;
-        String tagText = f.kind == GATE ? "KAPI" : f.kind == FIELD ? "ALAN" : "DİZE";
-        TextView badge = Ui.text(a, tagText, 10, 0xffffffff);
-        badge.setTypeface(Typeface.DEFAULT_BOLD);
-        badge.setBackground(Ui.round(tag, Ui.dp(a, 5)));
-        Ui.pad(badge, 6, 2, 6, 2);
-        top.addView(badge);
-        TextView t = Ui.text(a, f.title, 14.5f, Ui.tx(a));
-        t.setTypeface(Typeface.MONOSPACE);
+        Ui.pad(top, 13, 12, 13, 8);
+        int[] col = typeColors(f.kind, dk);
+        int ticon = f.kind == GATE ? R.drawable.g_lock : f.kind == FIELD ? R.drawable.g_db : R.drawable.g_str;
+        ImageView chip = new ImageView(a);
+        chip.setImageDrawable(Ui.icon(a, ticon, col[0]));
+        chip.setBackground(Ui.round(col[1], Ui.dp(a, 10)));
+        int pad = Ui.dp(a, 7);
+        chip.setPadding(pad, pad, pad, pad);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(Ui.dp(a, 34), Ui.dp(a, 34));
+        clp.rightMargin = Ui.dp(a, 11);
+        top.addView(chip, clp);
+
+        LinearLayout mid = Ui.column(a);
+        TextView t = Ui.text(a, f.title, 13.5f, Ui.tx(a));
+        t.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
         t.setSingleLine(true);
         t.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-        Ui.pad(t, 10, 0, 0, 0);
-        top.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        mid.addView(t);
+        TextView meta = Ui.text(a, f.sub, 11.5f, Ui.mu(a));
+        meta.setSingleLine(true);
+        meta.setEllipsize(TextUtils.TruncateAt.END);
+        Ui.pad(meta, 0, 3, 0, 0);
+        mid.addView(meta);
+        top.addView(mid, new LinearLayout.LayoutParams(0, -2, 1));
+
+        LinearLayout pills = Ui.row(a);
+        pills.addView(pill(a, f.kind == GATE ? "KAPI" : f.kind == FIELD ? "ALAN" : "DİZE", col[0], col[1], 0));
+        if (f.booleanGate()) pills.addView(pill(a, "RİSKLİ", 0xffe0675c, dk ? 0xff3a1b1a : 0xfffdeae8, 5));
+        top.addView(pills);
         c.addView(top);
 
-        TextView sub = Ui.text(a, f.sub, 12.5f, Ui.mu(a));
-        Ui.pad(sub, 0, 4, 0, 0);
-        c.addView(sub);
-        TextView adv = Ui.text(a, f.advice, 12.5f, dk ? 0xffbdbdbd : 0xff5f6368);
-        Ui.pad(adv, 0, 2, 0, 0);
+        TextView adv = Ui.text(a, f.advice, 11.5f, dk ? 0xff9aa6ad : 0xff5f6368);
+        Ui.pad(adv, 13, 0, 13, 10);
         c.addView(adv);
 
-        LinearLayout btns = Ui.row(a);
-        Ui.pad(btns, 0, 8, 0, 0);
-        btns.addView(chip(a, "Aç", accent, false, () -> cb.open(f)));
+        View sep = new View(a);
+        sep.setBackgroundColor(dk ? 0xff2a333a : 0xfff1f3f4);
+        c.addView(sep, new LinearLayout.LayoutParams(-1, Ui.dp(a, 1)));
+
+        LinearLayout row = Ui.row(a);
+        row.addView(tile(a, R.drawable.g_folder_open, "Aç", tint, () -> cb.open(f)));
+        row.addView(vsep(a, dk));
+        row.addView(tile(a, R.drawable.g_link, "Kullanımlar", tint, () -> cb.usages(f)));
         if (f.booleanGate()) {
-            TextView patch = chip(a, f.patched ? "✓ Hep açık" : "Hep açık yap", accent, true, null);
+            row.addView(vsep(a, dk));
+            int amber = 0xffd98f24, green = 0xff39b77a;
+            LinearLayout patch = tile(a, f.patched ? R.drawable.g_done : R.drawable.g_unlock,
+                    f.patched ? "✓ Kilit açık" : "Kilidi aç", f.patched ? green : amber, null);
+            ImageView pi = (ImageView) patch.getChildAt(0);
+            TextView pt = (TextView) patch.getChildAt(1);
             patch.setOnClickListener(v -> {
                 cb.patch(f);
                 f.patched = true;
-                patch.setText("✓ Hep açık");
+                pi.setImageDrawable(Ui.icon(a, R.drawable.g_done, green));
+                pt.setText("✓ Kilit açık");
+                pt.setTextColor(green);
             });
-            btns.addView(patch);
+            row.addView(patch);
         }
-        btns.addView(chip(a, "Kullanımlar", accent, false, () -> cb.usages(f)));
-        c.addView(btns);
+        c.addView(row);
         return c;
     }
 
-    private static TextView chip(Activity a, String label, int accent, boolean filled, Runnable run) {
-        TextView t = Ui.text(a, label, 13, filled ? 0xffffffff : accent);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+    private static View vsep(Activity a, boolean dk) {
+        View v = new View(a);
+        v.setBackgroundColor(dk ? 0xff2a333a : 0xfff1f3f4);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(a, 1), Ui.dp(a, 30));
+        lp.gravity = Gravity.CENTER_VERTICAL;
+        v.setLayoutParams(lp);
+        return v;
+    }
+
+    /** İkon üstte, altında kısa yazı; tıklanabilir aksiyon tile'ı. run null ise tıklama çağıran ayarlar. */
+    private static LinearLayout tile(Activity a, int icon, String label, int color, Runnable run) {
+        LinearLayout t = Ui.column(a);
         t.setGravity(Gravity.CENTER);
-        GradientDrawable g = Ui.round(filled ? accent : 0, Ui.dp(a, 9));
-        if (!filled) g.setStroke(Ui.dp(a, 1), accent & 0x00ffffff | 0x66000000);
-        t.setBackground(g);
-        Ui.pad(t, 14, 7, 14, 7);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-        lp.rightMargin = Ui.dp(a, 8);
-        t.setLayoutParams(lp);
+        Ui.pad(t, 2, 10, 2, 10);
+        Ui.ripple(t);
+        t.setClickable(true);
         if (run != null) t.setOnClickListener(v -> run.run());
+        ImageView iv = new ImageView(a);
+        iv.setImageDrawable(Ui.icon(a, icon, color));
+        t.addView(iv, Ui.dp(a, 20), Ui.dp(a, 20));
+        TextView lb = Ui.text(a, label, 11.5f, color);
+        lb.setGravity(Gravity.CENTER);
+        lb.setSingleLine(true);
+        Ui.pad(lb, 0, 5, 0, 0);
+        t.addView(lb);
+        t.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
         return t;
     }
 
