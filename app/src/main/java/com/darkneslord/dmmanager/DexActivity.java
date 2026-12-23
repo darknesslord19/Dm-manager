@@ -218,6 +218,12 @@ public class DexActivity extends BaseActivity {
             gridRow(new int[]{R.drawable.g_regex, R.drawable.g_scan, R.drawable.g_inject},
                     new String[]{"Hazır Regex", "Anahtar kelime", "Eklenen sınıf"},
                     new Runnable[]{this::library, this::scanFlow, this::injectFlow});
+            add(SECTION, "Analiz", null);
+            gridRow(new int[]{R.drawable.g_link, R.drawable.g_scan, R.drawable.g_info_line},
+                    new String[]{"URL avcısı", "Ad SDK", "Manifest"},
+                    new Runnable[]{() -> { if (dex != null) Analyze.urlHunt(this, dex); },
+                            () -> { if (dex != null) Analyze.adSdk(this, dex); },
+                            () -> { if (dex != null) Analyze.manifest(this, dex, dex.source); }});
             if (found != null) results();
         } else {
             add(SECTION, "İşlev", null);
