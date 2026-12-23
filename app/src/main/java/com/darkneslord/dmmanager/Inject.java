@@ -127,8 +127,8 @@ final class Inject {
 
     // ---- gerçekten çalıştırma (deneme) ----
 
-    /** Kaynağı geçici dosyaya kopyalayıp DexClassLoader ile sınıfı yükler, uygun giriş metodunu çağırır. */
-    static String runNow(Activity a, File source, String type) throws Throwable {
+    /** Arka planda: kaynağı salt-okunur kopyalayıp DexClassLoader ile sınıfı yükler. */
+    static Class<?> load(Activity a, File source, String type) throws Throwable {
         File dir = new File(a.getCacheDir(), "trydex");
         dir.mkdirs();
         File copy = new File(dir, "try" + (source.getName().toLowerCase(Locale.ROOT).endsWith(".apk") ? ".apk" : ".dex"));
@@ -139,42 +139,59 @@ final class Inject {
         opt.mkdirs();
         DexClassLoader loader = new DexClassLoader(copy.getAbsolutePath(), opt.getAbsolutePath(), null, a.getClassLoader());
         String dot = type.substring(1, type.length() - 1).replace('/', '.');
-        Class<?> cls = loader.loadClass(dot);
+        return loader.loadClass(dot);
+    }
 
+    /** Gerçek sebebi (InvocationTargetException vb. sarmalayıcıları açarak) okunur bir mesaja çevirir. */
+    static String rootMsg(Throwable t) {
+        while (t.getCause() != null && t.getCause() != t) t = t.getCause();
+        String m = t.getMessage();
+        return t.getClass().getSimpleName() + (m == null ? "" : ": " + m);
+    }
+
+    /** UI thread'de: uygun giriş metodunu bulup çağırır (dialog/toast burada açılır). Bir aday patlarsa diğerini dener. */
+    static String invokeEntry(Activity a, Class<?> cls) throws Throwable {
+        Throwable last = null;
         // 1) static void m(Activity/Context)
         for (Method m : cls.getDeclaredMethods()) {
             if (Modifier.isStatic(m.getModifiers()) && m.getReturnType() == void.class && m.getParameterTypes().length == 1 && ctxParam(m.getParameterTypes()[0])) {
-                m.setAccessible(true); m.invoke(null, a);
-                return "static " + m.getName() + "(Context) çağrıldı.";
+                try { m.setAccessible(true); m.invoke(null, a); return "static " + m.getName() + "(Context) çağrıldı."; }
+                catch (Throwable t) { last = t; }
             }
         }
         // 2) static void show/open/display/main (argümansız)
         for (Method m : cls.getDeclaredMethods()) {
             if (Modifier.isStatic(m.getModifiers()) && m.getReturnType() == void.class && m.getParameterTypes().length == 0 && entryName(m.getName())) {
-                m.setAccessible(true); m.invoke(null);
-                return "static " + m.getName() + "() çağrıldı.";
+                try { m.setAccessible(true); m.invoke(null); return "static " + m.getName() + "() çağrıldı."; }
+                catch (Throwable t) { last = t; }
             }
         }
         // 3) new(Activity/Context) [+ show()]
         for (Constructor<?> c : cls.getDeclaredConstructors()) {
             if (c.getParameterTypes().length == 1 && ctxParam(c.getParameterTypes()[0])) {
-                c.setAccessible(true);
-                Object o = c.newInstance(a);
-                String shown = callShow(o, a);
-                if (o instanceof Dialog) { ((Dialog) o).show(); return "new(Context) + Dialog.show()."; }
-                return "new(Context)" + (shown == null ? "" : " + " + shown) + " çağrıldı.";
+                try {
+                    c.setAccessible(true);
+                    Object o = c.newInstance(a);
+                    if (o instanceof Dialog) { ((Dialog) o).show(); return "new(Context) + Dialog.show()."; }
+                    String shown = callShow(o, a);
+                    if (shown != null) return "new(Context) + " + shown + " çağrıldı.";
+                    last = new NoSuchMethodException("new(Context) oldu ama show() yok");
+                } catch (Throwable t) { last = t; }
             }
         }
         // 4) new() [+ show(Activity)/show()]
         for (Constructor<?> c : cls.getDeclaredConstructors()) {
             if (c.getParameterTypes().length == 0) {
-                c.setAccessible(true);
-                Object o = c.newInstance();
-                String shown = callShow(o, a);
-                if (o instanceof Dialog) { ((Dialog) o).show(); return "new() + Dialog.show()."; }
-                if (shown != null) return "new() + " + shown + " çağrıldı.";
+                try {
+                    c.setAccessible(true);
+                    Object o = c.newInstance();
+                    if (o instanceof Dialog) { ((Dialog) o).show(); return "new() + Dialog.show()."; }
+                    String shown = callShow(o, a);
+                    if (shown != null) return "new() + " + shown + " çağrıldı.";
+                } catch (Throwable t) { last = t; }
             }
         }
+        if (last != null) throw last;
         throw new NoSuchMethodException("Uygun giriş metodu yok (ör. show(Activity) / static show(Context)).");
     }
 
@@ -271,7 +288,7 @@ final class Inject {
         Ui.pad(row, 0, 4, 0, 0);
         row.addView(tile(a, R.drawable.g_folder_open, "Aç", accent, () -> cb.open(f)));
         row.addView(tile(a, R.drawable.g_play, "Dene", accent, () -> cb.run(f)));
-        row.addView(tile(a, R.drawable.g_link, "Çağıranlar", 0xff5f6368, () -> cb.callers(f)));
+        row.addView(tile(a, R.drawable.g_link, "Çağıranlar", accent, () -> cb.callers(f)));
         row.addView(tile(a, R.drawable.g_pause, "Pasif", 0xffb45309, () -> cb.disable(f)));
         row.addView(tile(a, R.drawable.g_trash, "Kaldır", 0xffc62828, () -> cb.remove(f)));
         c.addView(row);

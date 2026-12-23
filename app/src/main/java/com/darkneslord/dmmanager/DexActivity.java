@@ -955,8 +955,11 @@ public class DexActivity extends BaseActivity {
                 }
                 @Override public void run(Inject.Finding f) {
                     Ui.confirm(DexActivity.this, "Dene (dikkat)", f.title + " gerçekten çalıştırılsın mı? Bu, modun kodunu uygulama içinde koşturur; kendi kaynağına bağlıysa hata verebilir.", "Çalıştır", () ->
-                        Ui.task(DexActivity.this, () -> { try { return Inject.runNow(DexActivity.this, dex.source, f.type); } catch (Throwable t) { return "HATA: " + t; } },
-                            msg -> Ui.message(DexActivity.this, f.title, msg == null ? "Sonuç yok" : msg)));
+                        Ui.task(DexActivity.this, () -> Inject.load(DexActivity.this, dex.source, f.type), cls -> {
+                            if (cls == null) return;  // yükleme hatası zaten gösterildi
+                            try { Ui.message(DexActivity.this, f.title, Inject.invokeEntry(DexActivity.this, cls)); }
+                            catch (Throwable t) { Ui.message(DexActivity.this, f.title, "HATA: " + Inject.rootMsg(t)); }
+                        }));
                 }
             });
         });
