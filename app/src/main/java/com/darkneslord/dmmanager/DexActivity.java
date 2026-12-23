@@ -1058,7 +1058,7 @@ public class DexActivity extends BaseActivity {
                 Ui.task(this, () -> {
                     int patched = 0;
                     for (Scan.Finding f : gates) {
-                        try { if (dex.forceReturn(f.type, f.member, 1, getCacheDir()) != null) patched++; } catch (Exception ignored) { }
+                        try { if (dex.forceReturn(f.type, f.member, 1, getCacheDir()) > 0) patched++; } catch (Exception ignored) { }
                     }
                     int adClasses = 0, adHits = 0, adRules = 0;
                     List<String> types = dex.classes();
