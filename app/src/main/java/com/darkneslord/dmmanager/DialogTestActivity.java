@@ -167,7 +167,18 @@ public class DialogTestActivity extends BaseActivity {
                             String cls = Inject.simpleName(s[0].endsWith(";") ? s[0] : s[0] + ";");
                             names.add(cls + " : " + s[1] + "\n" + s[2]);
                         }
-                        Ui.list(DialogTestActivity.this, "invoke çağrıları (" + names.size() + ")", names, w -> showSmali(sites.get(w)[0]));
+                        Ui.list(DialogTestActivity.this, "invoke çağrıları (" + names.size() + ")", names, w -> {
+                            String[] s = sites.get(w);
+                            android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(DialogTestActivity.this)
+                                    .setTitle(Inject.simpleName(s[0].endsWith(";") ? s[0] : s[0] + ";") + " : " + s[1])
+                                    .setMessage(s[2])
+                                    .setNeutralButton("Kopyala", (d, x) -> Ui.copy(DialogTestActivity.this, "invoke", s[2]))
+                                    .setPositiveButton("Sınıfı aç", (d, x) -> showSmali(s[0]))
+                                    .setNegativeButton("Kapat", null).create();
+                            dlg.show();
+                            android.widget.TextView mv = dlg.findViewById(android.R.id.message);
+                            if (mv != null) mv.setTextIsSelectable(true);
+                        });
                     });
                 }
                 @Override public void disable(Inject.Finding f) { }
@@ -175,11 +186,7 @@ public class DialogTestActivity extends BaseActivity {
                 @Override public void run(Inject.Finding f) {
                     Ui.confirm(DialogTestActivity.this, "Dene (dikkat)", f.title + " çalıştırılsın mı? Yalıtılmış bir ekranda çalışır; EXIT editörü kapatmaz. Kendi kaynağına bağlıysa hata verebilir.", "Çalıştır", () ->
                         Ui.task(DialogTestActivity.this, () -> Inject.injectedEntry(probe, f.members), entry ->
-                            startActivity(new Intent(DialogTestActivity.this, TryActivity.class)
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
-                                    .putExtra("source", picked.getAbsolutePath())
-                                    .putExtra("type", f.type)
-                                    .putExtra("entry", entry))));
+                            TryActivity.launch(DialogTestActivity.this, picked.getAbsolutePath(), f.type, entry)));
                 }
             }, true);
         });

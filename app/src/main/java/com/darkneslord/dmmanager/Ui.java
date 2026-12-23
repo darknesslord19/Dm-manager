@@ -74,6 +74,14 @@ final class Ui {
     }
 
     static void toast(Context c, String s) { Toast.makeText(c, s, Toast.LENGTH_SHORT).show(); }
+
+    static void copy(Context c, String label, String value) {
+        try {
+            ((android.content.ClipboardManager) c.getSystemService(Context.CLIPBOARD_SERVICE))
+                    .setPrimaryClip(android.content.ClipData.newPlainText(label, value));
+            toast(c, "Kopyalandı");
+        } catch (Throwable t) { toast(c, "Kopyalanamadı"); }
+    }
     static String error(Throwable e) { return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage(); }
 
     static TextView text(Context c, CharSequence s, float sp, int color) {

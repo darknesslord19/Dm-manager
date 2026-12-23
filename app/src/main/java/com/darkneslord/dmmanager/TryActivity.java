@@ -2,6 +2,7 @@ package com.darkneslord.dmmanager;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.content.Intent;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -25,6 +26,32 @@ public class TryActivity extends Activity {
     private SecurityManager prev;
     private boolean guarded;
     private View closeBtn;
+
+    /**
+     * Dene'yi başlatır. Modun dialog penceresi ayrı bir uygulama penceresi olduğundan, kapatma
+     * katmanının onun ÜSTÜNDE durabilmesi için "diğer uygulamaların üzerinde göster" (overlay) izni
+     * gerekir. İzin yoksa önce onu ister; verilince kullanıcı tekrar Dene'ye basar.
+     */
+    static void launch(Activity a, String source, String type, String entry) {
+        if (android.os.Build.VERSION.SDK_INT >= 23 && !canDraw(a)) {
+            Ui.confirm(a, "İzin gerekli",
+                    "Dene ekranının modun üstünde durup kapanabilmesi için \u201Cdiğer uygulamaların üzerinde göster\u201D iznini aç, sonra tekrar Dene'ye bas.",
+                    "Ayarı aç", () -> {
+                        try {
+                            a.startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    android.net.Uri.parse("package:" + a.getPackageName())));
+                        } catch (Throwable ignore) { Ui.toast(a, "Ayar açılamadı"); }
+                    });
+            return;
+        }
+        a.startActivity(new Intent(a, TryActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+                .putExtra("source", source).putExtra("type", type).putExtra("entry", entry));
+    }
+
+    private static boolean canDraw(Activity a) {
+        try { return android.provider.Settings.canDrawOverlays(a); } catch (Throwable t) { return false; }
+    }
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);

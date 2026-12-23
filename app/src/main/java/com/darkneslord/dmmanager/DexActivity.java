@@ -953,7 +953,18 @@ public class DexActivity extends BaseActivity {
                             String cls = Inject.simpleName(s[0].endsWith(";") ? s[0] : s[0] + ";");
                             names.add(cls + " : " + s[1] + "\n" + s[2]);
                         }
-                        Ui.list(DexActivity.this, "invoke çağrıları (" + names.size() + ")", names, w -> openClass(sites.get(w)[0], Integer.parseInt(sites.get(w)[1])));
+                        Ui.list(DexActivity.this, "invoke çağrıları (" + names.size() + ")", names, w -> {
+                            String[] s = sites.get(w);
+                            android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(DexActivity.this)
+                                    .setTitle(Inject.simpleName(s[0].endsWith(";") ? s[0] : s[0] + ";") + " : " + s[1])
+                                    .setMessage(s[2])
+                                    .setNeutralButton("Kopyala", (d, x) -> Ui.copy(DexActivity.this, "invoke", s[2]))
+                                    .setPositiveButton("Sınıfı aç", (d, x) -> openClass(s[0], Integer.parseInt(s[1])))
+                                    .setNegativeButton("Kapat", null).create();
+                            dlg.show();
+                            android.widget.TextView mv = dlg.findViewById(android.R.id.message);
+                            if (mv != null) mv.setTextIsSelectable(true);
+                        });
                     });
                 }
                 @Override public void disable(Inject.Finding f) {
@@ -980,11 +991,7 @@ public class DexActivity extends BaseActivity {
                 @Override public void run(Inject.Finding f) {
                     Ui.confirm(DexActivity.this, "Dene (dikkat)", f.title + " gerçekten çalıştırılsın mı? Mod yalıtılmış bir ekranda çalışır; EXIT\u2019i editörü kapatmaz. Kendi kaynağına bağlıysa hata verebilir.", "Çalıştır", () ->
                         Ui.task(DexActivity.this, () -> Inject.injectedEntry(dex, f.members), entry ->
-                            startActivity(new Intent(DexActivity.this, TryActivity.class)
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
-                                    .putExtra("source", dex.source.getAbsolutePath())
-                                    .putExtra("type", f.type)
-                                    .putExtra("entry", entry != null ? entry : f.entry))));
+                            TryActivity.launch(DexActivity.this, dex.source.getAbsolutePath(), f.type, entry != null ? entry : f.entry)));
                 }
             });
         });
