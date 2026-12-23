@@ -391,7 +391,7 @@ public class DexActivity extends BaseActivity {
                 tile.setClickable(true);
                 tile.setOnClickListener(x -> run.run());
                 ImageView iv = new ImageView(this);
-                iv.setImageDrawable(Ui.icon(this, r.gIcons[k], Ui.accent(this)));
+                iv.setImageDrawable(Ui.icon(this, r.gIcons[k], Ui.themeTint(this)));
                 tile.addView(iv, Ui.dp(this, 28), Ui.dp(this, 28));
                 TextView lb = Ui.text(this, r.gLabels[k], 12.5f, Ui.tx(this));
                 lb.setGravity(Gravity.CENTER);
@@ -926,7 +926,22 @@ public class DexActivity extends BaseActivity {
                 return;
             }
             Collections.sort(all, (x, y) -> y.score - x.score);
-            Inject.show(this, all, new Inject.Callbacks() {
+            // Aynı dış sınıfın parçalarını (iç sınıflar) tek kartta grupla
+            java.util.LinkedHashMap<String, Inject.Finding> groups = new java.util.LinkedHashMap<>();
+            for (Inject.Finding f : all) {
+                String outer = Inject.outer(f.type);
+                if (groups.containsKey(outer)) continue;
+                String base = outer.substring(0, outer.length() - 1);
+                List<String> mem = new ArrayList<>();
+                for (String t : dex.where.keySet()) if (t.equals(outer) || t.startsWith(base + "$")) mem.add(t);
+                f.type = outer;
+                f.members = mem;
+                f.title = Inject.simpleName(outer);
+                if (mem.size() > 1) f.sub = f.sub + "  ·  " + mem.size() + " parça";
+                groups.put(outer, f);
+            }
+            List<Inject.Finding> grouped = new ArrayList<>(groups.values());
+            Inject.show(this, grouped, new Inject.Callbacks() {
                 @Override public void open(Inject.Finding f) { openClass(f.type, 1); }
                 @Override public void callers(Inject.Finding f) {
                     Ui.task(DexActivity.this, () -> Inject.callers(dex, f.type), list -> {
@@ -938,27 +953,38 @@ public class DexActivity extends BaseActivity {
                     });
                 }
                 @Override public void disable(Inject.Finding f) {
-                    Ui.confirm(DexActivity.this, "Pasif yap", f.title + " sınıfına yapılan tüm çağrılar kaldırılsın mı? (Kaydedene kadar dosyaya yazılmaz.)", "Pasif yap", () ->
-                        Ui.task(DexActivity.this, () -> Inject.disableCalls(dex, f.type, getCacheDir()), r -> {
-                            if (r != null) Ui.message(DexActivity.this, "Pasif yapıldı", r[1] + " çağrı, " + r[0] + " sınıfta kaldırıldı.\n\nAPK\u2019ye yazmak için Kaydet (kutu) düğmesine bas.");
+                    Ui.confirm(DexActivity.this, "Pasif yap", f.title + " (" + f.members.size() + " parça) çağrıları kaldırılsın mı? (Kaydedene kadar dosyaya yazılmaz.)", "Pasif yap", () ->
+                        Ui.task(DexActivity.this, () -> {
+                            int cls = 0, calls = 0;
+                            for (String m : f.members) { int[] r = Inject.disableCalls(dex, m, getCacheDir()); cls += r[0]; calls += r[1]; }
+                            return new int[]{cls, calls};
+                        }, r -> {
+                            if (r != null) Ui.message(DexActivity.this, "Pasif yapıldı", r[1] + " çağrı kaldırıldı.\n\nAPK\u2019ye yazmak için Kaydet (kutu) düğmesine bas.");
                         }));
                 }
                 @Override public void remove(Inject.Finding f) {
-                    Ui.confirm(DexActivity.this, "Kaldır", f.title + " sınıfı silinsin mi? Önce ona yapılan çağrılar kaldırılır, sonra sınıf dex\u2019ten çıkarılır.", "Kaldır", () ->
+                    Ui.confirm(DexActivity.this, "Kaldır", f.title + " ve " + f.members.size() + " parçası silinsin mi? Önce çağrıları kaldırılır, sonra sınıflar dex\u2019ten çıkarılır.", "Kaldır", () ->
                         Ui.task(DexActivity.this, () -> {
-                            int[] r = Inject.disableCalls(dex, f.type, getCacheDir());
-                            dex.delete(java.util.Collections.singleton(f.type), getCacheDir());
-                            return r;
-                        }, r -> {
-                            if (r != null) Ui.message(DexActivity.this, "Kaldırıldı", f.title + " silindi, " + r[1] + " çağrı temizlendi.\n\nKaydet (kutu) düğmesine bas.");
+                            int calls = 0;
+                            for (String m : f.members) calls += Inject.disableCalls(dex, m, getCacheDir())[1];
+                            dex.delete(new java.util.HashSet<>(f.members), getCacheDir());
+                            return calls;
+                        }, calls -> {
+                            if (calls != null) Ui.message(DexActivity.this, "Kaldırıldı", f.title + " (" + f.members.size() + " parça) silindi, " + calls + " çağrı temizlendi.\n\nKaydet (kutu) düğmesine bas.");
                         }));
                 }
                 @Override public void run(Inject.Finding f) {
                     Ui.confirm(DexActivity.this, "Dene (dikkat)", f.title + " gerçekten çalıştırılsın mı? Bu, modun kodunu uygulama içinde koşturur; kendi kaynağına bağlıysa hata verebilir.", "Çalıştır", () ->
-                        Ui.task(DexActivity.this, () -> Inject.load(DexActivity.this, dex.source, f.type), cls -> {
-                            if (cls == null) return;  // yükleme hatası zaten gösterildi
-                            try { Ui.message(DexActivity.this, f.title, Inject.invokeEntry(DexActivity.this, cls)); }
-                            catch (Throwable t) { Ui.message(DexActivity.this, f.title, "HATA: " + Inject.rootMsg(t)); }
+                        Ui.task(DexActivity.this, () -> {
+                            String entry = Inject.injectedEntry(dex, f.members);
+                            Class<?> cls = Inject.load(DexActivity.this, dex.source, f.type);
+                            return new Object[]{cls, entry};
+                        }, res -> {
+                            if (res == null) return;  // yükleme hatası zaten gösterildi
+                            Class<?> cls = (Class<?>) res[0];
+                            String entry = (String) res[1];
+                            try { Ui.message(DexActivity.this, f.title, Inject.invokeEntry(DexActivity.this, cls, entry)); }
+                            catch (Throwable t) { Ui.message(DexActivity.this, f.title, "HATA: " + Inject.rootMsg(t) + "\n\nBu mod kendi uygulamasının kaynağına/sınıfına bağlıysa tek başına çalıştırılamaz."); }
                         }));
                 }
             });

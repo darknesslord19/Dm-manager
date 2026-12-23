@@ -44,6 +44,42 @@ final class Inject {
     static final class Finding {
         String type, title, sub;
         int score;
+        java.util.List<String> members;   // bu mod'a ait tüm smali parçaları (iç sınıflar dahil)
+        String entry;                     // host'un onCreate'inde çağırdığı metot adı (varsa)
+    }
+
+    /** İç sınıfları atıp dış (ana) sınıfı verir: Lp/DPDialog$Cfg; -> Lp/DPDialog; */
+    static String outer(String type) {
+        int d = type.indexOf('$');
+        return d < 0 ? type : type.substring(0, d) + ";";
+    }
+
+    /** Lp/q/DPDialog; -> DPDialog */
+    static String simpleName(String type) {
+        int s = type.lastIndexOf('/');
+        return type.substring(s < 0 ? 1 : s + 1, type.length() - 1);
+    }
+
+    /** Host'un (bu mod dışındaki bir sınıfın) mod üzerinde çağırdığı ilk metot adı; yoksa null. onCreate'e eklenen "anahtar". */
+    static String injectedEntry(DexEdit dex, java.util.List<String> members) {
+        java.util.regex.Pattern pat = java.util.regex.Pattern.compile(";->([A-Za-z_][\\w$]*)\\(");
+        for (String caller : dex.where.keySet()) {
+            if (members.contains(caller)) continue;
+            String smali;
+            try { smali = dex.smali(caller); } catch (Exception e) { continue; }
+            for (String m : members) {
+                int i = smali.indexOf(m + "->");
+                while (i >= 0) {
+                    java.util.regex.Matcher mt = pat.matcher(smali.substring(i + m.length()));
+                    if (mt.lookingAt()) {
+                        String name = mt.group(1);
+                        if (!name.equals("<init>") && !name.equals("<clinit>")) return name;
+                    }
+                    i = smali.indexOf(m + "->", i + 1);
+                }
+            }
+        }
+        return null;
     }
 
     static String pkg2(String type) {
@@ -150,8 +186,22 @@ final class Inject {
     }
 
     /** UI thread'de: uygun giriş metodunu bulup çağırır (dialog/toast burada açılır). Bir aday patlarsa diğerini dener. */
-    static String invokeEntry(Activity a, Class<?> cls) throws Throwable {
+    static String invokeEntry(Activity a, Class<?> cls, String preferred) throws Throwable {
         Throwable last = null;
+        // 0) host'un onCreate'inde çağırdığı metot (varsa) önce denenir
+        if (preferred != null) {
+            for (Method m : cls.getDeclaredMethods()) {
+                if (!m.getName().equals(preferred) || m.getReturnType() != void.class) continue;
+                Class<?>[] pt = m.getParameterTypes();
+                try {
+                    m.setAccessible(true);
+                    if (Modifier.isStatic(m.getModifiers())) {
+                        if (pt.length == 0) { m.invoke(null); return "static " + preferred + "() [onCreate'teki çağrı]"; }
+                        if (pt.length == 1 && ctxParam(pt[0])) { m.invoke(null, a); return "static " + preferred + "(Context) [onCreate'teki çağrı]"; }
+                    }
+                } catch (Throwable t) { last = t; }
+            }
+        }
         // 1) static void m(Activity/Context)
         for (Method m : cls.getDeclaredMethods()) {
             if (Modifier.isStatic(m.getModifiers()) && m.getReturnType() == void.class && m.getParameterTypes().length == 1 && ctxParam(m.getParameterTypes()[0])) {
@@ -261,6 +311,7 @@ final class Inject {
     }
 
     private static View card(Activity a, Finding f, boolean dk, int accent, Callbacks cb, android.app.Dialog host) {
+        int tint = Ui.themeTint(a);
         LinearLayout c = Ui.column(a);
         Ui.pad(c, 14, 12, 14, 10);
         GradientDrawable bg = Ui.round(dk ? 0xff2e2e2e : 0xffffffff, Ui.dp(a, 14));
@@ -286,9 +337,9 @@ final class Inject {
         c.addView(sep, sl);
         LinearLayout row = Ui.row(a);
         Ui.pad(row, 0, 4, 0, 0);
-        row.addView(tile(a, R.drawable.g_folder_open, "Aç", accent, () -> cb.open(f)));
-        row.addView(tile(a, R.drawable.g_play, "Dene", accent, () -> cb.run(f)));
-        row.addView(tile(a, R.drawable.g_link, "Çağıranlar", accent, () -> cb.callers(f)));
+        row.addView(tile(a, R.drawable.g_folder_open, "Aç", tint, () -> cb.open(f)));
+        row.addView(tile(a, R.drawable.g_play, "Dene", tint, () -> cb.run(f)));
+        row.addView(tile(a, R.drawable.g_link, "Çağıranlar", tint, () -> cb.callers(f)));
         row.addView(tile(a, R.drawable.g_pause, "Pasif", 0xffb45309, () -> cb.disable(f)));
         row.addView(tile(a, R.drawable.g_trash, "Kaldır", 0xffc62828, () -> cb.remove(f)));
         c.addView(row);
