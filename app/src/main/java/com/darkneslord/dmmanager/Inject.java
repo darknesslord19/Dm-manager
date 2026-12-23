@@ -61,9 +61,37 @@ final class Inject {
         return type.substring(s < 0 ? 1 : s + 1, type.length() - 1);
     }
 
-    /** Host'un (bu mod dışındaki bir sınıfın) mod üzerinde çağırdığı ilk metot adı; yoksa null. onCreate'e eklenen "anahtar". */
+    // invoke-... {..}, Lowner;->method(  →  owner=grup1, method=grup2
+    private static final java.util.regex.Pattern INVOKE = java.util.regex.Pattern.compile(
+            "invoke-[\\w-]+(?:/range)?\\s*\\{[^}]*\\}\\s*,\\s*(L[\\w/$]+;)->([A-Za-z_<][\\w$<>]*)\\(");
+
+    /** ".method public static onCreate(...)V" → onCreate */
+    private static String methodOf(String decl) {
+        int p = decl.indexOf('(');
+        if (p < 0) return "";
+        int sp = decl.lastIndexOf(' ', p);
+        return decl.substring(sp + 1, p);
+    }
+
+    /** Hangi yaşam döngüsü metodundan çağrıldığı: onCreate en güçlü sinyal ("anahtar buraya eklenir"). */
+    private static int rankOf(String enclosing) {
+        String e = enclosing.toLowerCase(Locale.ROOT);
+        if (e.equals("oncreate")) return 5;
+        if (e.equals("attachbasecontext")) return 4;
+        if (e.equals("<clinit>")) return 3;
+        if (e.equals("onresume") || e.equals("onstart") || e.equals("onwindowfocuschanged")) return 2;
+        if (e.equals("main")) return 2;
+        return 1;
+    }
+
+    /**
+     * Host'un (mod dışı bir sınıfın) mod üzerinde çağırdığı giriş metodu adı; yoksa null.
+     * Gerçek invoke satırlarını tarar ve en çok onCreate/attachBaseContext/&lt;clinit&gt; içinden
+     * çağrılanı seçer — "onCreate'e eklenen anahtar" bu şekilde kesin bulunur.
+     */
     static String injectedEntry(DexEdit dex, java.util.List<String> members) {
-        java.util.regex.Pattern pat = java.util.regex.Pattern.compile(";->([A-Za-z_][\\w$]*)\\(");
+        String best = null;
+        int bestRank = -1;
         for (String caller : dex.where.keySet()) {
             if (members.contains(caller)) continue;
             boolean hit = false;
@@ -71,19 +99,21 @@ final class Inject {
             if (!hit) continue;
             String smali;
             try { smali = dex.smali(caller); } catch (Exception e) { continue; }
-            for (String m : members) {
-                int i = smali.indexOf(m + "->");
-                while (i >= 0) {
-                    java.util.regex.Matcher mt = pat.matcher(smali.substring(i + m.length()));
-                    if (mt.lookingAt()) {
-                        String name = mt.group(1);
-                        if (!name.equals("<init>") && !name.equals("<clinit>")) return name;
-                    }
-                    i = smali.indexOf(m + "->", i + 1);
-                }
+            String method = "";
+            for (String row : smali.split("\n", -1)) {
+                String t = row.trim();
+                if (t.startsWith(".method")) { method = methodOf(t); continue; }
+                if (t.startsWith(".end method")) { method = ""; continue; }
+                if (!t.startsWith("invoke-")) continue;
+                java.util.regex.Matcher mt = INVOKE.matcher(t);
+                if (!mt.find()) continue;
+                String owner = mt.group(1), name = mt.group(2);
+                if (!members.contains(owner) || name.equals("<init>")) continue;
+                int rank = rankOf(method);
+                if (rank > bestRank) { bestRank = rank; best = name; if (rank == 5) return best; }
             }
         }
-        return null;
+        return best;
     }
 
     static String pkg2(String type) {
@@ -133,10 +163,17 @@ final class Inject {
             String smali;
             try { smali = dex.smali(caller); } catch (Exception e) { continue; }
             String[] rows = smali.split("\n", -1);
+            String method = "";
             for (int i = 0; i < rows.length; i++) {
                 String t = rows[i].trim();
+                if (t.startsWith(".method")) { method = methodOf(t); continue; }
+                if (t.startsWith(".end method")) { method = ""; continue; }
                 if (!t.startsWith("invoke-")) continue;
-                for (String m : members) if (t.contains(m + "->")) { r.add(new String[]{caller, String.valueOf(i + 1), t}); break; }
+                java.util.regex.Matcher mt = INVOKE.matcher(t);
+                if (mt.find() && members.contains(mt.group(1))) {
+                    String ctx = method.isEmpty() ? "" : method + "() → ";
+                    r.add(new String[]{caller, String.valueOf(i + 1), ctx + t});
+                }
             }
         }
         return r;
@@ -300,6 +337,10 @@ final class Inject {
     }
 
     static void show(Activity a, List<Finding> all, Callbacks cb) {
+        show(a, "Eklenen sınıflar", "Ekrana dialog/toast/overlay çıkaran sınıflar. En olası mod en üstte.", all, cb, false);
+    }
+
+    static void show(Activity a, String titleText, String subText, List<Finding> all, Callbacks cb, boolean testOnly) {
         boolean dk = Ui.dark(a);
         int accent = Ui.accent(a);
         android.app.Dialog d = new android.app.Dialog(a);
@@ -312,14 +353,14 @@ final class Inject {
         ImageView ic = new ImageView(a);
         ic.setImageDrawable(Ui.icon(a, R.drawable.g_scan, accent));
         head.addView(ic, Ui.dp(a, 24), Ui.dp(a, 24));
-        TextView title = Ui.text(a, "Eklenen sınıflar", 20, Ui.tx(a));
+        TextView title = Ui.text(a, titleText, 20, Ui.tx(a));
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         Ui.pad(title, 12, 0, 0, 0);
         head.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         head.addView(Ui.button(a, R.drawable.g_x, Ui.tx(a), "Kapat", d::dismiss), Ui.dp(a, 48), Ui.dp(a, 48));
         box.addView(head);
 
-        TextView sum = Ui.text(a, "Ekrana dialog/toast/overlay çıkaran sınıflar. En olası mod en üstte.", 13, Ui.mu(a));
+        TextView sum = Ui.text(a, subText, 13, Ui.mu(a));
         Ui.pad(sum, 20, 0, 20, 8);
         box.addView(sum);
 
@@ -328,7 +369,7 @@ final class Inject {
         ScrollView sv = new ScrollView(a);
         sv.addView(body);
         box.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
-        for (Finding f : all) body.addView(card(a, f, dk, accent, cb, d));
+        for (Finding f : all) body.addView(card(a, f, dk, accent, cb, d, testOnly));
 
         d.setContentView(box);
         d.getWindow().setBackgroundDrawableResource(dk ? R.drawable.dialog_bg_rounded_dark : R.drawable.dialog_bg_rounded);
@@ -337,7 +378,7 @@ final class Inject {
         d.getWindow().setLayout(Math.min(Ui.dp(a, 460), dm.widthPixels - Ui.dp(a, 24)), (int) (dm.heightPixels * 0.88f));
     }
 
-    private static View card(Activity a, Finding f, boolean dk, int accent, Callbacks cb, android.app.Dialog host) {
+    private static View card(Activity a, Finding f, boolean dk, int accent, Callbacks cb, android.app.Dialog host, boolean testOnly) {
         int tint = Ui.themeTint(a);
         LinearLayout c = Ui.column(a);
         Ui.pad(c, 14, 12, 14, 10);
@@ -367,8 +408,10 @@ final class Inject {
         row.addView(tile(a, R.drawable.g_folder_open, "Aç", tint, () -> cb.open(f)));
         row.addView(tile(a, R.drawable.g_play, "Dene", tint, () -> cb.run(f)));
         row.addView(tile(a, R.drawable.g_link, "Çağıranlar", tint, () -> cb.callers(f)));
-        row.addView(tile(a, R.drawable.g_pause, "Pasif", 0xffb45309, () -> cb.disable(f)));
-        row.addView(tile(a, R.drawable.g_trash, "Kaldır", 0xffc62828, () -> cb.remove(f)));
+        if (!testOnly) {
+            row.addView(tile(a, R.drawable.g_pause, "Pasif", 0xffb45309, () -> cb.disable(f)));
+            row.addView(tile(a, R.drawable.g_trash, "Kaldır", 0xffc62828, () -> cb.remove(f)));
+        }
         c.addView(row);
         return c;
     }
