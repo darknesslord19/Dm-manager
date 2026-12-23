@@ -941,6 +941,7 @@ public class DexActivity extends BaseActivity {
                 groups.put(outer, f);
             }
             List<Inject.Finding> grouped = new ArrayList<>(groups.values());
+            if (grouped.size() > 50) grouped = grouped.subList(0, 50);  // ekranı ve main thread'i yormamak için
             Inject.show(this, grouped, new Inject.Callbacks() {
                 @Override public void open(Inject.Finding f) { openClass(f.type, 1); }
                 @Override public void callers(Inject.Finding f) {

@@ -38,6 +38,7 @@ final class Inject {
     static final Predicate<String> TOAST = s -> s.contains("Landroid/widget/Toast;");
     static final Predicate<String> OVERLAY = s -> s.contains("Landroid/view/WindowManager")
             || s.contains("TYPE_APPLICATION_OVERLAY");
+    static final Predicate<String> UI_ANY = s -> DIALOG.test(s) || TOAST.test(s) || OVERLAY.test(s);
     private static final java.util.regex.Pattern MOD_NAME = java.util.regex.Pattern.compile(
             "mod|hack|menu|inject|patch|cheat|dpmods|lucky|vip|unlock|overlay|float", java.util.regex.Pattern.CASE_INSENSITIVE);
 
@@ -65,6 +66,9 @@ final class Inject {
         java.util.regex.Pattern pat = java.util.regex.Pattern.compile(";->([A-Za-z_][\\w$]*)\\(");
         for (String caller : dex.where.keySet()) {
             if (members.contains(caller)) continue;
+            boolean hit = false;
+            for (String m : members) { try { if (dex.refers(caller, s -> s.contains(m))) { hit = true; break; } } catch (Exception e) { } }
+            if (!hit) continue;
             String smali;
             try { smali = dex.smali(caller); } catch (Exception e) { continue; }
             for (String m : members) {
@@ -89,15 +93,18 @@ final class Inject {
         return b < 0 ? type.substring(0, a) : type.substring(0, b);
     }
 
-    /** Bir sınıf enjekte mod adayı mı? dialog/toast/overlay çıkarıyorsa işaretle. */
+    /** Bir sınıf enjekte mod adayı mı? Tek geçişte eler: önce hızlı aday kontrolü, sonra sadece aday için ayrıntı. */
     static Finding detect(DexEdit dex, String type, Map<String, Integer> pkgCount) {
-        boolean dialog = dex.refers(type, DIALOG);
-        boolean toast = dex.refers(type, TOAST);
-        boolean overlay = dex.refers(type, OVERLAY);
-        if (!(dialog || toast || overlay)) return null;
+        // Hızlı ön eleme: tek refers geçişi (çoğu sınıf burada elenir).
+        if (!dex.refers(type, UI_ANY)) return null;
+        // Sadece enjekte gibi görünenler: tek paket (az sınıf) ya da mod adı. SDK gürültüsünü at.
         int pc = pkgCount.containsKey(pkg2(type)) ? pkgCount.get(pkg2(type)) : 0;
         boolean rare = pc <= 4;
         boolean kw = MOD_NAME.matcher(type).find();
+        if (!(rare || kw)) return null;
+        boolean dialog = dex.refers(type, DIALOG);
+        boolean toast = dex.refers(type, TOAST);
+        boolean overlay = dex.refers(type, OVERLAY);
         Finding f = new Finding();
         f.type = type;
         int s = type.lastIndexOf('/');
