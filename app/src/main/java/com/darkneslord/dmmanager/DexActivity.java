@@ -205,6 +205,7 @@ public class DexActivity extends BaseActivity {
             add(SECTION, "İşlev", null);
             action(R.drawable.i_search, "Yeni bir arama başlat", () -> search(false));
             action(R.drawable.g_regex, "Hazır Regexler", this::library);
+            action(R.drawable.g_scan, "Anahtar kelime tara (premium, VIP…)", this::scanFlow);
             if (found != null) results();
         } else {
             add(SECTION, "İşlev", null);
@@ -864,6 +865,42 @@ public class DexActivity extends BaseActivity {
             if (r == null) return;
             String label = member.isEmpty() ? type : member;
             show(r, label, Pattern.compile(Pattern.quote(label)), 0);
+        });
+    }
+
+    /** Anahtar kelime taraması: premium/VIP kontrollerini bulur, ne yaptığını açıklar, hedefli yama önerir. */
+    private void scanFlow() {
+        if (dex == null) return;
+        Pattern kw = Scan.pattern(Scan.keywords());
+        Predicate<String> p = x -> kw.matcher(x).find();
+        List<String> scope = new ArrayList<>(dex.where.keySet());
+        DexSearch.run(this, scope, LIMIT, type -> {
+            if (!dex.refers(type, p)) return null;
+            List<Scan.Finding> fs = Scan.inClass(type, dex.smali(type), kw);
+            return fs.isEmpty() ? null : fs;
+        }, List::size, results -> {
+            if (results == null) return;
+            List<Scan.Finding> all = new ArrayList<>();
+            for (List<Scan.Finding> l : results) all.addAll(l);
+            if (all.isEmpty()) {
+                Ui.message(this, "Anahtar kelime tara",
+                        "Aradığın kelimelere uyan metot, alan ya da dize bulunamadı.\n\nKelime listesini düzenleyip yeniden dene.");
+                return;
+            }
+            Collections.sort(all, (x, y) -> y.score - x.score);
+            Scan.show(this, all, new Scan.Callbacks() {
+                @Override public void open(Scan.Finding f) { openClass(f.type, f.line); }
+                @Override public void patch(Scan.Finding f) {
+                    Ui.task(DexActivity.this, () -> dex.forceReturn(f.type, f.member, 1, getCacheDir()), n -> {
+                        if (n != null) Ui.toast(DexActivity.this, "Yamalandı: hep TRUE. APK\u2019ye yazmak için kutu (Kaydet) düğmesine bas.");
+                    });
+                }
+                @Override public void usages(Scan.Finding f) {
+                    if (f.kind == Scan.STRING) run(f.member, "", false, 1, true, true, false, true, false, false);
+                    else find("usages", f.type, f.member);
+                }
+                @Override public void keywords() { Scan.editKeywords(DexActivity.this, DexActivity.this::scanFlow); }
+            });
         });
     }
 

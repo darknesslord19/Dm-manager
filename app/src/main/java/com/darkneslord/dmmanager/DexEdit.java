@@ -340,6 +340,29 @@ final class DexEdit {
         return new Object[]{classes, hits, errors};
     }
 
+    /**
+     * Belirtilen metodun (ad+imza, örn. "isPro()Z") gövdesini sabit dönüşle değiştirir ve sınıfı yeniden derler.
+     * Z/I/B/S için 0 ya da 1 döndürür. Değiştirilen metot sayısını verir; hiçbiri bulunmazsa hata atar.
+     */
+    int forceReturn(String type, String sig, int value, File dir) throws Exception {
+        String text = smali(type);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
+                "(?ms)^(\.method\b[^\n]* )(" + java.util.regex.Pattern.quote(sig) + ")$\n(.*?)^\.end method$").matcher(text);
+        StringBuffer out = new StringBuffer();
+        int n = 0;
+        while (m.find()) {
+            String head = m.group(1), body = m.group(3);
+            if (head.contains(" abstract ") || head.contains(" native ") || body.trim().isEmpty()) { m.appendReplacement(out, java.util.regex.Matcher.quoteReplacement(m.group())); continue; }
+            String repl = m.group(1) + m.group(2) + "\n    .locals 1\n\n    const/4 v0, 0x" + (value & 0xf) + "\n\n    return v0\n.end method";
+            m.appendReplacement(out, java.util.regex.Matcher.quoteReplacement(repl));
+            n++;
+        }
+        m.appendTail(out);
+        if (n == 0) throw new IOException("Metot bulunamadı: " + sig);
+        compile(type, out.toString(), dir);
+        return n;
+    }
+
     static String unescape(String s) {
         StringBuilder b = new StringBuilder();
         for (int i = 0; i < s.length(); i++) {

@@ -1837,6 +1837,7 @@ public class MainActivity extends BaseActivity {
         premiumEntry(tools); // premium değilken "Premium'a Geç", aktifken "Premium · <süre>" (hesap/lisans ekranı)
         place(tools, R.drawable.i_trash, "Geri dönüşüm Kutusu", null, false, () -> pane().go(Bin.PATH), null);
         place(tools, R.drawable.i_layers, "Yüklü Uygulamalar", null, false, () -> startActivity(new Intent(this, AppsActivity.class).putExtra("to", pane().path)), null);
+        place(tools, R.drawable.i_image, "Simge çıkar", null, false, () -> startActivity(new Intent(this, IconActivity.class)), null);
         place(tools, R.drawable.i_text, "Metin Editörü", null, false, this::newText, null);
         pro(tools, R.drawable.i_term, "Terminal Simülatörü", this::terminal);
         place(tools, R.drawable.i_chart2, "Depolama Analizi", null, false, this::analyze, null);
@@ -1991,7 +1992,7 @@ public class MainActivity extends BaseActivity {
         l.addView(r, -1, Ui.dp(this, 48));
     }
 
-    private static final String[] TOOLS = {"Geri dönüşüm Kutusu", "Yüklü Uygulamalar", "Metin Editörü", "Terminal Simülatörü",
+    private static final String[] TOOLS = {"Geri dönüşüm Kutusu", "Yüklü Uygulamalar", "Simge çıkar", "Metin Editörü", "Terminal Simülatörü",
             "Depolama Analizi", "Klasörleri Karşılaştır", "Renk seçici", "Düzen inceleyici", "Geçerli etkinlik", "Yama yöneticisi", "Hazır Regexler", "FTP sunucusu", "FTP istemcisi", "SFTP istemcisi", "SMB istemcisi",
             "Eklenti Yöneticisi", "Uzak Yönetici", "Hızlı aktarım", "MCP Hizmeti"};
 

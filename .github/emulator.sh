@@ -263,5 +263,9 @@ tap "Önizle"; sleep 4; shot h6-html-onizleme; back; sleep 1
 restart; tap "Menü"; sleep 1; adb shell input swipe 300 1900 300 500 400; sleep 1; adb shell input swipe 300 1900 300 500 400; sleep 1; tap "Hazır Regexler"; sleep 2; shot r1-regex-kutuphane
 tap "Reklam metotlarını boşalt"; sleep 1; tap "Ayrıntılar"; sleep 1; shot r2-regex-ayrinti; tap "Kapat"; sleep 1
 restart; tap "Download/"; tap "Download"; sleep 2; tap "Deneme.smali"; sleep 4; tap "Seçenekler"; sleep 1; tap "Ara"; sleep 1; tap "Hazır Regexler"; sleep 2; shot r3-bul-cubugu-kutuphane; tap "VPN"; sleep 1; shot r4-regex-kategori-acik
+# Anahtar kelime tarama (DEX editörü ARA sekmesi)
+restart; tap "Karsi/"; tap "Karsi"; sleep 2; tap "classes.dex"; sleep 2; tap "Dex Editör plus"; sleep 8; tap "ARA"; sleep 1; tap "Anahtar kelime tara (premium, VIP…)"; sleep 8; shot s1-tarama
+# Simge çıkar (drawer)
+restart; tap "Menü"; sleep 1; adb shell input swipe 300 1900 300 500 400; sleep 1; adb shell input swipe 300 1900 300 500 400; sleep 1; tap "Simge çıkar"; sleep 4; shot s2-simge-liste
 adb logcat -d > log.txt; grep -E "AndroidRuntime|dmmanager.*(Error|Exception)|dalvik.*Verif" log.txt | head -60 > shots/log.txt
 adb logcat -d -b crash > shots/cokme.txt
