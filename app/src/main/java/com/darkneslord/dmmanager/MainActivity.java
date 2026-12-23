@@ -1885,6 +1885,7 @@ public class MainActivity extends BaseActivity {
         place(tools, R.drawable.i_layers, "Yüklü Uygulamalar", null, false, () -> startActivity(new Intent(this, AppsActivity.class).putExtra("to", pane().path)), null);
         place(tools, R.drawable.i_image, "Simge çıkar", null, false, () -> startActivity(new Intent(this, IconActivity.class)), null);
         place(tools, R.drawable.g_inject, "Dialog / Toast Dene", null, false, () -> startActivity(new Intent(this, DialogTestActivity.class)), null);
+        place(tools, R.drawable.g_key, "İmza Anahtarı", null, false, () -> startActivity(new Intent(this, SignActivity.class)), null);
         place(tools, R.drawable.i_text, "Metin Editörü", null, false, this::newText, null);
         pro(tools, R.drawable.i_term, "Terminal Simülatörü", this::terminal);
         place(tools, R.drawable.i_chart2, "Depolama Analizi", null, false, this::analyze, null);

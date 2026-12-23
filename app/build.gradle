@@ -16,6 +16,9 @@ android {
 }
 dependencies {
     implementation 'com.android.tools.build:apksig:8.5.2'
+    // İmza anahtarı üretimi (self-signed X509) ve BKS keystore için.
+    implementation 'org.bouncycastle:bcprov-jdk15on:1.70'
+    implementation 'org.bouncycastle:bcpkix-jdk15on:1.70'
     implementation 'io.github.reandroid:ARSCLib:1.4.0'
     implementation 'com.android.tools.smali:smali:3.0.9'
     implementation 'com.android.tools.smali:smali-baksmali:3.0.9'
