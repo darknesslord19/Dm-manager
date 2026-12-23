@@ -1070,10 +1070,15 @@ public class MainActivity extends BaseActivity {
 
     private static boolean valid(String n) { return !n.isEmpty() && !n.contains("/") && !n.equals(".") && !n.equals(".."); }
 
+    /** İstenen sırada uzantı çipleri: önce .txt .html .json .py .xml, sonra gerisi. */
+    private static final String[] CREATE_EXT = {".txt", ".html", ".json", ".py", ".xml",
+            ".java", ".kt", ".smali", ".sh", ".md", ".log", ".zip", ".jks", ".bks"};
+
     private void create() {
         Pane p = pane();
         if (readOnly(p)) return;
         EditText name = Ui.field(this, "", "Ad");
+        name.setSingleLine(true);
         Consumer<Boolean> make = dir -> {
             String n = name.getText().toString().trim();
             if (!valid(n)) { Ui.toast(this, "Geçersiz ad"); return; }
@@ -1083,10 +1088,46 @@ public class MainActivity extends BaseActivity {
                 return null;
             });
         };
-        new AlertDialog.Builder(this).setTitle("Oluştur").setView(Ui.boxed(this, name))
+        LinearLayout box = Ui.column(this);
+        Ui.pad(box, 20, 8, 20, 0);
+        box.addView(name);
+        box.addView(chipRow(name));
+        new AlertDialog.Builder(this).setTitle("Oluştur").setView(box)
                 .setNeutralButton("İptal", null)
                 .setNegativeButton("Dosya", (d, w) -> make.accept(false))
                 .setPositiveButton("Klasör", (d, w) -> make.accept(true)).show();
+    }
+
+    /** Yatay kaydırılabilir uzantı çipleri; dokununca addaki uzantıyı ayarlar/değiştirir. */
+    private View chipRow(EditText name) {
+        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        scroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout row = Ui.row(this);
+        Ui.pad(row, 0, 10, 0, 2);
+        boolean dk = Ui.dark(this);
+        for (int i = 0; i < CREATE_EXT.length; i++) {
+            String ext = CREATE_EXT[i];
+            boolean first = i < 5;
+            TextView chip = Ui.text(this, ext, 13, first ? 0xffffffff : (dk ? 0xffe8eaed : 0xffe8eaed));
+            chip.setTypeface(android.graphics.Typeface.MONOSPACE);
+            chip.setBackground(Ui.round(first ? Ui.accent(this) : 0xff2b2b2b, Ui.dp(this, 9)));
+            Ui.pad(chip, 13, 7, 13, 7);
+            Ui.rippleOver(chip, chip.getBackground());
+            chip.setOnClickListener(v -> {
+                String t = name.getText().toString().trim();
+                int slash = t.lastIndexOf('/');
+                int dot = t.lastIndexOf('.');
+                String base = dot > slash + 1 ? t.substring(0, dot) : t; // mevcut uzantıyı at
+                if (base.isEmpty() || base.endsWith("/")) base += "yeni";
+                name.setText(base + ext);
+                name.setSelection(name.getText().length());
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.rightMargin = Ui.dp(this, 8);
+            row.addView(chip, lp);
+        }
+        scroll.addView(row);
+        return scroll;
     }
 
     private void rename(String name) {

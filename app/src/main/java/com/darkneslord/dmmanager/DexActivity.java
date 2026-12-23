@@ -205,7 +205,7 @@ public class DexActivity extends BaseActivity {
             add(SECTION, "İşlev", null);
             action(R.drawable.i_search, "Yeni bir arama başlat", () -> search(false));
             action(R.drawable.g_regex, "Hazır Regexler", this::library);
-            action(R.drawable.g_scan, "Anahtar kelime tara (premium, VIP…)", this::scanFlow);
+            action(R.drawable.g_scan, "Anahtar kelimeler", this::scanFlow);
             if (found != null) results();
         } else {
             add(SECTION, "İşlev", null);
