@@ -55,10 +55,13 @@ final class Diff {
         if (n == 0) { for (int j = b0; j < b1; j++) ops.add(new int[]{ADD, -1, j}); return ops; }
         if (m == 0) { for (int i = a0; i < a1; i++) ops.add(new int[]{DEL, i, -1}); return ops; }
         // iz: her d adımında yalnızca k = -d..d aralığı saklanır (toplam ~D² tamsayı); D en fazla 6000
-        int limit = Math.min(max, 6000), off = max;
-        int[] v = new int[2 * max + 3];
+        int limit = Math.min(max, 2500), off = max;  // bellek güvenliği (iz ~ D² tamsayı)
+        int[] v;
+        try { v = new int[2 * max + 3]; }
+        catch (OutOfMemoryError e) { return allChanged(a0, a1, b0, b1); }
         List<int[]> trace = new ArrayList<>();
         int found = -1;
+        try {
         for (int d = 0; d <= limit; d++) {
             int[] snap = new int[2 * d + 1];
             for (int k = -d; k <= d; k++) snap[k + d] = v[off + k];
@@ -72,11 +75,8 @@ final class Diff {
             }
             if (found >= 0) break;
         }
-        if (found < 0) { // çok farklı: eski hepsi silindi, yeni hepsi eklendi
-            for (int i = a0; i < a1; i++) ops.add(new int[]{DEL, i, -1});
-            for (int j = b0; j < b1; j++) ops.add(new int[]{ADD, -1, j});
-            return ops;
-        }
+        } catch (OutOfMemoryError e) { return allChanged(a0, a1, b0, b1); }
+        if (found < 0) return allChanged(a0, a1, b0, b1); // çok farklı / sınır aşıldı
         int xx = n, yy = m;
         List<int[]> rev = new ArrayList<>();
         for (int d = found; d > 0; d--) {
@@ -90,6 +90,14 @@ final class Diff {
         }
         while (xx > 0 && yy > 0) { rev.add(new int[]{SAME, a0 + xx - 1, b0 + yy - 1}); xx--; yy--; }
         for (int i = rev.size() - 1; i >= 0; i--) ops.add(rev.get(i));
+        return ops;
+    }
+
+    /** Tümü değişmiş say: eski hepsi silindi, yeni hepsi eklendi. */
+    private static List<int[]> allChanged(int a0, int a1, int b0, int b1) {
+        List<int[]> ops = new ArrayList<>();
+        for (int i = a0; i < a1; i++) ops.add(new int[]{DEL, i, -1});
+        for (int j = b0; j < b1; j++) ops.add(new int[]{ADD, -1, j});
         return ops;
     }
 
