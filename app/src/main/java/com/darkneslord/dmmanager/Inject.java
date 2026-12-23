@@ -128,7 +128,7 @@ final class Inject {
     // ---- gerçekten çalıştırma (deneme) ----
 
     /** Arka planda: kaynağı salt-okunur kopyalayıp DexClassLoader ile sınıfı yükler. */
-    static Class<?> load(Activity a, File source, String type) throws Throwable {
+    static Class<?> load(Activity a, File source, String type) throws Exception {
         File dir = new File(a.getCacheDir(), "trydex");
         dir.mkdirs();
         File copy = new File(dir, "try" + (source.getName().toLowerCase(Locale.ROOT).endsWith(".apk") ? ".apk" : ".dex"));
