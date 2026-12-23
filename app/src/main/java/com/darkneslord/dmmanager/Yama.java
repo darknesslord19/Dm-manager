@@ -290,8 +290,9 @@ final class Yama {
                 String now = apply(xml, hunks(it.optString("base"), it.optString("now")), log);
                 if (now != null) {
                     String done = now.replaceAll("(?s)<!--.*?-->", "");
-                    ApkEdit.inPlace(copy, tmp -> ApkEdit.saveManifest(copy, done, tmp));
-                    new File(copy.getPath() + ".bak").delete();
+                    File into = copy;
+                    ApkEdit.inPlace(into, tmp -> ApkEdit.saveManifest(into, done, tmp));
+                    new File(into.getPath() + ".bak").delete();
                     changed = true;
                 }
                 log.add("");
