@@ -25,6 +25,27 @@ final class McpServer {
     private final ExecutorService pool = Executors.newFixedThreadPool(4);
     /** Dosya yazan işler üst üste binmesin. */
     private final Object work = new Object();
+    /** Konsol metrikleri (HTTP + relay ortak). */
+    static volatile int requests;
+    static volatile long started;
+
+    static int toolCount() { return TOOLS.length; }
+
+    /** Tek ya da toplu JSON gövdesini işler; anahtar doğrulaması çağırana aittir (relay için). */
+    String process(String text) throws JSONException {
+        text = text.trim();
+        requests++;
+        if (text.startsWith("[")) {
+            JSONArray calls = new JSONArray(text), answers = new JSONArray();
+            for (int i = 0; i < calls.length(); i++) {
+                JSONObject a = handle(calls.getJSONObject(i));
+                if (a != null) answers.put(a);
+            }
+            return answers.length() == 0 ? null : answers.toString();
+        }
+        JSONObject a = handle(new JSONObject(text));
+        return a == null ? null : a.toString();
+    }
 
     McpServer(Context c, String token) {
         context = c.getApplicationContext();
@@ -35,6 +56,8 @@ final class McpServer {
         socket = new ServerSocket();
         socket.setReuseAddress(true);
         socket.bind(new InetSocketAddress(port));
+        requests = 0;
+        started = System.currentTimeMillis();
         new Thread(() -> {
             while (!socket.isClosed()) {
                 try {
@@ -101,18 +124,7 @@ final class McpServer {
                 for (long n; (n = Long.parseLong(line(in).split(";")[0].trim(), 16)) > 0; line(in)) exact(in, body, n);
             } else exact(in, body, Long.parseLong(headers.getOrDefault("content-length", "0")));
             String text = body.toString("UTF-8").trim();
-            String answer;
-            if (text.startsWith("[")) {
-                JSONArray calls = new JSONArray(text), answers = new JSONArray();
-                for (int i = 0; i < calls.length(); i++) {
-                    JSONObject a = handle(calls.getJSONObject(i));
-                    if (a != null) answers.put(a);
-                }
-                answer = answers.length() == 0 ? null : answers.toString();
-            } else {
-                JSONObject a = handle(new JSONObject(text));
-                answer = a == null ? null : a.toString();
-            }
+            String answer = process(text);
             respond(out, answer == null ? "202 Accepted" : "200 OK", answer == null ? "" : answer);
         } catch (Exception ignored) {
             // Bozuk istek: bağlantı kapatılır.
