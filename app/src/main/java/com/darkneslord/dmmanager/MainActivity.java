@@ -573,6 +573,8 @@ public class MainActivity extends BaseActivity {
             Ui.pad(head, 12, 15, 15, 9);
             ImageView icon = new ImageView(this);
             icon.setImageDrawable((Drawable) r[2]);
+            Ui.ripple(icon);
+            icon.setOnClickListener(v -> startActivity(new Intent(this, IconActivity.class).putExtra("apk", item.path)));   // simgeye dokun → çıkar
             head.addView(icon, Ui.dp(this, 48), Ui.dp(this, 48));
             LinearLayout names = Ui.column(this);
             Ui.pad(names, 10, 0, 0, 0);
@@ -621,7 +623,7 @@ public class MainActivity extends BaseActivity {
 
     private void apkActions(Pane p, Engine.Item item) {
         // Ücretsiz: İmzayı doğrula, Arşiv olarak aç. Diğer tüm APK araçları Premium.
-        String[] names = {"Hızlı düzenleme (klonla)", "APK imzala", "İmzayı doğrula", "Arşiv olarak aç",
+        String[] names = {"Klonla / Düzenle", "APK imzala", "İmzayı doğrula", "Arşiv olarak aç",
                 "Manifest düzenle", "Metinleri düzenle (ARSC)", "DEX düzenle (smali)",
                 "Dex Anti-Karıştırma (ad çözme)", "Xml Toplu Değiştirme", "Doküman sağlayıcı yerleştir", "HTML şifrele (AES)"};
         List<String> labels = new ArrayList<>();
@@ -631,7 +633,7 @@ public class MainActivity extends BaseActivity {
             if (k == 2) { Ui.task(this, () -> Signer.verify(apk), r -> { if (r != null) Ui.message(this, "İmza", r); }); return; }
             if (k == 3) { p.go(item.path); return; }
             if (!Premium.gate(this, names[k])) return;
-            if (k == 0) QuickEdit.open(this, apk, this::refresh);
+            if (k == 0) QuickEdit.start(this, apk, this::refresh);
             else if (k == 1) sign(item.path);
             else if (k == 4) editManifest(apk);
             else if (k == 5) strings(apk);
