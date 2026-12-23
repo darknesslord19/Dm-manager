@@ -245,7 +245,7 @@ final class RegexLib {
         h.setGravity(Gravity.CENTER_VERTICAL);
         h.setMinimumHeight(Ui.dp(c, open == null ? 36 : 48));
         Ui.pad(h, 20, 6, 16, 4);
-        TextView t = Ui.text(c, title.toUpperCase(new Locale("tr")), 12, open == null || open ? Ui.accent(c) : Ui.tx(c));
+        TextView t = Ui.text(c, title.toUpperCase(new Locale("tr")), 12, open == null || open ? Ui.themeTint(c) : Ui.tx(c));
         t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setLetterSpacing(0.06f);
         h.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
@@ -346,7 +346,8 @@ final class RegexLib {
     static void pick(Activity a, String action, Consumer<java.util.List<Item>> done) {
         List<Item> all = all();
         boolean dk = Ui.dark(a);
-        int accent = Ui.accent(a);
+        int accent = Ui.themeTint(a);                    // tema rengine uyar (mavi fallback yok)
+        int onAcc = dk ? 0xff10140f : 0xffffffff;        // dolu zeminde (çip/Uygula/kutu) okunur yazı rengi
         Dialog d = new Dialog(a);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout box = Ui.column(a);
@@ -422,7 +423,7 @@ final class RegexLib {
                 boolean on = k.equals(chip[0]);
                 int n = k.isEmpty() ? all.size() : k.startsWith("\u0000") ? mineCount[0] : cats.get(k);
                 String label = (k.isEmpty() ? "Tümü" : k.startsWith("\u0000") ? "Benim" : k) + " " + n;
-                TextView c = Ui.text(a, label, 13, on ? 0xffffffff : Ui.tx(a));
+                TextView c = Ui.text(a, label, 13, on ? onAcc : Ui.tx(a));
                 GradientDrawable g = Ui.round(on ? accent : 0, Ui.dp(a, 16));
                 if (!on) g.setStroke(Ui.dp(a, 1), dk ? 0xff555555 : 0xffdadce0);
                 c.setBackground(g);
@@ -542,7 +543,7 @@ final class RegexLib {
                 clr.setOnClickListener(v -> { sel.clear(); fill[0].run(); });
                 foot.addView(clr, new LinearLayout.LayoutParams(-2, Ui.dp(a, 48)));
                 foot.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
-                TextView apply = Ui.text(a, "Uygula (" + sel.size() + ")", 14, 0xffffffff);
+                TextView apply = Ui.text(a, "Uygula (" + sel.size() + ")", 14, onAcc);
                 apply.setTypeface(Typeface.DEFAULT_BOLD);
                 apply.setGravity(Gravity.CENTER);
                 apply.setBackground(Ui.round(accent, Ui.dp(a, 11)));
