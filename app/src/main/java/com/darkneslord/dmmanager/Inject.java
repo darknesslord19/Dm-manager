@@ -115,6 +115,26 @@ final class Inject {
         return f;
     }
 
+    /** Bu mod'a yapılan invoke çağrılarının yeri: {çağıran tür, satır no, satır metni}. "invokeleri göster". */
+    static java.util.List<String[]> callSites(DexEdit dex, java.util.List<String> members) {
+        java.util.List<String[]> r = new java.util.ArrayList<>();
+        for (String caller : dex.where.keySet()) {
+            if (members.contains(caller)) continue;
+            boolean hit = false;
+            for (String m : members) { try { if (dex.refers(caller, s -> s.contains(m))) { hit = true; break; } } catch (Exception e) { } }
+            if (!hit) continue;
+            String smali;
+            try { smali = dex.smali(caller); } catch (Exception e) { continue; }
+            String[] rows = smali.split("\n", -1);
+            for (int i = 0; i < rows.length; i++) {
+                String t = rows[i].trim();
+                if (!t.startsWith("invoke-")) continue;
+                for (String m : members) if (t.contains(m + "->")) { r.add(new String[]{caller, String.valueOf(i + 1), t}); break; }
+            }
+        }
+        return r;
+    }
+
     /** Bu sınıfı çağıran (invoke eden) diğer sınıflar. */
     static List<String> callers(DexEdit dex, String type) {
         List<String> r = new ArrayList<>();

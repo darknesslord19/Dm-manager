@@ -944,12 +944,15 @@ public class DexActivity extends BaseActivity {
             Inject.show(this, grouped, new Inject.Callbacks() {
                 @Override public void open(Inject.Finding f) { openClass(f.type, 1); }
                 @Override public void callers(Inject.Finding f) {
-                    Ui.task(DexActivity.this, () -> Inject.callers(dex, f.type), list -> {
-                        if (list == null) return;
-                        if (list.isEmpty()) { Ui.message(DexActivity.this, f.title, "Bu sınıfı çağıran başka bir sınıf bulunamadı (yetim olabilir)."); return; }
+                    Ui.task(DexActivity.this, () -> Inject.callSites(dex, f.members), sites -> {
+                        if (sites == null) return;
+                        if (sites.isEmpty()) { Ui.message(DexActivity.this, f.title, "Bu mod'a yapılan bir invoke çağrısı bulunamadı (yetim olabilir ya da yalnızca başka sınıflarca örneklenmiş olabilir)."); return; }
                         List<String> names = new ArrayList<>();
-                        for (String t : list) names.add(t.substring(1, t.length() - 1).replace('/', '.'));
-                        Ui.list(DexActivity.this, "Çağıranlar (" + names.size() + ")", names, w -> openClass(list.get(w), 1));
+                        for (String[] s : sites) {
+                            String cls = Inject.simpleName(s[0].endsWith(";") ? s[0] : s[0] + ";");
+                            names.add(cls + " : " + s[1] + "\n" + s[2]);
+                        }
+                        Ui.list(DexActivity.this, "invoke çağrıları (" + names.size() + ")", names, w -> openClass(sites.get(w)[0], Integer.parseInt(sites.get(w)[1])));
                     });
                 }
                 @Override public void disable(Inject.Finding f) {

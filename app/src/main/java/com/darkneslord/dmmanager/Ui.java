@@ -53,17 +53,12 @@ final class Ui {
     }
     static int bar(Context c) { return prefs(c).getInt("color", 0xff303030); }
 
-    /** Seçilen tema renginin, mevcut yüzeyde (açık/koyu) okunur tonu. Nötr temada mavi. İkon/etiket rengi için. */
+    /** Seçilen tema renginin, mevcut yüzeyde (açık/koyu kart) okunur tonu. İkon/etiket rengi için; maviye düşmez, temanın kendi rengini izler. */
     static int themeTint(Context c) {
-        int b = bar(c);
-        int r = (b >> 16) & 0xff, g = (b >> 8) & 0xff, bl = b & 0xff;
-        int mx = Math.max(r, Math.max(g, bl)), mn = Math.min(r, Math.min(g, bl));
-        boolean dk = dark(c);
-        if (mx - mn < 24) return dk ? 0xff5c9dff : 0xff1565c0;   // nötr tema → okunur mavi
         float[] hsv = new float[3];
-        android.graphics.Color.colorToHSV(b, hsv);
-        hsv[1] = Math.max(hsv[1], 0.5f);
-        hsv[2] = dk ? 0.92f : 0.5f;                              // koyu yüzeyde parlak, açık yüzeyde koyu
+        android.graphics.Color.colorToHSV(bar(c), hsv);
+        if (dark(c)) hsv[2] = Math.max(hsv[2], 0.85f);   // koyu yüzey → parlat
+        else hsv[2] = Math.min(hsv[2], 0.45f);           // açık yüzey → koyult
         return android.graphics.Color.HSVToColor(hsv);
     }
     static int onBar(Context c) { return Color.luminance(bar(c)) > 0.5 ? 0xff222222 : 0xffffffff; }
