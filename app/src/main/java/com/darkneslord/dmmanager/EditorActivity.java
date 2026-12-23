@@ -212,9 +212,14 @@ public class EditorActivity extends BaseActivity {
                 else { FuncBar.setCurrent(this, k); fillBar(); }
             });
         });
-        row.addView(more, width, -1);
+        more.setContentDescription("İşlev çubuğu grupları");
+        // ⋯ her zaman sağda görünür (kaydırılan düğmelerin dışında)
+        LinearLayout bar = Ui.row(this);
+        bar.setBackgroundColor(Ui.dark(this) ? 0xff252525 : 0xffffffff);
         scroll.addView(row, -2, -1);
-        barHolder.addView(scroll, -1, -1);
+        bar.addView(scroll, new LinearLayout.LayoutParams(0, -1, 1));
+        bar.addView(more, Ui.dp(this, 40), -1);
+        barHolder.addView(bar, -1, -1);
     }
 
     @Override protected void onResume() {

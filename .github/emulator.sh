@@ -205,7 +205,7 @@ adb shell input swipe 540 1700 540 500 300; sleep 1; shot d8-talimatlar-kaydirma
 tap "Ara"; sleep 1; adb shell input text "if-"; sleep 2; shot d9-talimat-arama; back; back; sleep 1
 # İşlev çubuğu: MT .json içe al, grup değişir, düğmeler çalışır
 restart; tap "Download/"; tap "Download"; sleep 2; tap "Deneme.smali"; sleep 4; shot e1-islev-cubugu
-tap "⋯"; sleep 1; shot e2-grup-secimi; tap "İşlev çubuğunu düzenle"; sleep 2; shot e3-duzenle
+tap "İşlev çubuğu grupları"; sleep 1; shot e2-grup-secimi; tap "İşlev çubuğunu düzenle"; sleep 2; shot e3-duzenle
 tap "Seçenekler"; sleep 1; tap "İçe al"; sleep 4; shot e4-dosya-secici
 tap "smngn.islevcubugu.json"; sleep 3; shot e5-ice-alindi
 tap "True"; sleep 2; shot e6-dugme-duzenle; tap "İptal"; sleep 1
@@ -234,7 +234,7 @@ tap "Settings"; sleep 2; shot a6-gecmis-menu; back
 # Düzen inceleyici: yüzen düğme uzun basınca kapanmalı
 adb shell am start -W -n $P/.MainActivity; sleep 3; tap "Menü"; sleep 1; adb shell input swipe 300 1900 300 500 400; sleep 1; adb shell input swipe 300 1900 300 500 400; sleep 1
 tap "Düzen inceleyici"; sleep 3; adb shell input keyevent 3; sleep 2; shot i1-inceleyici-dugme
-python3 .github/tap.py "Düzeni incele" long; sleep 2; shot i2-dugme-kapandi
+adb shell input swipe 93 510 93 510 1300; sleep 2; shot i2-dugme-kapandi
 
 adb logcat -d > log.txt; grep -E "AndroidRuntime|dmmanager.*(Error|Exception)|dalvik.*Verif" log.txt | head -60 > shots/log.txt
 adb logcat -d -b crash > shots/cokme.txt
