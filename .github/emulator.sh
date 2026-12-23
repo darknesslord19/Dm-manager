@@ -11,6 +11,9 @@ adb push app/build/outputs/apk/debug/app-debug.apk /sdcard/Download/deneme.apk
 adb push .github/fixtures/test-eklentiler.zip /sdcard/Download/test-eklentiler.zip
 adb push .github/fixtures/Deneme.smali /sdcard/Download/Deneme.smali
 adb push .github/fixtures/smngn.islevcubugu.json /sdcard/Download/smngn.islevcubugu.json
+adb shell mkdir -p /sdcard/Karsi
+adb shell 'printf "satir 1\nsatir 2\nesk\302\261 satir\nsatir 4\nsatir 5\n" > /sdcard/Karsi/eski.txt; printf "satir 1\nsatir 2\nyeni satir\nsatir 4\neklenen\nsatir 5\n" > /sdcard/Karsi/yeni.txt'
+unzip -o -q app/build/outputs/apk/debug/app-debug.apk classes.dex classes2.dex -d /tmp/dx && adb push /tmp/dx/classes.dex /sdcard/Karsi/classes.dex && adb push /tmp/dx/classes2.dex /sdcard/Karsi/classes2.dex
 adb push .github/fixtures/test-eklentiler-hatali.zip /sdcard/Download/test-eklentiler-hatali.zip
 adb logcat -c
 shot(){ sleep 3; adb exec-out screencap -p > shots/$1.png; }
@@ -211,6 +214,9 @@ tap "smngn.islevcubugu.json"; sleep 3; shot e5-ice-alindi
 tap "True"; sleep 2; shot e6-dugme-duzenle; tap "İptal"; sleep 1
 back; sleep 2; shot e7-editorde-yeni-grup
 tap "v0"; sleep 1; tap "r-v"; sleep 1; shot e8-dugmeler-calisti
+# çekmece: çubuğu yukarı çek → gruplar ve ızgara; aşağı çek → kapanır
+adb shell input swipe 540 2010 540 1500 300; sleep 2; shot e9-cekmece-acik
+adb shell input swipe 540 1700 540 2050 300; sleep 2; shot e10-cekmece-kapali
 
 # Renk seçici: iki mod arasında seçim; büyüteçli seçici (ScreenColorPicker uyarlaması)
 adb shell appops set $P SYSTEM_ALERT_WINDOW allow
@@ -236,5 +242,18 @@ adb shell am start -W -n $P/.MainActivity; sleep 3; tap "Menü"; sleep 1; adb sh
 tap "Düzen inceleyici"; sleep 3; adb shell input keyevent 3; sleep 2; shot i1-inceleyici-dugme
 adb shell input swipe 93 510 93 510 1300; sleep 2; shot i2-dugme-kapandi
 
+# Karşılaştırma: iki dosya seç → uzun bas → Metni / Hex / Dex karşılaştır, Araçlar
+restart; tap "Karsi/"; tap "Karsi"; sleep 2; shot k0-klasor
+python3 .github/tap.py "eski.txt" swipe; sleep 1; tap "yeni.txt"; sleep 1; python3 .github/tap.py "yeni.txt" long; sleep 2; shot k1-iki-dosya-menu
+tap "Metni karşılaştır"; sleep 2; shot k2-eski-yeni-takas; tap "Takas"; sleep 1; shot k3-takas-sonra; tap "Takas"; sleep 1; tap "Tamam"; sleep 4; shot k4-metin-farki
+back; sleep 1; python3 .github/tap.py "yeni.txt" long; sleep 2; tap "Hex karşılaştır…"; sleep 2; tap "Tamam"; sleep 4; shot k5-hex-farki
+back; sleep 1; python3 .github/tap.py "yeni.txt" long; sleep 2; tap "Araçlar"; sleep 2; shot k6-araclar
+back; sleep 1; tap "eski.txt"; tap "yeni.txt"; sleep 1
+python3 .github/tap.py "classes.dex" swipe; sleep 1; tap "classes2.dex"; sleep 1; python3 .github/tap.py "classes2.dex" long; sleep 2; shot k7-iki-dex-menu
+tap "Dex karşılaştır"; sleep 2; shot k8-dex-secenekleri; tap "Tamam"; sleep 40; shot k9-dex-sonuc
+tap "Eklendi (" ; sleep 1; shot k10-dex-eklenenler
+back; sleep 1
+# Yama yöneticisi
+restart; tap "Menü"; sleep 1; adb shell input swipe 300 1900 300 500 400; sleep 1; adb shell input swipe 300 1900 300 500 400; sleep 1; tap "Yama yöneticisi"; sleep 2; shot y9-yama-yoneticisi
 adb logcat -d > log.txt; grep -E "AndroidRuntime|dmmanager.*(Error|Exception)|dalvik.*Verif" log.txt | head -60 > shots/log.txt
 adb logcat -d -b crash > shots/cokme.txt

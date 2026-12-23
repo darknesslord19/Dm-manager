@@ -358,10 +358,22 @@ final class DexEdit {
 
     /** Metni derler; hata varsa satır bilgisiyle birlikte fırlatır. */
     synchronized void compile(String type, String text, File dir) throws Exception {
+        String before = baselines.containsKey(type) ? null : smali(type);
         ClassDef found = assemble(text, files.get(where.get(type)).getOpcodes().api, dir);
         if (!found.getType().equals(type)) throw new IOException("Sınıf adı değiştirilemez: " + type);
         changed.put(type, found);
         texts.put(type, text);
+        if (before != null) baselines.put(type, before);
+    }
+
+    /** Yama kaydı için: oturumda değişen sınıfların ilk hâli. */
+    private final Map<String, String> baselines = new HashMap<>();
+
+    /** {dex adı, tür, ilk hâl} — kaydetmeden önce alınır. */
+    List<String[]> changeSet() {
+        List<String[]> r = new ArrayList<>();
+        for (String type : changed.keySet()) if (baselines.containsKey(type)) r.add(new String[]{where.get(type), type, baselines.get(type)});
+        return r;
     }
 
     /** Tek sınıflık smali metninden sınıf tanımı. */

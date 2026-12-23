@@ -108,7 +108,7 @@ public class EditorActivity extends BaseActivity {
         });
         root.addView(suggestBar(), -1, Ui.dp(this, 36));
         barHolder = new FrameLayout(this);
-        root.addView(barHolder, -1, Ui.dp(this, 38));
+        root.addView(barHolder, -1, -2);
         fillBar();
         finder = new FindBar(this, new FindBar.Host() {
             @Override public CharSequence text() { return code.getText(); }
@@ -174,52 +174,10 @@ public class EditorActivity extends BaseActivity {
         barHolder.removeAllViews();
         barHolder.setVisibility(FuncBar.enabled(this) ? View.VISIBLE : View.GONE);
         if (!FuncBar.enabled(this)) return;
-        HorizontalScrollView scroll = new HorizontalScrollView(this);
-        scroll.setHorizontalScrollBarEnabled(false);
-        scroll.setBackgroundColor(Ui.dark(this) ? 0xff252525 : 0xffffffff);
-        LinearLayout row = Ui.row(this);
-        int width = getResources().getDisplayMetrics().widthPixels / 8;
-        List<FuncBar.Group> groups = FuncBar.groups(this);
-        org.json.JSONArray items = groups.get(FuncBar.current(this, groups.size())).items;
-        for (int i = 0; i < items.length(); i++) {
-            org.json.JSONObject o = items.optJSONObject(i);
-            if (o == null) continue;
-            TextView t = Ui.text(this, o.optString("b", "?"), 17, Ui.tx(this));
-            t.setGravity(Gravity.CENTER);
-            t.setSingleLine(true);
-            t.setMinWidth(width);
-            Ui.pad(t, 6, 0, 6, 0);
-            Ui.ripple(t);
-            t.setOnClickListener(v -> barAction(o, false));
-            t.setOnLongClickListener(v -> {
-                int g = o.optInt("g", FuncBar.NONE);
-                if (g == FuncBar.NONE) return false;
-                barAction(o, true);
-                return true;
-            });
-            row.addView(t, -2, -1);
-        }
-        // grup değiştir / düzenle
-        TextView more = Ui.text(this, "⋯", 18, Ui.mu(this));
-        more.setGravity(Gravity.CENTER);
-        Ui.ripple(more);
-        more.setOnClickListener(v -> {
-            List<String> names = new ArrayList<>();
-            for (FuncBar.Group g : groups) names.add(g.name);
-            names.add("İşlev çubuğunu düzenle");
-            Ui.list(this, "İşlev çubuğu", names, k -> {
-                if (k == groups.size()) startActivity(new Intent(this, FuncBarActivity.class));
-                else { FuncBar.setCurrent(this, k); fillBar(); }
-            });
-        });
-        more.setContentDescription("İşlev çubuğu grupları");
-        // ⋯ her zaman sağda görünür (kaydırılan düğmelerin dışında)
-        LinearLayout bar = Ui.row(this);
-        bar.setBackgroundColor(Ui.dark(this) ? 0xff252525 : 0xffffffff);
-        scroll.addView(row, -2, -1);
-        bar.addView(scroll, new LinearLayout.LayoutParams(0, -1, 1));
-        bar.addView(more, Ui.dp(this, 40), -1);
-        barHolder.addView(bar, -1, -1);
+        barHolder.addView(new FuncBarView(this, new FuncBarView.Host() {
+            @Override public void action(org.json.JSONObject item, boolean longPress) { barAction(item, longPress); }
+            @Override public void edit() { startActivity(new Intent(EditorActivity.this, FuncBarActivity.class)); }
+        }), -1, -2);
     }
 
     @Override protected void onResume() {
@@ -611,7 +569,10 @@ public class EditorActivity extends BaseActivity {
         File source = new File(apk);
         Ui.task(this, () -> {
             // İkili XML yorum tutmaz; izin açıklamaları yalnız ekranda görünür.
-            return ApkEdit.inPlace(source, tmp -> ApkEdit.saveManifest(source, text.replaceAll("(?s)<!--.*?-->", ""), tmp));
+            String before = Yama.enabled(this) ? ApkEdit.xml(source, "AndroidManifest.xml") : null;
+            File done = ApkEdit.inPlace(source, tmp -> ApkEdit.saveManifest(source, text.replaceAll("(?s)<!--.*?-->", ""), tmp));
+            if (before != null) try { Yama.record(this, done, "manifest", "", "AndroidManifest.xml", before, ApkEdit.xml(done, "AndroidManifest.xml")); } catch (Exception ignored) { }
+            return done;
         }, out -> {
             if (out == null) return;
             saved = text;

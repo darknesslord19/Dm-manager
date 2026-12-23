@@ -60,6 +60,11 @@ public class MainActivity extends BaseActivity {
         out.putBoolean("drawer", drawer.getVisibility() == View.VISIBLE);
     }
 
+    @Override protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+    }
+
     /** Başka bir ekrandan "bu klasörü göster" isteği (ör. Geçerli etkinlik → APK konumu). */
     static String pendingGoto;
 
@@ -67,6 +72,8 @@ public class MainActivity extends BaseActivity {
         super.onResume();
         LauncherIcon.follow(this);
         if (panes[0] != null) refresh();
+        String extra = getIntent() == null ? null : getIntent().getStringExtra("goto");
+        if (extra != null) { pendingGoto = extra; getIntent().removeExtra("goto"); }
         if (pendingGoto != null && panes[0] != null) { String g = pendingGoto; pendingGoto = null; pane().go(g); }
     }
 
@@ -1071,6 +1078,11 @@ public class MainActivity extends BaseActivity {
         Engine.Item file = one;
         List<String> labels = new ArrayList<>();
         List<Runnable> runs = new ArrayList<>();
+        if (file != null && !p.archive && (Pane.ext(file.name).equals("apk") || Pane.ext(file.name).equals("dex"))) {
+            boolean has = Yama.file(Yama.key(this, new File(file.path))).exists();
+            labels.add(has ? "Yama uygula ★ (bu uygulama için kayıtlı)" : "Yama uygula");
+            runs.add(() -> Premium.run(this, "Yama uygula", () -> YamaActivity.applyFlow(this, new File(file.path), this::refresh)));
+        }
         if (file != null && file.size > 1) {
             labels.add("Dosyayı böl");
             runs.add(() -> { if (!readOnly(p)) Ui.ask(this, "Kaç parça? (2-20)", "2", v -> {
@@ -1104,12 +1116,28 @@ public class MainActivity extends BaseActivity {
             runs.add(() -> batch(names));
         }
         if (names.size() == 2) {
+            List<File> two = files(p, names);
             labels.add("Metinleri karşılaştır");
-            runs.add(() -> diff(p, names));
+            runs.add(() -> Compare.pick(this, "Metni karşılaştır", two.get(0), two.get(1), false, (o, n, x) -> Compare.text(this, o, n)));
+            labels.add("Hex karşılaştır");
+            runs.add(() -> Compare.pick(this, "Hex karşılaştır", two.get(0), two.get(1), false, (o, n, x) -> Compare.hex(this, o, n)));
         }
         if (names.size() == 2 && names.stream().allMatch(Engine::isArchiveName)) {
+            List<File> two = files(p, names);
             labels.add("Apk/Arşiv karşılaştır");
-            runs.add(() -> archiveCompare(p, names));
+            runs.add(() -> Premium.run(this, "Apk karşılaştırma", () -> Compare.pick(this, "Apk karşılaştırma", two.get(0), two.get(1), false, (o, n, x) -> Compare.apk(this, o, n))));
+        }
+        if (file != null && Pane.ext(file.name).equals("dex")) {
+            labels.add("Dex onar");
+            runs.add(() -> repairDex(p, Collections.singletonList(new File(file.path))));
+        }
+        if (file != null && !p.archive) {
+            labels.add("Geçici bağlantı oluştur");
+            runs.add(() -> TempLink.start(this, new File(file.path)));
+        }
+        if (names.size() == 1 && !p.archive) {
+            labels.add("Kısayol oluştur");
+            runs.add(() -> shortcut(new File(p.child(names.get(0)))));
         }
         labels.add("Dosya listesini dışa aktar");
         runs.add(() -> { if (!readOnly(p)) act(() -> {
@@ -1118,6 +1146,50 @@ public class MainActivity extends BaseActivity {
             return out.getName() + " oluşturuldu";
         }); });
         Ui.list(this, "Araçlar", labels, i -> runs.get(i).run());
+    }
+
+    /** İki dosya seçiliyken: Metin/Apk/Dex karşılaştır, Hex karşılaştır; iki DEX için Dex birleştir ve Dex onar. */
+    private void compareItems(GridLayout g, Dialog d, Pane p, List<String> names) {
+        if (names.size() != 2 || p.archive) return;
+        List<File> f = files(p, names);
+        if (f.get(0).isDirectory() || f.get(1).isDirectory()) return;
+        String e0 = Pane.ext(names.get(0)), e1 = Pane.ext(names.get(1));
+        boolean apks = e0.equals("apk") && e1.equals("apk"), dexes = e0.equals("dex") && e1.equals("dex");
+        if (apks) item(g, d, R.drawable.g_compare, "Apk karşılaştır", () -> Premium.run(this, "Apk karşılaştırma",
+                () -> Compare.pick(this, "Apk karşılaştırma", f.get(0), f.get(1), false, (o, n, x) -> Compare.apk(this, o, n))), null);
+        else if (dexes) item(g, d, R.drawable.g_compare, "Dex karşılaştır", () -> Premium.run(this, "Dex karşılaştırma",
+                () -> Compare.pick(this, "Dex karşılaştırma", f.get(0), f.get(1), true, (o, n, flags) -> Compare.dex(this, o, n, flags))), null);
+        else item(g, d, R.drawable.g_compare, "Metni karşılaştır",
+                () -> Compare.pick(this, "Metni karşılaştır", f.get(0), f.get(1), false, (o, n, x) -> Compare.text(this, o, n)), null);
+        item(g, d, R.drawable.g_compare, "Hex karşılaştır…",
+                () -> Compare.pick(this, "Hex karşılaştır", f.get(0), f.get(1), false, (o, n, x) -> Compare.hex(this, o, n)), null);
+        if (dexes) {
+            item(g, d, R.drawable.g_merge, "Dex birleştir", () -> { if (!readOnly(p)) Premium.run(this, "Dex birleştir", () -> Ui.task(this,
+                    () -> Compare.mergeDex(f.get(0), f.get(1), new File(p.path)),
+                    out -> { if (out != null) { refresh(); Ui.message(this, "Dex birleştir", out.getName() + " oluşturuldu" + (Compare.lastNote == null ? "" : "\n" + Compare.lastNote)); } })); }, null);
+            item(g, d, R.drawable.g_build, "Dex onar", () -> repairDex(p, f), null);
+        }
+    }
+
+    private void repairDex(Pane p, List<File> f) {
+        if (readOnly(p)) return;
+        Premium.run(this, "Dex onar", () -> Ui.task(this, () -> {
+            StringBuilder r = new StringBuilder();
+            for (File x : f) r.append(Compare.repairDex(x, new File(p.path)).getName()).append(": ").append(Compare.lastNote).append("\n\n");
+            return r.toString().trim();
+        }, r -> { if (r != null) { refresh(); Ui.message(this, "Dex onar", r); } }));
+    }
+
+    /** Ana ekrana kısayol: klasörse DM'de açılır, dosyaysa DM'de bulunduğu klasör açılır. */
+    private void shortcut(File f) {
+        android.content.pm.ShortcutManager sm = getSystemService(android.content.pm.ShortcutManager.class);
+        if (sm == null || !sm.isRequestPinShortcutSupported()) { Ui.toast(this, "Başlatıcı kısayolu desteklemiyor"); return; }
+        Intent open = new Intent(this, MainActivity.class).setAction(Intent.ACTION_VIEW).putExtra("goto", f.isDirectory() ? f.getPath() : f.getParent())
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        android.content.pm.ShortcutInfo info = new android.content.pm.ShortcutInfo.Builder(this, "dm_" + f.getPath().hashCode())
+                .setShortLabel(f.getName().isEmpty() ? f.getPath() : f.getName()).setLongLabel(f.getPath())
+                .setIcon(android.graphics.drawable.Icon.createWithResource(this, R.drawable.icon)).setIntent(open).build();
+        sm.requestPinShortcut(info, null);
     }
 
     private void archiveCompare(Pane p, List<String> names) {
@@ -1169,6 +1241,7 @@ public class MainActivity extends BaseActivity {
         item(g, d, R.drawable.i_key, "İmza dosyası", !many && !p.archive && Pane.ext(i.name).equals("apk") ? () -> sign(i.path) : null, null);
         item(g, d, R.drawable.g_done, "İle aç...", many || i.dir ? null : () -> openWith(p, i), null);
         item(g, d, R.drawable.g_bookmarks, "Yer imi ekle", () -> mark(!many && i.dir ? i.path : p.path), null);
+        compareItems(g, d, p, names);
         if (!many && i.dir && !p.archive) {
             boolean locked = PinLock.isLocked(this, i.path);
             // Kilit kaldırma ve kilitli klasöre girme premium bitse de HER ZAMAN çalışır (kullanıcı kendi dosyasına
@@ -1688,6 +1761,7 @@ public class MainActivity extends BaseActivity {
         pro(tools, R.drawable.g_palette, "Renk seçici", this::colorPicker);
         pro(tools, R.drawable.g_layers, "Düzen inceleyici", this::inspector);
         pro(tools, R.drawable.i_info, "Geçerli etkinlik", () -> startActivity(new Intent(this, CurrentActivityActivity.class)));
+        pro(tools, R.drawable.g_compare, "Yama yöneticisi", () -> startActivity(new Intent(this, YamaActivity.class)));
         pro(tools, R.drawable.g_dns, "FTP sunucusu", () -> startActivity(new Intent(this, ServerActivity.class)));
         pro(tools, R.drawable.g_cloud, "FTP istemcisi", () -> startActivity(new Intent(this, FtpClientActivity.class).putExtra("local", pane().path)));
         pro(tools, R.drawable.g_cloud, "SFTP istemcisi", () -> startActivity(new Intent(this, SftpClientActivity.class).putExtra("local", pane().path)));
@@ -1832,7 +1906,7 @@ public class MainActivity extends BaseActivity {
     }
 
     private static final String[] TOOLS = {"Geri dönüşüm Kutusu", "Yüklü Uygulamalar", "Metin Editörü", "Terminal Simülatörü",
-            "Depolama Analizi", "Klasörleri Karşılaştır", "Renk seçici", "Düzen inceleyici", "Geçerli etkinlik", "FTP sunucusu", "FTP istemcisi", "SFTP istemcisi", "SMB istemcisi",
+            "Depolama Analizi", "Klasörleri Karşılaştır", "Renk seçici", "Düzen inceleyici", "Geçerli etkinlik", "Yama yöneticisi", "FTP sunucusu", "FTP istemcisi", "SFTP istemcisi", "SMB istemcisi",
             "Eklenti Yöneticisi", "Uzak Yönetici", "Hızlı aktarım", "MCP Hizmeti"};
 
     private void inspector() {

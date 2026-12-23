@@ -15,7 +15,10 @@ for n in exact or [n for n in nodes if (n.get('text') or '').upper() == want.upp
     if True:
         x0, y0, x1, y1 = map(int, re.findall(r'\d+', n.get('bounds')))
         x, y = str((x0 + x1) // 2), str((y0 + y1) // 2)
-        cmd = ['swipe', x, y, x, y, '900'] if long else ['tap', x, y]
+        if long and sys.argv[2] == 'swipe':
+            cmd = ['swipe', str(x0 + 20), y, str(x0 + 360), y, '250']
+        else:
+            cmd = ['swipe', x, y, x, y, '900'] if long else ['tap', x, y]
         subprocess.run(['adb', 'shell', 'input', *cmd])
         sys.exit(0)
 print('bulunamadı:', want)

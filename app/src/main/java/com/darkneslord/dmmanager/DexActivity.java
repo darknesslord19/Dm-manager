@@ -886,8 +886,29 @@ public class DexActivity extends BaseActivity {
 
     // ---- kaydetme ve menüler ----
 
+    /** Değişiklik raporu: kaydedilen sınıfların yeni hâli (yeniden çözülmüş smali) yamaya yazılır. */
+    private void recordPatch(DexEdit s, List<String[]> patch, File source) {
+        if (patch.isEmpty() || !Yama.enabled(this)) return;
+        new Thread(() -> {
+            File f = null;
+            int n = 0;
+            for (String[] p : patch) {
+                try {
+                    if (!s.where.containsKey(p[1])) continue;
+                    File r = Yama.record(this, source, "smali", p[0], p[1], p[2], s.smali(p[1]));
+                    if (r != null) { f = r; n++; }
+                } catch (Exception ignored) { }
+            }
+            File done = f;
+            int count = n;
+            if (done != null) runOnUiThread(() -> Ui.toast(this, "Değişiklik raporu güncellendi: " + count + " sınıf → " + done.getName()));
+        }).start();
+    }
+
     private void save() {
         if (dex == null || dex.changes() == 0) { Ui.toast(this, "Değişiklik yok"); return; }
+        List<String[]> patch = dex.changeSet();
+        File patchSource = dex.source;
         Ui.task(this, () -> dex.save(getCacheDir()), out -> {
             if (out == null) return;
             DexEdit.current = null;
@@ -900,6 +921,7 @@ public class DexActivity extends BaseActivity {
                 if (s == null) return;
                 s.opened.addAll(history);
                 loaded(DexEdit.current = s);
+                recordPatch(s, patch, patchSource);
             });
         });
     }

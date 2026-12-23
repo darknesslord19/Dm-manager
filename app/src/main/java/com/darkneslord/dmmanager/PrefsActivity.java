@@ -65,6 +65,8 @@ public class PrefsActivity extends BaseActivity {
         category("Araçlar ve hareketler");
         toggle("İşlev çubuğu", "Metin ve DEX editörünün altında düzenlenebilir düğme çubuğu.", "fbOn", true);
         option("İşlev çubuğunu düzenle", "Düğme ekle, grupla; MT işlev çubuğu .json dosyası içe al / dışa ver.", () -> startActivity(new Intent(this, FuncBarActivity.class)));
+        toggle("Değişiklik raporunu kaydet", "DEX ve Manifest değişiklikleri uygulamaya göre yamaya yazılır; yeni sürüme tek dokunuşla uygulanır.", "yamaOn", true);
+        option("Yama yöneticisi", "Kayıtlı değişiklik raporları (DMManager/Yamalar).", () -> startActivity(new Intent(this, YamaActivity.class)));
 
         category("Yerimleri & alt çubuk");
         toggle("Yeni yer imlerini üste ekle", "Yeni yer imleri listenin üstüne eklenir.", "marksTop", false);
