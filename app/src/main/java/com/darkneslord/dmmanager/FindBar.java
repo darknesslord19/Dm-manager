@@ -58,7 +58,9 @@ final class FindBar extends LinearLayout {
         Ui.pad(lib, 0, 3, 0, 3);
         Ui.ripple(lib);
         lib.setContentDescription("Hazır Regexler");
-        lib.setOnClickListener(v -> RegexLib.pick(c, "Kullan", it -> {
+        lib.setOnClickListener(v -> RegexLib.pick(c, "Kullan", items -> {
+            if (items == null || items.isEmpty()) return;
+            RegexLib.Item it = items.get(0);                 // bulma çubuğu tek ifade kullanır
             find.setText(it.find);
             with.setText(it.repl);
             if (!option[2]) top.getChildAt(3).performClick(); // .* (düzenli ifade) aç

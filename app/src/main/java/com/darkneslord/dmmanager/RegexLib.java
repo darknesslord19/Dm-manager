@@ -263,8 +263,87 @@ final class RegexLib {
 
     private static final int FIRST_ROWS = 7;
 
-    /** Hazır Regexler seçicisi: arama, kategori çipleri, açılır/kapanır bölümler; seçilen ifade düzenlenebilir hâlde onaylanır. */
-    static void pick(Activity a, String action, Consumer<Item> done) {
+    private static View checkbox(Activity a, boolean on, int accent, boolean dk) {
+        android.widget.FrameLayout f = new android.widget.FrameLayout(a);
+        GradientDrawable g = Ui.round(on ? accent : 0, Ui.dp(a, 6));
+        g.setStroke(Ui.dp(a, on ? 0 : 2), on ? accent : (dk ? 0xff566069 : 0xffb8c0c6));
+        f.setBackground(g);
+        if (on) {
+            ImageView iv = new ImageView(a);
+            iv.setImageDrawable(Ui.icon(a, R.drawable.g_done, dk ? 0xff06100e : 0xffffffff));
+            int p = Ui.dp(a, 3);
+            iv.setPadding(p, p, p, p);
+            f.addView(iv, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        }
+        return f;
+    }
+
+    /** Onay kutulu satır: tıkla seç, uzun bas düzenle/uygula. */
+    private static View selRow(Activity a, Item it, boolean on, int accent, boolean dk, Runnable toggle, Runnable edit) {
+        LinearLayout r = Ui.row(a);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        Ui.pad(r, 16, 11, 14, 11);
+        Ui.ripple(r);
+        r.setClickable(true);
+        r.setOnClickListener(v -> toggle.run());
+        r.setOnLongClickListener(v -> { edit.run(); return true; });
+        LinearLayout.LayoutParams cbl = new LinearLayout.LayoutParams(Ui.dp(a, 21), Ui.dp(a, 21));
+        cbl.rightMargin = Ui.dp(a, 12);
+        r.addView(checkbox(a, on, accent, dk), cbl);
+        LinearLayout mid = Ui.column(a);
+        TextView n = Ui.text(a, it.name, 14.5f, Ui.tx(a));
+        n.setSingleLine(true);
+        n.setEllipsize(TextUtils.TruncateAt.END);
+        mid.addView(n);
+        TextView s = Ui.text(a, it.sub(), 11.5f, Ui.mu(a));
+        s.setSingleLine(true);
+        s.setEllipsize(TextUtils.TruncateAt.END);
+        Ui.pad(s, 0, 2, 0, 0);
+        mid.addView(s);
+        r.addView(mid, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout tags = Ui.row(a);
+        tags.setGravity(Gravity.CENTER_VERTICAL);
+        if (it.risky) {
+            TextView rk = Ui.text(a, "Riskli", 9.5f, 0xffd98f24);
+            rk.setTypeface(Typeface.DEFAULT_BOLD);
+            GradientDrawable rb = Ui.round(dk ? 0xff302713 : 0xfffaf0d8, Ui.dp(a, 5));
+            rb.setStroke(Ui.dp(a, 1), 0xff4a3a16);
+            rk.setBackground(rb);
+            Ui.pad(rk, 6, 3, 6, 3);
+            LinearLayout.LayoutParams rkl = new LinearLayout.LayoutParams(-2, -2);
+            rkl.rightMargin = Ui.dp(a, 6);
+            tags.addView(rk, rkl);
+        }
+        TextView tg = Ui.text(a, it.tag(), 11, dk ? 0xffaeb8bf : 0xff5f6368);
+        tg.setTypeface(Typeface.MONOSPACE);
+        GradientDrawable tb = Ui.round(dk ? 0xff1c242a : 0xfff1f3f4, Ui.dp(a, 7));
+        tb.setStroke(Ui.dp(a, 1), dk ? 0xff2a333a : 0xffe3e5e8);
+        tg.setBackground(tb);
+        Ui.pad(tg, 8, 3, 8, 3);
+        tags.addView(tg);
+        r.addView(tags);
+        return r;
+    }
+
+    /** Bölüm başlığı altındaki "Tümünü seç / Seçimi kaldır" satırı. */
+    private static View selectAllRow(Activity a, boolean on, int accent, boolean dk, int count, Runnable toggle) {
+        LinearLayout r = Ui.row(a);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        Ui.pad(r, 16, 4, 16, 8);
+        Ui.ripple(r);
+        r.setClickable(true);
+        r.setOnClickListener(v -> toggle.run());
+        LinearLayout.LayoutParams cbl = new LinearLayout.LayoutParams(Ui.dp(a, 18), Ui.dp(a, 18));
+        cbl.rightMargin = Ui.dp(a, 11);
+        r.addView(checkbox(a, on, accent, dk), cbl);
+        TextView t = Ui.text(a, (on ? "Seçimi kaldır" : "Tümünü seç") + " (" + count + ")", 12.5f, accent);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        r.addView(t);
+        return r;
+    }
+
+    /** Hazır Regexler seçicisi: arama, kategori çipleri, çoklu seçim (ilk açılışta bölümler kapalı), toplu uygula. */
+    static void pick(Activity a, String action, Consumer<java.util.List<Item>> done) {
         List<Item> all = all();
         boolean dk = Ui.dark(a);
         int accent = Ui.accent(a);
@@ -331,11 +410,12 @@ final class RegexLib {
         box.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
 
         String[] chip = {""};
-        Set<String> opened = new HashSet<>();
-        if (!cats.isEmpty()) opened.add(cats.keySet().iterator().next());
+        Set<String> opened = new HashSet<>();            // ilk açılışta tüm bölümler KAPALI (kategori özeti)
         Set<String> expanded = new HashSet<>();
+        Set<Item> sel = new java.util.LinkedHashSet<>();
         int[] mineCount = {mine};
         Runnable[] fill = new Runnable[1];
+        Runnable[] drawFoot = new Runnable[1];
         Runnable drawChips = () -> {
             chips.removeAllViews();
             for (String k : chipKeys) {
@@ -354,7 +434,8 @@ final class RegexLib {
                 chips.addView(c, lp);
             }
         };
-        Consumer<Item> choose = it -> { d.dismiss(); confirm(a, it, action, done); };
+        Consumer<Item> editOne = it -> { d.dismiss(); confirm(a, it, action, done); };
+        Consumer<Item> toggle = it -> { if (!sel.remove(it)) sel.add(it); fill[0].run(); };
         fill[0] = () -> {
             drawChips.run();
             body.removeAllViews();
@@ -371,13 +452,15 @@ final class RegexLib {
                         : "Eşleşen regex yok.", 14, Ui.mu(a));
                 Ui.pad(e, 20, 20, 20, 20);
                 body.addView(e);
+                drawFoot[0].run();
                 return;
             }
             if (!s.isEmpty() || !chip[0].isEmpty()) { // düz liste
-                for (Item it : shown) body.addView(row(a, it, () -> choose.accept(it)));
+                for (Item it : shown) { Item fit = it; body.addView(selRow(a, fit, sel.contains(fit), accent, dk, () -> toggle.accept(fit), () -> editOne.accept(fit))); }
+                drawFoot[0].run();
                 return;
             }
-            // Tümü: bölümler — benimkiler en üstte, sonra kategoriler; ilk kategori açık, diğerleri kapalı
+            // Tümü: bölümler — benimkiler en üstte, sonra kategoriler; ilk açılışta hepsi kapalı
             LinkedHashMap<String, List<Item>> groups = new LinkedHashMap<>();
             for (Item it : shown) groups.computeIfAbsent(it.builtin ? it.cat : "\u0000Benim", k -> new ArrayList<>()).add(it);
             for (Map.Entry<String, List<Item>> e : groups.entrySet()) {
@@ -389,9 +472,18 @@ final class RegexLib {
                     fill[0].run();
                 }));
                 if (!open) continue;
+                boolean allOn = true;
+                for (Item it : items) if (!sel.contains(it)) { allOn = false; break; }
+                final List<Item> gitems = items;
+                body.addView(selectAllRow(a, allOn, accent, dk, items.size(), () -> {
+                    boolean on2 = true;
+                    for (Item it : gitems) if (!sel.contains(it)) { on2 = false; break; }
+                    for (Item it : gitems) { if (on2) sel.remove(it); else sel.add(it); }
+                    fill[0].run();
+                }));
                 boolean full = expanded.contains(key) || items.size() <= FIRST_ROWS + 1;
                 int lim = full ? items.size() : FIRST_ROWS;
-                for (int i = 0; i < lim; i++) { Item it = items.get(i); body.addView(row(a, it, () -> choose.accept(it))); }
+                for (int i = 0; i < lim; i++) { Item it = items.get(i); body.addView(selRow(a, it, sel.contains(it), accent, dk, () -> toggle.accept(it), () -> editOne.accept(it))); }
                 if (!full) {
                     TextView more = Ui.text(a, "+ " + (items.size() - lim) + " tane daha göster", 13, accent);
                     more.setTypeface(Typeface.DEFAULT_BOLD);
@@ -401,43 +493,67 @@ final class RegexLib {
                     body.addView(more);
                 }
             }
+            drawFoot[0].run();
         };
-        if (mine > 0) opened.add("\u0000Benim");
         q.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence x, int i, int j, int k) { }
             @Override public void onTextChanged(CharSequence x, int i, int j, int k) { }
             @Override public void afterTextChanged(android.text.Editable e) { fill[0].run(); }
         });
 
-        // alt çubuk
+        // alt çubuk (seçime göre değişir)
         View line = new View(a);
         line.setBackgroundColor(dk ? 0xff444444 : 0xffe8eaed);
         box.addView(line, -1, Ui.dp(a, 1));
         LinearLayout foot = Ui.row(a);
         foot.setGravity(Gravity.CENTER_VERTICAL);
-        Ui.pad(foot, 8, 4, 8, 8);
-        LinearLayout add = Ui.row(a);
-        add.setGravity(Gravity.CENTER_VERTICAL);
-        Ui.pad(add, 12, 0, 12, 0);
-        Ui.ripple(add);
-        ImageView pi = new ImageView(a);
-        pi.setImageDrawable(Ui.icon(a, R.drawable.g_plus_line, accent));
-        add.addView(pi, Ui.dp(a, 20), Ui.dp(a, 20));
-        TextView at = Ui.text(a, "Kendi regexini ekle", 14, accent);
-        at.setTypeface(Typeface.DEFAULT_BOLD);
-        Ui.pad(at, 8, 0, 0, 0);
-        add.addView(at);
-        add.setOnClickListener(v -> { d.dismiss(); a.startActivity(new Intent(a, RegexLibActivity.class).putExtra("ekle", true)); });
-        foot.addView(add, new LinearLayout.LayoutParams(-2, Ui.dp(a, 48)));
-        foot.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
-        TextView manage = Ui.text(a, "Yönet", 14, accent);
-        manage.setTypeface(Typeface.DEFAULT_BOLD);
-        manage.setGravity(Gravity.CENTER);
-        Ui.pad(manage, 14, 0, 14, 0);
-        Ui.ripple(manage);
-        manage.setOnClickListener(v -> { d.dismiss(); a.startActivity(new Intent(a, RegexLibActivity.class)); });
-        foot.addView(manage, new LinearLayout.LayoutParams(-2, Ui.dp(a, 48)));
         box.addView(foot);
+        drawFoot[0] = () -> {
+            foot.removeAllViews();
+            Ui.pad(foot, 8, 4, 8, 8);
+            if (sel.isEmpty()) {
+                LinearLayout add = Ui.row(a);
+                add.setGravity(Gravity.CENTER_VERTICAL);
+                Ui.pad(add, 12, 0, 12, 0);
+                Ui.ripple(add);
+                ImageView pi = new ImageView(a);
+                pi.setImageDrawable(Ui.icon(a, R.drawable.g_plus_line, accent));
+                add.addView(pi, Ui.dp(a, 20), Ui.dp(a, 20));
+                TextView at = Ui.text(a, "Kendi regexini ekle", 14, accent);
+                at.setTypeface(Typeface.DEFAULT_BOLD);
+                Ui.pad(at, 8, 0, 0, 0);
+                add.addView(at);
+                add.setOnClickListener(v -> { d.dismiss(); a.startActivity(new Intent(a, RegexLibActivity.class).putExtra("ekle", true)); });
+                foot.addView(add, new LinearLayout.LayoutParams(-2, Ui.dp(a, 48)));
+                foot.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
+                TextView manage = Ui.text(a, "Yönet", 14, accent);
+                manage.setTypeface(Typeface.DEFAULT_BOLD);
+                manage.setGravity(Gravity.CENTER);
+                Ui.pad(manage, 14, 0, 14, 0);
+                Ui.ripple(manage);
+                manage.setOnClickListener(v -> { d.dismiss(); a.startActivity(new Intent(a, RegexLibActivity.class)); });
+                foot.addView(manage, new LinearLayout.LayoutParams(-2, Ui.dp(a, 48)));
+            } else {
+                TextView clr = Ui.text(a, "Temizle", 14, Ui.mu(a));
+                clr.setTypeface(Typeface.DEFAULT_BOLD);
+                clr.setGravity(Gravity.CENTER);
+                Ui.pad(clr, 16, 0, 16, 0);
+                Ui.ripple(clr);
+                clr.setOnClickListener(v -> { sel.clear(); fill[0].run(); });
+                foot.addView(clr, new LinearLayout.LayoutParams(-2, Ui.dp(a, 48)));
+                foot.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
+                TextView apply = Ui.text(a, "Uygula (" + sel.size() + ")", 14, 0xffffffff);
+                apply.setTypeface(Typeface.DEFAULT_BOLD);
+                apply.setGravity(Gravity.CENTER);
+                apply.setBackground(Ui.round(accent, Ui.dp(a, 11)));
+                Ui.pad(apply, 22, 0, 22, 0);
+                Ui.ripple(apply);
+                apply.setOnClickListener(v -> { java.util.List<Item> list = new ArrayList<>(sel); d.dismiss(); done.accept(list); });
+                LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-2, Ui.dp(a, 44));
+                al.rightMargin = Ui.dp(a, 6);
+                foot.addView(apply, al);
+            }
+        };
 
         fill[0].run();
         d.setContentView(box);
@@ -448,7 +564,7 @@ final class RegexLib {
         d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
     }
 
-    private static void confirm(Activity a, Item it, String action, Consumer<Item> done) {
+    private static void confirm(Activity a, Item it, String action, Consumer<java.util.List<Item>> done) {
         EditText find = Ui.field(a, it.find, "Bul (regex)"), repl = Ui.field(a, it.repl, "Değiştir");
         find.setSingleLine(false); find.setMaxLines(6); find.setTextSize(12);
         repl.setSingleLine(false); repl.setMaxLines(4); repl.setTextSize(12);
@@ -474,7 +590,7 @@ final class RegexLib {
                 .setPositiveButton(action, (d, w) -> {
                     String err = check(find.getText().toString());
                     if (err != null) { Ui.message(a, "Geçersiz ifade", err); return; }
-                    done.accept(new Item(it.cat, it.name, find.getText().toString(), repl.getText().toString(), it.note, it.risky));
+                    done.accept(java.util.Collections.singletonList(new Item(it.cat, it.name, find.getText().toString(), repl.getText().toString(), it.note, it.risky)));
                 }).show();
     }
 }

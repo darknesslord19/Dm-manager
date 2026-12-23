@@ -1036,26 +1036,46 @@ public class DexActivity extends BaseActivity {
     /** Regex kütüphanesinden bir ifadeyi tüm sınıflara ya da mevcut arama sonuçlarına uygular. */
     private void library() {
         if (dex == null) return;
-        RegexLib.pick(this, "Devam", it -> {
+        RegexLib.pick(this, "Uygula", items -> {
+            if (items == null || items.isEmpty()) return;
             List<String> scopes = new ArrayList<>();
             scopes.add("Kaç yerde eşleştiğini say (değiştirmeden)");
             scopes.add("Tüm sınıflarda değiştir");
             if (found != null && !found.isEmpty()) scopes.add("Yalnız mevcut arama sonuçlarında değiştir (" + found.size() + " sınıf)");
-            Ui.list(this, it.name, scopes, k -> {
+            String title = items.size() == 1 ? items.get(0).name : items.size() + " regex";
+            Ui.list(this, title, scopes, k -> {
                 List<String> types;
                 if (k == 2) { types = new ArrayList<>(); for (Hit h : found) if (!types.contains(h.type)) types.add(h.type); }
                 else types = dex.classes();
-                java.util.regex.Pattern p = java.util.regex.Pattern.compile(it.find);
                 boolean dry = k == 0;
-                Ui.task(this, () -> dex.replaceRegex(types, p, it.repl, dry, getCacheDir(), null), r -> {
+                Ui.task(this, () -> {
+                    int tClasses = 0, tHits = 0;
+                    List<String> errs = new ArrayList<>(), per = new ArrayList<>();
+                    for (RegexLib.Item it : items) {
+                        try {
+                            java.util.regex.Pattern p = java.util.regex.Pattern.compile(it.find);
+                            Object[] r = dex.replaceRegex(types, p, it.repl, dry, getCacheDir(), null);
+                            int c = (int) r[0], h = (int) r[1];
+                            @SuppressWarnings("unchecked") List<String> e = (List<String>) r[2];
+                            tClasses += c; tHits += h; errs.addAll(e);
+                            per.add("• " + it.name + ": " + h + " eşleşme" + (dry ? "" : ", " + c + " sınıf"));
+                        } catch (Exception ex) { per.add("• " + it.name + ": HATA (" + Ui.error(ex) + ")"); }
+                    }
+                    return new Object[]{tClasses, tHits, errs, per};
+                }, r -> {
                     if (r == null) return;
                     int classes = (int) r[0], hits = (int) r[1];
-                    @SuppressWarnings("unchecked") List<String> errors = (List<String>) r[2];
+                    @SuppressWarnings("unchecked") List<String> errs = (List<String>) r[2];
+                    @SuppressWarnings("unchecked") List<String> per = (List<String>) r[3];
                     if (!dry) { found = null; fill(); }
-                    String msg = dry ? hits + " eşleşme, " + classes + " sınıfta." + (hits == 0 ? "\n\nBu uygulamada bu ifadeye uyan kod yok." : "")
-                            : classes + " sınıf değiştirildi (" + hits + " eşleşme)." + (classes > 0 ? "\nAPK için kutu düğmesine (Kaydet) bas; değişiklik raporu da güncellenir." : "");
-                    if (!errors.isEmpty()) msg += "\n\nDerlenemediği için atlanan " + errors.size() + " sınıf:\n" + String.join("\n", errors);
-                    Ui.message(this, it.name, msg);
+                    StringBuilder msg = new StringBuilder();
+                    msg.append(dry ? "Toplam " + hits + " eşleşme, " + classes + " sınıfta."
+                            : "Toplam " + classes + " sınıf değiştirildi (" + hits + " eşleşme).");
+                    if (items.size() > 1) msg.append("\n\n").append(String.join("\n", per));
+                    else if (dry && hits == 0) msg.append("\n\nBu uygulamada bu ifadeye uyan kod yok.");
+                    if (!dry && classes > 0) msg.append("\n\nAPK için kutu düğmesine (Kaydet) bas; değişiklik raporu da güncellenir.");
+                    if (!errs.isEmpty()) msg.append("\n\nDerlenemediği için atlanan ").append(errs.size()).append(" sınıf.");
+                    Ui.message(this, items.size() == 1 ? items.get(0).name : "Toplu uygula", msg.toString());
                 });
             });
         });
