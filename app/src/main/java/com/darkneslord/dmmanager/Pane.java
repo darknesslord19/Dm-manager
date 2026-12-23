@@ -51,7 +51,7 @@ final class Pane extends BaseAdapter {
         view.setAdapter(this);
         frame.addView(view);
         balloon = new Balloon(app);
-        frame.addView(balloon, new FrameLayout.LayoutParams(-1, Ui.dp(app, 72)));
+        frame.addView(balloon, new FrameLayout.LayoutParams(-1, Ui.dp(app, 150)));
         view.setOnItemClickListener((p, v, pos, id) -> {
             app.activate(this);
             if (pos == 0) { if (!isBin()) up(); }
@@ -88,7 +88,9 @@ final class Pane extends BaseAdapter {
                         stop.recycle();
                     }
                     if (pulling) {
+                        boolean wasFull = balloon.full();
                         balloon.pull(y - downY, x);
+                        if (!wasFull && balloon.full()) view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
                         return true;
                     }
                     if (!swiping && downPos > 0 && Math.abs(x - downX) > Ui.dp(app, 10) && Math.abs(x - downX) > 2 * Math.abs(y - downY)) {
@@ -106,8 +108,11 @@ final class Pane extends BaseAdapter {
                 case MotionEvent.ACTION_UP:
                     if (pulling) {
                         pulling = false;
-                        if (balloon.full()) reload(null);
-                        balloon.release();
+                        if (balloon.full()) {
+                            view.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+                            balloon.startRefresh();
+                            reload(balloon::finishRefresh);
+                        } else balloon.release();
                         return true;
                     }
                     if (swiping) {
