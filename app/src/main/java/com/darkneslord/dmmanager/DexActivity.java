@@ -978,18 +978,11 @@ public class DexActivity extends BaseActivity {
                         }));
                 }
                 @Override public void run(Inject.Finding f) {
-                    Ui.confirm(DexActivity.this, "Dene (dikkat)", f.title + " gerçekten çalıştırılsın mı? Bu, modun kodunu uygulama içinde koşturur; kendi kaynağına bağlıysa hata verebilir.", "Çalıştır", () ->
-                        Ui.task(DexActivity.this, () -> {
-                            String entry = Inject.injectedEntry(dex, f.members);
-                            Class<?> cls = Inject.load(DexActivity.this, dex.source, f.type);
-                            return new Object[]{cls, entry};
-                        }, res -> {
-                            if (res == null) return;  // yükleme hatası zaten gösterildi
-                            Class<?> cls = (Class<?>) res[0];
-                            String entry = (String) res[1];
-                            try { Ui.message(DexActivity.this, f.title, Inject.invokeEntry(DexActivity.this, cls, entry)); }
-                            catch (Throwable t) { Ui.message(DexActivity.this, f.title, "HATA: " + Inject.rootMsg(t) + "\n\nBu mod kendi uygulamasının kaynağına/sınıfına bağlıysa tek başına çalıştırılamaz."); }
-                        }));
+                    Ui.confirm(DexActivity.this, "Dene (dikkat)", f.title + " gerçekten çalıştırılsın mı? Mod yalıtılmış bir ekranda çalışır; EXIT\u2019i editörü kapatmaz. Kendi kaynağına bağlıysa hata verebilir.", "Çalıştır", () ->
+                        startActivity(new Intent(DexActivity.this, TryActivity.class)
+                                .putExtra("source", dex.source.getAbsolutePath())
+                                .putExtra("type", f.type)
+                                .putExtra("entry", f.entry)));
                 }
             });
         });
