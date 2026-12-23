@@ -27,4 +27,17 @@
     <style name="RoundedDialogOverlayDark">
         <item name="android:alertDialogTheme">@style/AppAlertDialogThemeDark</item>
     </style>
+
+    <!-- "Dene" ile modu izole çalıştıran TryActivity'nin teması. Pencere şeffaf (arkadaki
+         dosya listesi görünür, boşluğa dokununca kapanır) ama taban Material.Light olduğu için
+         modun kendi Dialog'u orijinal (Material varsayılan) genişliğinde çıkar; eski
+         Theme.Translucent tabanında olduğu gibi tam genişliğe yayılmaz. -->
+    <style name="TryTheme" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
 </resources>
