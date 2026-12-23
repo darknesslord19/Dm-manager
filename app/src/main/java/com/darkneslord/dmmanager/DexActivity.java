@@ -15,7 +15,7 @@ import java.util.regex.Pattern;
 
 /** Dex Editör: Gezgin (sınıf ağacı), Geçmiş, Ara ve Dize sekmeleri. */
 public class DexActivity extends BaseActivity {
-    private static final int FOLDER = 0, SECTION = 1, ACTION = 2, TEXT = 3, CLASS = 4, MATCH = 5, HEADER = 6;
+    private static final int FOLDER = 0, SECTION = 1, ACTION = 2, TEXT = 3, CLASS = 4, MATCH = 5, HEADER = 6, GRID = 7;
     private static final int LIMIT = 2000;
     private static final String[] TABS = {"GEZGİN", "GEÇMİŞ", "ARA", "DİZE"};
     private static final String[] KINDS = {"Smali", "Metin", "Class adı", "Metot adı", "Alan adı", "Tamsayı"};
@@ -34,6 +34,9 @@ public class DexActivity extends BaseActivity {
         Runnable run;
         int line;
         boolean badge;
+        int[] gIcons;
+        String[] gLabels;
+        Runnable[] gRuns;
     }
 
     private DexEdit dex;
@@ -103,9 +106,9 @@ public class DexActivity extends BaseActivity {
             @Override public int getCount() { return rows.size(); }
             @Override public Object getItem(int i) { return rows.get(i); }
             @Override public long getItemId(int i) { return i; }
-            @Override public int getViewTypeCount() { return 7; }
+            @Override public int getViewTypeCount() { return 8; }
             @Override public int getItemViewType(int i) { return rows.get(i).kind; }
-            @Override public boolean isEnabled(int i) { return rows.get(i).kind != SECTION; }
+            @Override public boolean isEnabled(int i) { int k = rows.get(i).kind; return k != SECTION && k != GRID; }
             @Override public View getView(int i, View v, ViewGroup parent) { return view(rows.get(i), v); }
         };
         list.setAdapter(adapter);
@@ -191,6 +194,14 @@ public class DexActivity extends BaseActivity {
         r.run = run;
     }
 
+    /** Yatay ikon gridi: ikon üstte, altında kısa yazı. */
+    private void gridRow(int[] icons, String[] labels, Runnable[] runs) {
+        Row r = add(GRID, null, null);
+        r.gIcons = icons;
+        r.gLabels = labels;
+        r.gRuns = runs;
+    }
+
     private void fill() {
         rows.clear();
         if (tab == 0) tree("", 0);
@@ -204,9 +215,9 @@ public class DexActivity extends BaseActivity {
         } else if (tab == 2) {
             add(SECTION, "İşlev", null);
             action(R.drawable.i_search, "Yeni bir arama başlat", () -> search(false));
-            action(R.drawable.g_regex, "Hazır Regexler", this::library);
-            action(R.drawable.g_scan, "Anahtar kelimeler", this::scanFlow);
-            action(R.drawable.g_scan, "Eklenen sınıfları bul (dialog, toast…)", this::injectFlow);
+            gridRow(new int[]{R.drawable.g_regex, R.drawable.g_scan, R.drawable.g_inject},
+                    new String[]{"Hazır Regex", "Anahtar kelime", "Eklenen sınıf"},
+                    new Runnable[]{this::library, this::scanFlow, this::injectFlow});
             if (found != null) results();
         } else {
             add(SECTION, "İşlev", null);
@@ -363,6 +374,34 @@ public class DexActivity extends BaseActivity {
                 v = box;
             }
             ((TextView) ((ViewGroup) v).getChildAt(0)).setText((r.text.length() > 500 ? r.text.substring(0, 500) : r.text).replaceAll("[\\p{Cc}\\p{Cs}&&[^\\n\\t]]", "·"));
+        } else if (r.kind == GRID) {
+            boolean dk = Ui.dark(this);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            Ui.pad(row, 12, 10, 12, 6);
+            for (int k = 0; k < r.gIcons.length; k++) {
+                final Runnable run = r.gRuns[k];
+                LinearLayout tile = Ui.column(this);
+                tile.setGravity(Gravity.CENTER);
+                Ui.pad(tile, 6, 16, 6, 16);
+                android.graphics.drawable.GradientDrawable bg = Ui.round(dk ? 0xff2b2b2b : 0xfff5f6f8, Ui.dp(this, 16));
+                bg.setStroke(Ui.dp(this, 1), dk ? 0xff3a3a3a : 0xffe8eaed);
+                tile.setBackground(new android.graphics.drawable.RippleDrawable(
+                        android.content.res.ColorStateList.valueOf(Ui.sel(this)), bg, null));
+                tile.setClickable(true);
+                tile.setOnClickListener(x -> run.run());
+                ImageView iv = new ImageView(this);
+                iv.setImageDrawable(Ui.icon(this, r.gIcons[k], Ui.accent(this)));
+                tile.addView(iv, Ui.dp(this, 28), Ui.dp(this, 28));
+                TextView lb = Ui.text(this, r.gLabels[k], 12.5f, Ui.tx(this));
+                lb.setGravity(Gravity.CENTER);
+                Ui.pad(lb, 0, 9, 0, 0);
+                tile.addView(lb);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+                if (k > 0) lp.leftMargin = Ui.dp(this, 12);
+                row.addView(tile, lp);
+            }
+            return row;
         } else if (r.kind == ACTION) {
             if (v == null) {
                 LinearLayout line = Ui.row(this);
@@ -672,7 +711,7 @@ public class DexActivity extends BaseActivity {
         TextView past = Ui.text(this, "▾", 20, Ui.mu(this));
         Ui.pad(past, 12, 8, 4, 8);
         past.setOnClickListener(v -> {
-            PopupMenu menu = new PopupMenu(this, past);
+            PopupMenu menu = new PopupMenu(this, query, Gravity.START);
             for (String s : p.getString("dexPast", "").split("\n")) if (!s.isEmpty()) menu.getMenu().add(s);
             menu.setOnMenuItemClickListener(i -> { query.setText(i.getTitle()); return true; });
             menu.show();

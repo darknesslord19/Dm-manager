@@ -133,6 +133,8 @@ final class Inject {
         dir.mkdirs();
         File copy = new File(dir, "try" + (source.getName().toLowerCase(Locale.ROOT).endsWith(".apk") ? ".apk" : ".dex"));
         Files.copy(source.toPath(), copy.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        copy.setWritable(false, false);
+        copy.setReadOnly();
         File opt = new File(dir, "opt");
         opt.mkdirs();
         DexClassLoader loader = new DexClassLoader(copy.getAbsolutePath(), opt.getAbsolutePath(), null, a.getClassLoader());
@@ -260,32 +262,39 @@ final class Inject {
         Ui.pad(sub, 0, 3, 0, 0);
         c.addView(sub);
 
-        LinearLayout b1 = Ui.row(a);
-        Ui.pad(b1, 0, 8, 0, 0);
-        b1.addView(chip(a, "Aç", accent, false, () -> cb.open(f)));
-        b1.addView(chip(a, "Çağıranlar", accent, false, () -> cb.callers(f)));
-        b1.addView(chip(a, "Dene", accent, true, () -> cb.run(f)));
-        c.addView(b1);
-        LinearLayout b2 = Ui.row(a);
-        Ui.pad(b2, 0, 8, 0, 0);
-        b2.addView(chip(a, "Pasif yap", 0xffb45309, false, () -> cb.disable(f)));
-        b2.addView(chip(a, "Kaldır", 0xffc62828, false, () -> cb.remove(f)));
-        c.addView(b2);
+        View sep = new View(a);
+        sep.setBackgroundColor(dk ? 0xff3a3a3a : 0xfff1f3f4);
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, Ui.dp(a, 1));
+        sl.topMargin = Ui.dp(a, 10);
+        c.addView(sep, sl);
+        LinearLayout row = Ui.row(a);
+        Ui.pad(row, 0, 4, 0, 0);
+        row.addView(tile(a, R.drawable.g_folder_open, "Aç", accent, () -> cb.open(f)));
+        row.addView(tile(a, R.drawable.g_play, "Dene", accent, () -> cb.run(f)));
+        row.addView(tile(a, R.drawable.g_link, "Çağıranlar", 0xff5f6368, () -> cb.callers(f)));
+        row.addView(tile(a, R.drawable.g_pause, "Pasif", 0xffb45309, () -> cb.disable(f)));
+        row.addView(tile(a, R.drawable.g_trash, "Kaldır", 0xffc62828, () -> cb.remove(f)));
+        c.addView(row);
         return c;
     }
 
-    private static TextView chip(Activity a, String label, int color, boolean filled, Runnable run) {
-        TextView t = Ui.text(a, label, 13, filled ? 0xffffffff : color);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+    /** İkon üstte, altında kısa yazı; tıklanabilir aksiyon. */
+    private static View tile(Activity a, int icon, String label, int color, Runnable run) {
+        LinearLayout t = Ui.column(a);
         t.setGravity(Gravity.CENTER);
-        GradientDrawable g = Ui.round(filled ? color : 0, Ui.dp(a, 9));
-        if (!filled) g.setStroke(Ui.dp(a, 1), color & 0x00ffffff | 0x66000000);
-        t.setBackground(g);
-        Ui.pad(t, 14, 7, 14, 7);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-        lp.rightMargin = Ui.dp(a, 8);
-        t.setLayoutParams(lp);
+        Ui.pad(t, 2, 8, 2, 8);
+        Ui.ripple(t);
+        t.setClickable(true);
         t.setOnClickListener(v -> run.run());
+        ImageView iv = new ImageView(a);
+        iv.setImageDrawable(Ui.icon(a, icon, color));
+        t.addView(iv, Ui.dp(a, 23), Ui.dp(a, 23));
+        TextView lb = Ui.text(a, label, 11.5f, color);
+        lb.setGravity(Gravity.CENTER);
+        lb.setSingleLine(true);
+        Ui.pad(lb, 0, 5, 0, 0);
+        t.addView(lb);
+        t.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
         return t;
     }
 }
