@@ -347,7 +347,7 @@ final class DexEdit {
     int forceReturn(String type, String sig, int value, File dir) throws Exception {
         String text = smali(type);
         java.util.regex.Matcher m = java.util.regex.Pattern.compile(
-                "(?ms)^(\.method\b[^\n]* )(" + java.util.regex.Pattern.quote(sig) + ")$\n(.*?)^\.end method$").matcher(text);
+                "(?ms)^(\\.method\\b[^\\n]* )(" + java.util.regex.Pattern.quote(sig) + ")$\\n(.*?)^\\.end method$").matcher(text);
         StringBuffer out = new StringBuffer();
         int n = 0;
         while (m.find()) {
