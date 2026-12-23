@@ -111,7 +111,7 @@ final class Pane extends BaseAdapter {
                         if (balloon.full()) {
                             view.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
                             balloon.startRefresh();
-                            reload(balloon::finishRefresh);
+                            hardReload(balloon::finishRefresh);
                         } else balloon.release();
                         return true;
                     }
@@ -231,6 +231,12 @@ final class Pane extends BaseAdapter {
     }
 
     /** Klasörü arka planda yeniden okur. */
+    /** Elle yenileme: küçük resim önbelleğini temizler ve klasörü diskten yeniden okur. */
+    void hardReload(Runnable after) {
+        Ui.CACHE.evictAll();
+        reload(after);
+    }
+
     void reload(Runnable after) {
         int g = ++generation;
         String p = path;

@@ -91,8 +91,9 @@ public class MainActivity extends BaseActivity {
 
     void refresh() {
         Engine.keepTime = Ui.prefs(this).getBoolean("keepTime", true);
-        for (Pane p : panes) p.reload(null);
+        for (Pane p : panes) p.hardReload(null);
         status();
+        Ui.toast(this, "Yenilendi");
     }
 
     private boolean allowed() {
@@ -1462,7 +1463,7 @@ public class MainActivity extends BaseActivity {
         SharedPreferences s = Ui.prefs(this);
         LinearLayout l = Ui.column(this);
         if (p.isBin()) {
-            popItem(l, R.drawable.m_refresh, "Yinele", this::refresh);
+            popItem(l, R.drawable.m_refresh, "Yenile", this::refresh);
             popItem(l, R.drawable.m_selall, "Hepsini seç", this::selectAll);
             popItem(l, R.drawable.i_filter, "Filtre", this::filter);
             popItem(l, R.drawable.m_sort, "Sırala", () -> Dialogs.sort(this, active, p.path, () -> { for (Pane x : panes) x.arrange(); }));
@@ -1474,7 +1475,7 @@ public class MainActivity extends BaseActivity {
             showPopup(l, 204);
             return;
         }
-        popItem(l, R.drawable.m_refresh, "Yinele", this::refresh);
+        popItem(l, R.drawable.m_refresh, "Yenile", this::refresh);
         popItem(l, R.drawable.m_search, "Ara", this::search);
         File archive = p.archive ? Engine.archiveOf(p.path) : null;
         boolean apk = archive != null && Pane.ext(archive.getName()).equals("apk");
