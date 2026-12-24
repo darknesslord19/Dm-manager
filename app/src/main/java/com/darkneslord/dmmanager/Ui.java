@@ -162,18 +162,20 @@ final class Ui {
     /** Kart satırlarını box'a ekler; seçince dref[0]'ı kapatıp pick'i çağırır. cardList + cardSheet paylaşır. */
     private static void addCards(Context c, LinearLayout box, String[] labels, String[] subs,
                                  int[] icons, int[] colors, String[] badges, Dialog[] dref, Consumer<Integer> pick) {
+        boolean dk = dark(c);
+        int tint = themeTint(c);
+        int cardCol = dk ? 0xff2b2b2b : 0xfff1f1f3, cardBorder = dk ? 0xff3a3a3a : 0xffe4e4e7;
+        int iconBg = dk ? 0xff3a3a3a : 0xffe5e5e8;
         for (int i = 0; i < labels.length; i++) {
-            int base = colors[i % colors.length];
-            int rgb = base & 0x00ffffff;
             LinearLayout r = row(c);
             r.setGravity(Gravity.CENTER_VERTICAL);
             pad(r, 12, 11, 12, 11);
-            GradientDrawable cardBg = round(rgb | 0x16000000, dp(c, 14));
-            cardBg.setStroke(dp(c, 1), rgb | 0x33000000);
+            GradientDrawable cardBg = round(cardCol, dp(c, 14));
+            cardBg.setStroke(dp(c, 1), cardBorder);
             ImageView iv = new ImageView(c);
             iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            iv.setImageDrawable(icon(c, icons[i], base));
-            iv.setBackground(round(rgb | 0x30000000, dp(c, 11)));
+            iv.setImageDrawable(icon(c, icons[i], tint));
+            iv.setBackground(round(iconBg, dp(c, 11)));
             int ip = dp(c, 8);
             iv.setPadding(ip, ip, ip, ip);
             r.addView(iv, new LinearLayout.LayoutParams(dp(c, 40), dp(c, 40)));
@@ -184,9 +186,9 @@ final class Ui {
                 tcol.addView(text(c, subs[i], 12, mu(c)));
             r.addView(tcol, new LinearLayout.LayoutParams(0, -2, 1));
             if (badges != null && i < badges.length && badges[i] != null) {
-                TextView badge = text(c, badges[i], 11, base);
+                TextView badge = text(c, badges[i], 11, tint);
                 pad(badge, 9, 3, 9, 3);
-                badge.setBackground(round(rgb | 0x26000000, dp(c, 20)));
+                badge.setBackground(round((tint & 0x00ffffff) | 0x22000000, dp(c, 20)));
                 r.addView(badge);
             }
             rippleOver(r, cardBg);

@@ -356,9 +356,18 @@ final class Analyze {
 
     // ---- ortak gösterim ----
 
+    private static int groupIcon(String key) {
+        String k = key.toLowerCase(new Locale("tr"));
+        if (k.startsWith("url")) return R.drawable.g_link;
+        if (k.startsWith("ip")) return R.drawable.g_dns;
+        if (k.contains("anahtar") || k.contains("key") || k.contains("token")) return R.drawable.g_key;
+        return R.drawable.g_file;
+    }
+
     private static void showGroups(Activity a, String title, String sub, LinkedHashMap<String, List<String>> groups, boolean copyTap) {
         boolean dk = Ui.dark(a);
         int tint = Ui.themeTint(a);
+        int cardBg = dk ? 0xff2b2b2b : 0xfff6f6f8, cardBorder = dk ? 0xff3a3a3a : 0xffeaeaed;
         Dialog d = new Dialog(a);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout box = Ui.column(a);
@@ -367,25 +376,66 @@ final class Analyze {
         Ui.pad(s, 20, 0, 20, 8);
         box.addView(s);
         LinearLayout body = Ui.column(a);
-        Ui.pad(body, 0, 0, 0, 10);
+        Ui.pad(body, 14, 0, 14, 14);
         ScrollView sv = new ScrollView(a);
         sv.addView(body);
         box.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
         for (Map.Entry<String, List<String>> e : groups.entrySet()) {
+            final List<String> vals = e.getValue();
+            LinearLayout gh = Ui.row(a);
+            gh.setGravity(Gravity.CENTER_VERTICAL);
+            Ui.pad(gh, 4, 14, 4, 7);
             TextView gl = Ui.text(a, e.getKey().toUpperCase(new Locale("tr")), 11.5f, tint);
             gl.setTypeface(Typeface.DEFAULT_BOLD);
-            Ui.pad(gl, 20, 12, 20, 6);
-            body.addView(gl);
-            int n = 0;
-            for (String v : e.getValue()) {
-                if (++n > 400) { TextView more = Ui.text(a, "… " + (e.getValue().size() - 400) + " tane daha", 12, Ui.mu(a)); Ui.pad(more, 20, 4, 20, 4); body.addView(more); break; }
-                TextView row = Ui.text(a, v, 13, Ui.tx(a));
-                row.setTypeface(Typeface.MONOSPACE);
-                row.setTextIsSelectable(true);
-                Ui.pad(row, 20, 7, 20, 7);
-                if (copyTap) { Ui.ripple(row); row.setOnClickListener(x -> Ui.copy(a, "Değer", v)); }
-                body.addView(row);
+            gh.addView(gl, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView all = Ui.text(a, "Tümünü kopyala", 11.5f, tint);
+            Ui.pad(all, 10, 4, 6, 4);
+            Ui.ripple(all);
+            all.setOnClickListener(x -> {
+                StringBuilder sb = new StringBuilder();
+                for (String v : vals) sb.append(v.replaceFirst("^⚠\\s*", "")).append('\n');
+                Ui.copy(a, e.getKey(), sb.toString().trim());
+            });
+            gh.addView(all);
+            body.addView(gh);
+
+            LinearLayout card = Ui.column(a);
+            GradientDrawable cg = Ui.round(cardBg, Ui.dp(a, 14));
+            cg.setStroke(Ui.dp(a, 1), cardBorder);
+            card.setBackground(cg);
+            int icon = groupIcon(e.getKey());
+            int n = 0, shown = Math.min(vals.size(), 400);
+            for (String v0 : vals) {
+                if (++n > 400) {
+                    TextView more = Ui.text(a, "… " + (vals.size() - 400) + " tane daha", 12, Ui.mu(a));
+                    Ui.pad(more, 14, 8, 14, 8);
+                    card.addView(more);
+                    break;
+                }
+                final String v = v0.replaceFirst("^⚠\\s*", "");
+                LinearLayout r = Ui.row(a);
+                r.setGravity(Gravity.CENTER_VERTICAL);
+                Ui.pad(r, 12, 9, 6, 9);
+                ImageView ic = new ImageView(a);
+                ic.setImageDrawable(Ui.icon(a, icon, tint));
+                r.addView(ic, Ui.dp(a, 18), Ui.dp(a, 18));
+                TextView val = Ui.text(a, v, 12.5f, Ui.tx(a));
+                val.setTypeface(Typeface.MONOSPACE);
+                Ui.pad(val, 10, 0, 6, 0);
+                r.addView(val, new LinearLayout.LayoutParams(0, -2, 1));
+                if (copyTap) {
+                    r.addView(Ui.button(a, R.drawable.g_copy, Ui.mu(a), "Kopyala", () -> Ui.copy(a, "Değer", v)), Ui.dp(a, 40), Ui.dp(a, 40));
+                    Ui.ripple(r);
+                    r.setOnClickListener(x -> Ui.copy(a, "Değer", v));
+                }
+                card.addView(r);
+                if (n < shown) {
+                    View ln = new View(a);
+                    ln.setBackgroundColor(cardBorder);
+                    card.addView(ln, -1, Ui.dp(a, 1));
+                }
             }
+            body.addView(card);
         }
         finish(a, d, box, dk);
     }
