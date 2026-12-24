@@ -874,11 +874,27 @@ public class MainActivity extends BaseActivity {
         });
     }
 
+    /** Vektörü şeffaflık daması üstüne oturtur (beyaz/siyah/renkli hepsi görünür). */
+    private android.graphics.Bitmap onBoard(android.graphics.Bitmap v, int pad) {
+        int w = v.getWidth() + pad * 2, h = v.getHeight() + pad * 2;
+        android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas cv = new android.graphics.Canvas(b);
+        int cell = Ui.dp(this, 9);
+        android.graphics.Paint p = new android.graphics.Paint();
+        for (int y = 0; y < h; y += cell)
+            for (int x = 0; x < w; x += cell) {
+                p.setColor(((x / cell + y / cell) % 2 == 0) ? 0xffffffff : 0xffd8d8d8);
+                cv.drawRect(x, y, x + cell, y + cell, p);
+            }
+        cv.drawBitmap(v, pad, pad, null);
+        return b;
+    }
+
     private void xmlImage(File archive, String entry, String name) {
         Ui.task(this, () -> {
             String xml = ApkEdit.xml(archive, entry);
-            Vec.Vector v = Vec.parse(xml);
-            return v.ok() ? Vec.renderXml(xml, Ui.dp(this, 180), 0) : null;
+            if (!Vec.parse(xml).ok()) return null;
+            return onBoard(Vec.renderXml(xml, Ui.dp(this, 180), 0), Ui.dp(this, 18));
         }, bmp -> {
             if (bmp == null) { Ui.toast(this, "Vektör değil"); return; }
             ImageView iv = new ImageView(this);
