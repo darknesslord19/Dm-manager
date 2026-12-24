@@ -68,23 +68,75 @@ final class ApkEdit {
         replaceRaw(apk, entry, bytes, out);
     }
 
-    /** Tek bir zip girdisini değiştirir; diğer tüm girdiler olduğu gibi kalır (java.nio zipfs, güvenilir). */
+    /** Tek bir zip girdisini değiştirir; diğerleri yeniden yazılır ama içerik aynı kalır. Android'de zipfs yok, elle kopya. */
     static void replaceRaw(File apk, String entry, byte[] data, File out) throws Exception {
-        java.nio.file.Files.copy(apk.toPath(), out.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        try (java.nio.file.FileSystem fs = java.nio.file.FileSystems.newFileSystem(out.toPath(), (ClassLoader) null)) {
-            java.nio.file.Path p = fs.getPath(entry);
-            if (p.getParent() != null) java.nio.file.Files.createDirectories(p.getParent());
-            java.nio.file.Files.write(p, data);
+        byte[] buf = new byte[65536];
+        try (java.util.zip.ZipFile zin = new java.util.zip.ZipFile(apk);
+             java.util.zip.ZipOutputStream zout = new java.util.zip.ZipOutputStream(
+                     new java.io.BufferedOutputStream(new java.io.FileOutputStream(out)))) {
+            Set<String> seen = new HashSet<>();
+            Enumeration<? extends java.util.zip.ZipEntry> en = zin.entries();
+            while (en.hasMoreElements()) {
+                java.util.zip.ZipEntry e = en.nextElement();
+                if (!seen.add(e.getName())) continue;
+                copyEntry(zin, zout, e, e.getName(), e.getName().equals(entry) ? data : null, buf);
+            }
         }
+        verifyZip(out);
     }
 
-    /** Arşiv/APK içindeki bir girdiyi yeniden adlandırır (java.nio zipfs). */
+    /** Arşiv/APK içindeki bir girdiyi yeniden adlandırır (elle kopya). */
     static void renameEntry(File apk, String oldEntry, String newEntry, File out) throws Exception {
-        java.nio.file.Files.copy(apk.toPath(), out.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        try (java.nio.file.FileSystem fs = java.nio.file.FileSystems.newFileSystem(out.toPath(), (ClassLoader) null)) {
-            java.nio.file.Path np = fs.getPath(newEntry);
-            if (np.getParent() != null) java.nio.file.Files.createDirectories(np.getParent());
-            java.nio.file.Files.move(fs.getPath(oldEntry), np, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        byte[] buf = new byte[65536];
+        try (java.util.zip.ZipFile zin = new java.util.zip.ZipFile(apk);
+             java.util.zip.ZipOutputStream zout = new java.util.zip.ZipOutputStream(
+                     new java.io.BufferedOutputStream(new java.io.FileOutputStream(out)))) {
+            Set<String> seen = new HashSet<>();
+            Enumeration<? extends java.util.zip.ZipEntry> en = zin.entries();
+            while (en.hasMoreElements()) {
+                java.util.zip.ZipEntry e = en.nextElement();
+                String name = e.getName().equals(oldEntry) ? newEntry : e.getName();
+                if (!seen.add(name)) continue;
+                copyEntry(zin, zout, e, name, null, buf);
+            }
+        }
+        verifyZip(out);
+    }
+
+    /** Bir girdiyi çıktıya yazar; replacement!=null ise içerik onunla değiştirilir. STORED girdiler STORED kalır. */
+    private static void copyEntry(java.util.zip.ZipFile zin, java.util.zip.ZipOutputStream zout,
+                                  java.util.zip.ZipEntry e, String name, byte[] replacement, byte[] buf) throws IOException {
+        boolean stored = e.getMethod() == java.util.zip.ZipEntry.STORED;
+        java.util.zip.ZipEntry ne = new java.util.zip.ZipEntry(name);
+        ne.setMethod(stored ? java.util.zip.ZipEntry.STORED : java.util.zip.ZipEntry.DEFLATED);
+        if (e.getTime() >= 0) ne.setTime(e.getTime());
+        if (replacement != null) {
+            if (stored) {
+                java.util.zip.CRC32 c = new java.util.zip.CRC32();
+                c.update(replacement);
+                ne.setSize(replacement.length);
+                ne.setCompressedSize(replacement.length);
+                ne.setCrc(c.getValue());
+            }
+            zout.putNextEntry(ne);
+            zout.write(replacement);
+        } else {
+            if (stored) {
+                ne.setSize(e.getSize());
+                ne.setCompressedSize(e.getSize());
+                ne.setCrc(e.getCrc());
+            }
+            zout.putNextEntry(ne);
+            if (!e.isDirectory()) try (InputStream in = zin.getInputStream(e)) {
+                for (int n; (n = in.read(buf)) > 0; ) zout.write(buf, 0, n);
+            }
+        }
+        zout.closeEntry();
+    }
+
+    private static void verifyZip(File f) throws IOException {
+        try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(f)) {
+            if (z.size() <= 0) throw new IOException("Çıktı arşivi boş");
         }
     }
 
