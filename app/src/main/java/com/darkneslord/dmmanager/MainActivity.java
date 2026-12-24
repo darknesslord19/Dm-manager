@@ -841,9 +841,64 @@ public class MainActivity extends BaseActivity {
         else if (entry.matches("classes\\d*\\.dex")) openWith(archive, entry);
         else if (entry.equals("AndroidManifest.xml")) editManifest(archive);
         else if (Pane.ext(entry).equals("xml") && entry.startsWith("res/"))
-            Ui.task(this, () -> ApkEdit.xml(archive, entry), s -> { if (s != null) mono(i.name, s); });
+            xmlOpen(archive, entry, i.name);
         else return false;
         return true;
+    }
+
+    /** APK içi res/*.xml için "İle aç" menüsü: metin / resim / Xml2Svg / Xml2Png. */
+    private void xmlOpen(File archive, String entry, String name) {
+        Ui.list(this, "İle aç", Arrays.asList("Metin / Geri derleme", "Resmi görüntüle", "Xml2Svg", "Xml2Png"), k -> {
+            if (k == 0) Ui.task(this, () -> ApkEdit.xml(archive, entry), s -> { if (s != null) mono(name, s); });
+            else if (k == 1) xmlImage(archive, entry, name);
+            else if (k == 2) xmlExport(archive, entry, name, 0);
+            else Ui.ask(this, "Boyut (px)", "192", sz -> {
+                int size;
+                try { size = Integer.parseInt(sz.trim()); } catch (Exception e) { size = 192; }
+                xmlExport(archive, entry, name, size < 1 ? 192 : size);
+            });
+        });
+    }
+
+    private void xmlImage(File archive, String entry, String name) {
+        Ui.task(this, () -> {
+            Vec.Vector v = Vec.parse(Vec.entryXml(archive, entry));
+            return v.ok() ? Vec.render(v, Ui.dp(this, 180), 0) : null;
+        }, bmp -> {
+            if (bmp == null) { Ui.toast(this, "Vektör değil"); return; }
+            ImageView iv = new ImageView(this);
+            iv.setImageBitmap(bmp);
+            iv.setAdjustViewBounds(true);
+            int pad = Ui.dp(this, 24);
+            iv.setPadding(pad, pad, pad, pad);
+            new AlertDialog.Builder(this).setTitle(name).setView(iv).setPositiveButton("Kapat", null).show();
+        });
+    }
+
+    /** size==0 ise SVG, değilse PNG olarak DMManager/Icons altına yazar. */
+    private void xmlExport(File archive, String entry, String name, int size) {
+        Ui.task(this, () -> {
+            Vec.Vector v = Vec.parse(Vec.entryXml(archive, entry));
+            if (!v.ok()) return null;
+            File dir = new File(android.os.Environment.getExternalStorageDirectory(), "DMManager/Icons");
+            dir.mkdirs();
+            if (size == 0) {
+                File f = Engine.unique(dir, base(name) + ".svg");
+                Engine.write(f, Vec.toSvg(v), false);
+                return f;
+            }
+            android.graphics.Bitmap b = Vec.render(v, size, 0);
+            File f = Engine.unique(dir, base(name) + ".png");
+            try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) {
+                b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, o);
+            }
+            return f;
+        }, f -> { if (f == null) Ui.toast(this, "Vektör değil"); else Ui.message(this, "Kaydedildi", f.getAbsolutePath()); });
+    }
+
+    private static String base(String n) {
+        int d = n.lastIndexOf('.');
+        return (d > 0 ? n.substring(0, d) : n).replaceAll("[\\\\/:*?\"<>|]", "_");
     }
 
     private void editManifest(File apk) {

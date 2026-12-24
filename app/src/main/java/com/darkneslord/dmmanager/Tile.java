@@ -80,6 +80,37 @@ final class Tile extends FrameLayout {
         Context c = getContext().getApplicationContext();
         if (i.dir) { folder(); return; }
         String e = Pane.ext(i.name), key = i.path + ":" + i.time + ":" + i.size;
+        if (i.archived && isImage(i.name)) {                 // APK içi resim/mipmap
+            picture();
+            Ui.image(icon, "ax:" + key, () -> {
+                try (java.io.InputStream in = Engine.open(new File(i.path))) {
+                    byte[] b = Engine.readUpTo(in, 2 * 1024 * 1024);
+                    return BitmapFactory.decodeByteArray(b, 0, b.length);
+                } catch (Exception ex) { return null; }
+            });
+            return;
+        }
+        if (i.archived && e.equals("xml")) {                 // APK içi vektör XML
+            File arch = Engine.archiveOf(i.path);
+            if (arch != null && Pane.ext(arch.getName()).equals("apk")) {
+                String entry = i.path.substring(arch.getPath().length() + 1);
+                boolean drawable = entry.contains("res/drawable") || entry.contains("res/mipmap") || entry.contains("res/color");
+                picture();
+                int p = size / 7;
+                icon.setPadding(p, p, p, p);
+                icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                Ui.image(icon, "vx:" + key, () -> {
+                    if (drawable) {
+                        try {
+                            Vec.Vector v = Vec.parse(Vec.entryXml(arch, entry));
+                            if (v.ok()) return Vec.render(v, 96, 0);
+                        } catch (Exception ignored) { }
+                    }
+                    return Ui.bitmap(Ui.icon(c, R.drawable.i_code, 0xff673ab7), 96);
+                });
+                return;
+            }
+        }
         if (!i.archived && e.equals("apk")) {
             picture();
             Ui.image(icon, key, () -> {
