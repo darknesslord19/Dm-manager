@@ -205,6 +205,9 @@ final class Protect {
     private static final String HP = "Lcom/darkneslord/Hp;";
     private static final Pattern LOADURL = Pattern.compile(
             "^(\\s*)invoke-virtual(/range)?\\s*\\{([^}]*)\\},\\s*L[^;]*;->loadUrl\\(Ljava/lang/String;(Ljava/util/Map;)?\\)V\\s*$");
+    private static final Pattern ASSETOPEN = Pattern.compile(
+            "^\\s*invoke-virtual(/range)?\\s*\\{[^}]*\\},\\s*Landroid/content/res/AssetManager;->open\\(Ljava/lang/String;I?\\)Ljava/io/InputStream;\\s*$");
+    private static final Pattern MRO = Pattern.compile("^(\\s*)move-result-object\\s+([vp]\\d+)\\s*$");
 
     /** assets içindeki *.html dosyalarını AES ile şifreler; WebView yüklemesine çözücü istemci enjekte eder.
      *  {şifrelenen html sayısı, hook sayısı} döner. */
@@ -238,17 +241,20 @@ final class Protect {
 
         // 2) WebView.loadUrl çağrılarına hook enjekte et + Hp sınıfını ekle
         File zip = new File(dir, "hp_" + System.nanoTime() + ".zip");
-        int hooks = 0;
+        int hooks = 0, idx = 0;
         try (ZipOutputStream zo = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(zip)))) {
             for (String type : dex.classes()) {
                 if (type.equals(HP)) continue;
                 String smali = dex.smali(type);
-                if (!smali.contains("->loadUrl(Ljava/lang/String;")) continue;
+                boolean hasLoad = smali.contains("->loadUrl(Ljava/lang/String;");
+                boolean hasOpen = smali.contains("Landroid/content/res/AssetManager;->open(Ljava/lang/String;");
+                if (!hasLoad && !hasOpen) continue;
                 int[] c = {0};
                 String out = hookLoadUrl(smali, c);
+                out = hookAssetOpen(out, c);
                 if (c[0] > 0) {
                     hooks += c[0];
-                    zo.putNextEntry(new ZipEntry("h" + hooks + ".smali"));
+                    zo.putNextEntry(new ZipEntry("h" + (idx++) + ".smali"));
                     zo.write(out.getBytes(StandardCharsets.UTF_8));
                     zo.closeEntry();
                 }
@@ -298,6 +304,32 @@ final class Protect {
         return java.util.Arrays.equals(new String(d, StandardCharsets.UTF_8).getBytes(StandardCharsets.UTF_8), d);
     }
 
+    /** Her AssetManager.open(...) sonucunu Hp.ds ile sarar (okunduğunda şifre çözülür). */
+    private static String hookAssetOpen(String smali, int[] count) {
+        String[] lines = smali.split("\n", -1);
+        StringBuilder sb = new StringBuilder();
+        boolean pending = false; // en son AssetManager.open görüldü, move-result-object bekleniyor
+        for (String line : lines) {
+            sb.append(line).append('\n');
+            if (pending) {
+                Matcher mm = MRO.matcher(line);
+                String t = line.trim();
+                if (mm.matches()) {
+                    String indent = mm.group(1), reg = mm.group(2);
+                    sb.append(indent).append("invoke-static/range {").append(reg).append(" .. ").append(reg)
+                            .append("}, ").append(HP).append("->ds(Ljava/io/InputStream;)Ljava/io/InputStream;\n");
+                    sb.append(indent).append("move-result-object ").append(reg).append('\n');
+                    count[0]++;
+                    pending = false;
+                } else if (!t.isEmpty() && !t.startsWith(".") && !t.startsWith(":")) {
+                    pending = false; // gerçek bir komut ama move-result-object değil → vazgeç
+                } // .line/.local/boş/etiket → beklemeye devam
+            }
+            if (ASSETOPEN.matcher(line).matches()) pending = true;
+        }
+        return sb.toString();
+    }
+
     private static byte[] aesEncrypt(byte[] data, byte[] key) throws Exception {
         javax.crypto.Cipher c = javax.crypto.Cipher.getInstance("AES/ECB/PKCS5Padding");
         c.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(key, "AES"));
@@ -325,6 +357,26 @@ final class Protect {
                 + "    invoke-virtual {v0, v1, v3, v2}, Ljava/io/ByteArrayOutputStream;->write([BII)V\n    goto :loop\n"
                 + "    :done\n    invoke-virtual {v0}, Ljava/io/ByteArrayOutputStream;->toByteArray()[B\n    move-result-object v0\n"
                 + "    return-object v0\n.end method\n\n"
+                + ".method public static ds(Ljava/io/InputStream;)Ljava/io/InputStream;\n    .registers 7\n"
+                + "    :try_start\n    const/4 v0, 0x4\n    new-array v1, v0, [B\n    const/4 v2, 0x0\n"
+                + "    :rl\n    if-ge v2, v0, :rd\n    sub-int v3, v0, v2\n"
+                + "    invoke-virtual {p0, v1, v2, v3}, Ljava/io/InputStream;->read([BII)I\n    move-result v3\n"
+                + "    if-ltz v3, :rd\n    add-int/2addr v2, v3\n    goto :rl\n    :rd\n"
+                + "    const/4 v3, 0x4\n    if-ne v2, v3, :plain\n"
+                + "    const/4 v3, 0x0\n    aget-byte v4, v1, v3\n    const/16 v5, 0x44\n    if-ne v4, v5, :plain\n"
+                + "    const/4 v3, 0x1\n    aget-byte v4, v1, v3\n    const/16 v5, 0x4d\n    if-ne v4, v5, :plain\n"
+                + "    const/4 v3, 0x2\n    aget-byte v4, v1, v3\n    const/16 v5, 0x48\n    if-ne v4, v5, :plain\n"
+                + "    const/4 v3, 0x3\n    aget-byte v4, v1, v3\n    const/16 v5, 0x31\n    if-ne v4, v5, :plain\n"
+                + "    invoke-static {p0}, " + HP + "->rd(Ljava/io/InputStream;)[B\n    move-result-object v0\n"
+                + "    invoke-static {v0}, " + HP + "->dec([B)[B\n    move-result-object v0\n"
+                + "    new-instance v1, Ljava/io/ByteArrayInputStream;\n    invoke-direct {v1, v0}, Ljava/io/ByteArrayInputStream;-><init>([B)V\n"
+                + "    return-object v1\n    :plain\n"
+                + "    new-instance v3, Ljava/io/ByteArrayInputStream;\n    const/4 v4, 0x0\n"
+                + "    invoke-direct {v3, v1, v4, v2}, Ljava/io/ByteArrayInputStream;-><init>([BII)V\n"
+                + "    new-instance v4, Ljava/io/SequenceInputStream;\n"
+                + "    invoke-direct {v4, v3, p0}, Ljava/io/SequenceInputStream;-><init>(Ljava/io/InputStream;Ljava/io/InputStream;)V\n"
+                + "    return-object v4\n    :try_end\n    :catch\n    move-exception v0\n    return-object p0\n"
+                + "    .catch Ljava/lang/Exception; {:try_start .. :try_end} :catch\n.end method\n\n"
                 + ".method public static dec([B)[B\n    .registers 6\n"
                 + "    const-string v0, \"" + keyB64 + "\"\n    const/4 v1, 0x0\n"
                 + "    invoke-static {v0, v1}, Landroid/util/Base64;->decode(Ljava/lang/String;I)[B\n    move-result-object v0\n"
