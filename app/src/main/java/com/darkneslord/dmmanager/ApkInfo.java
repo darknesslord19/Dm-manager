@@ -11,6 +11,27 @@ import java.util.zip.ZipFile;
 final class ApkInfo {
     private ApkInfo() { }
 
+    /** PackageManager imzasız APK'yı okuyamazsa manifest'ten temel bilgiler: {paket, sürümAdı, sürümKodu, minSdk, targetSdk, etiket}. */
+    static String[] basic(File apk) {
+        try {
+            String xml = ApkEdit.xml(apk, "AndroidManifest.xml");
+            String pkg = attr(xml, "<manifest\\b[^>]*\\bpackage=\"([^\"]+)\"");
+            String vn = attr(xml, "\\bandroid:versionName=\"([^\"]+)\"");
+            String vc = attr(xml, "\\bandroid:versionCode=\"([^\"]+)\"");
+            String min = attr(xml, "\\bandroid:minSdkVersion=\"([^\"]+)\"");
+            String tgt = attr(xml, "\\bandroid:targetSdkVersion=\"([^\"]+)\"");
+            String label = attr(xml, "<application\\b[^>]*\\bandroid:label=\"([^\"]+)\"");
+            if (label == null || label.startsWith("@") || label.startsWith("0x")) label = apk.getName().replaceAll("(?i)\\.apk$", "");
+            return new String[]{pkg == null ? "?" : pkg, vn == null ? "?" : vn, vc == null ? "?" : vc,
+                    min == null ? "0" : min, tgt == null ? "0" : tgt, label};
+        } catch (Exception e) { return null; }
+    }
+
+    private static String attr(String s, String regex) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(regex).matcher(s);
+        return m.find() ? m.group(1) : null;
+    }
+
     static String schemes(File apk) {
         List<String> r = new ArrayList<>();
         try (ZipFile z = new ZipFile(apk)) {

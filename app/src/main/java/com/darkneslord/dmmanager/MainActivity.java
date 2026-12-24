@@ -578,48 +578,69 @@ public class MainActivity extends BaseActivity {
         }
     }
 
+    private static int parseInt(String s) {
+        try { return Integer.parseInt(s.trim()); } catch (Exception e) { return 0; }
+    }
+
     private void apkDialog(Pane p, Engine.Item item) {
         PackageManager pm = getPackageManager();
         Ui.task(this, () -> {
-            PackageInfo info = pm.getPackageArchiveInfo(item.path, PackageManager.GET_SIGNING_CERTIFICATES);
-            if (info == null || info.applicationInfo == null) throw new java.io.IOException("APK okunamadı");
-            info.applicationInfo.sourceDir = item.path;
-            info.applicationInfo.publicSourceDir = item.path;
-            String signer = "İmzasız veya okunamadı";
-            if (info.signingInfo != null) {
-                Signature[] sigs = info.signingInfo.getApkContentsSigners();
-                if (sigs != null && sigs.length > 0)
-                    signer = Engine.hex(MessageDigest.getInstance("SHA-256").digest(sigs[0].toByteArray()));
-            }
             File file = new File(item.path);
-            Object[] r = {info, String.valueOf(info.applicationInfo.loadLabel(pm)), info.applicationInfo.loadIcon(pm), signer,
-                    ApkInfo.schemes(file), ApkInfo.protection(file)};
+            PackageInfo info = pm.getPackageArchiveInfo(item.path, PackageManager.GET_SIGNING_CERTIFICATES);
+            String label, pkg, verName, verCode, tsdk, msdk, sha = "";
+            Drawable ic;
+            if (info != null && info.applicationInfo != null) {
+                info.applicationInfo.sourceDir = item.path;
+                info.applicationInfo.publicSourceDir = item.path;
+                label = String.valueOf(info.applicationInfo.loadLabel(pm));
+                ic = info.applicationInfo.loadIcon(pm);
+                pkg = info.packageName;
+                verName = String.valueOf(info.versionName);
+                verCode = String.valueOf(info.getLongVersionCode());
+                tsdk = ApkInfo.android(info.applicationInfo.targetSdkVersion);
+                msdk = ApkInfo.android(info.applicationInfo.minSdkVersion);
+                if (info.signingInfo != null) {
+                    Signature[] sigs = info.signingInfo.getApkContentsSigners();
+                    if (sigs != null && sigs.length > 0)
+                        sha = Engine.hex(MessageDigest.getInstance("SHA-256").digest(sigs[0].toByteArray()));
+                }
+            } else {
+                // İmzasız/doğrulanamayan APK: manifest'ten oku (ARSCLib), yine de göster.
+                String[] b = ApkInfo.basic(file);
+                if (b == null) throw new java.io.IOException("APK okunamadı");
+                pkg = b[0]; verName = b[1]; verCode = b[2];
+                msdk = ApkInfo.android(parseInt(b[3])); tsdk = ApkInfo.android(parseInt(b[4])); label = b[5];
+                ic = pm.getDefaultActivityIcon();
+            }
+            String schemes = ApkInfo.schemes(file);
+            Object[] r = {label, verName, pkg, verCode, tsdk, msdk, schemes, ApkInfo.protection(file), ic, sha};
             return r;
         }, r -> {
             if (r == null) return;
-            PackageInfo info = (PackageInfo) r[0];
+            String label = (String) r[0], verName = (String) r[1], pkg = (String) r[2], verCode = (String) r[3];
+            String tsdk = (String) r[4], msdk = (String) r[5], schemes = (String) r[6], protection = (String) r[7];
+            Drawable ic = (Drawable) r[8]; String sha = (String) r[9];
             LinearLayout box = Ui.column(this);
             LinearLayout head = Ui.row(this);
             Ui.pad(head, 12, 15, 15, 9);
             ImageView icon = new ImageView(this);
-            icon.setImageDrawable((Drawable) r[2]);
+            icon.setImageDrawable(ic);
             Ui.ripple(icon);
-            icon.setOnClickListener(v -> iconExtract(new File(item.path), (String) r[1], (Drawable) r[2]));   // simgeye dokun → çıkar
+            icon.setOnClickListener(v -> iconExtract(new File(item.path), label, ic));   // simgeye dokun → çıkar
             head.addView(icon, Ui.dp(this, 48), Ui.dp(this, 48));
             LinearLayout names = Ui.column(this);
             Ui.pad(names, 10, 0, 0, 0);
-            TextView title = Ui.text(this, (String) r[1], 20, Ui.tx(this));
-            title.setOnClickListener(v -> copy("Uygulama adı", (String) r[1]));
+            TextView title = Ui.text(this, label, 20, Ui.tx(this));
+            title.setOnClickListener(v -> copy("Uygulama adı", label));
             names.addView(title);
-            TextView version = Ui.text(this, String.valueOf(info.versionName), 13, Ui.mu(this));
-            version.setOnClickListener(v -> copy("Sürüm", String.valueOf(info.versionName)));
+            TextView version = Ui.text(this, verName, 13, Ui.mu(this));
+            version.setOnClickListener(v -> copy("Sürüm", verName));
             names.addView(version);
             head.addView(names);
             box.addView(head);
-            String[] rows = {"Paket ismi", info.packageName, "Sürüm kodu", String.valueOf(info.getLongVersionCode()),
-                    "Dosya boyutu", Ui.mt(item.size), "İmzalandı", (String) r[4], "Koruma", (String) r[5],
-                    "Hedef SDK", ApkInfo.android(info.applicationInfo.targetSdkVersion),
-                    "Minimum SDK", ApkInfo.android(info.applicationInfo.minSdkVersion)};
+            String[] rows = {"Paket ismi", pkg, "Sürüm kodu", verCode,
+                    "Dosya boyutu", Ui.mt(item.size), "İmzalandı", schemes, "Koruma", protection,
+                    "Hedef SDK", tsdk, "Minimum SDK", msdk};
             for (int i = 0; i < rows.length; i += 2) {
                 String key = rows[i], value = rows[i + 1];
                 LinearLayout line = Ui.row(this);
@@ -633,7 +654,7 @@ public class MainActivity extends BaseActivity {
                 if (key.equals("İmzalandı")) {
                     // İmzaya dokununca ayrıntılar (SHA-256 dahil) açılır, uzun basınca SHA-256 kopyalanır.
                     line.setOnClickListener(x -> SignInfo.open(this, new File(item.path)));
-                    line.setOnLongClickListener(x -> { copy("İmza (SHA-256)", (String) r[3]); return true; });
+                    line.setOnLongClickListener(x -> { copy("İmza (SHA-256)", sha); return true; });
                 } else line.setOnClickListener(x -> copy(key, value));
                 box.addView(line);
             }
