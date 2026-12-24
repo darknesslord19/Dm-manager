@@ -480,6 +480,9 @@ final class DexEdit {
         return new ArrayList<>(where.subMap("L" + key, "L" + key + '\uffff').keySet());
     }
 
+    /** İlk (ana) dex adı; yeni eklenen sınıflar buraya konur. */
+    String mainDex() { return files.keySet().iterator().next(); }
+
     void create(String type, String dexName, File dir) throws Exception {
         if (where.containsKey(type)) throw new IOException("Bu sınıf zaten var");
         String text = ".class public " + type + "\n.super Ljava/lang/Object;\n\n# direct methods\n"

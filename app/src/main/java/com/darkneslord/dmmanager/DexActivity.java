@@ -216,6 +216,7 @@ public class DexActivity extends BaseActivity {
             add(SECTION, "İşlev", null);
             action(R.drawable.i_search, "Yeni bir arama başlat", () -> search(false));
             action(R.drawable.g_scan, "Reklamsız + Premium (otomatik)", this::autoPatch);
+            action(R.drawable.g_lock, "Tüm string'leri şifrele (koru)", this::encryptStrings);
             gridRow(new int[]{R.drawable.g_regex, R.drawable.g_scan, R.drawable.g_inject},
                     new String[]{"Hazır Regex", "Anahtar kelime", "Eklenen sınıf"},
                     new Runnable[]{this::library, this::scanFlow, this::injectFlow});
@@ -1083,6 +1084,21 @@ public class DexActivity extends BaseActivity {
                 });
             });
         });
+    }
+
+    /** Tüm const-string literalini şifreler + çalışma anında çözen sınıfı enjekte eder. */
+    private void encryptStrings() {
+        if (dex == null) return;
+        Ui.confirm(this, "Tüm string'leri şifrele (koru)",
+                "Tüm metin sabitleri şifrelenir ve çalışma anında çözen kod eklenir; decompile edince linkler/metinler görünmez. Kaydedene kadar APK'ya yazılmaz.\n\nBüyük uygulamada yavaş olabilir; imza/bütünlük kontrolü yapan bazı uygulamaları bozabilir. Önce yedek al.", "Başlat", () ->
+            Ui.task(this, () -> DexTools.encryptStrings(dex, getCacheDir()), n -> {
+                if (n == null) return;
+                found = null;
+                fill();
+                Ui.message(this, "String şifreleme", n == 0
+                        ? "Şifrelenecek metin sabiti bulunamadı."
+                        : n + " metin şifrelendi, çözücü sınıf eklendi.\n\nAPK'ya yazmak için Kaydet (kutu) düğmesine bas, sonra imzala."));
+            }));
     }
 
     /** Regex kütüphanesinden bir ifadeyi tüm sınıflara ya da mevcut arama sonuçlarına uygular. */
