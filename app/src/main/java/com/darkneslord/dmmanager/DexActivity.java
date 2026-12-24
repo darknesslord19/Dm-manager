@@ -1116,9 +1116,25 @@ public class DexActivity extends BaseActivity {
             return;
         }
         Ui.list(this, "Koruma araçları", java.util.Arrays.asList(
-                "İmza kilidi (anti-tamper)"), i -> {
+                "İmza kilidi (anti-tamper)",
+                "Assets HTML şifrele (çalışır kalır)"), i -> {
             if (i == 0) signatureLock();
+            else if (i == 1) htmlEncrypt();
         });
+    }
+
+    private void htmlEncrypt() {
+        Ui.confirm(this, "Assets HTML şifrele",
+                "assets içindeki .html/.htm dosyaları AES ile şifrelenir (decompile edince okunmaz). WebView'in loadUrl çağrısından önce çözücü istemci enjekte edilir; sayfa açılınca şifre çözülüp gösterilir — yani çalışmaya devam eder.\n\nTek-WebView'li kabuk uygulamalarda sağlam çalışır. Uygulamanın kendi WebViewClient'i varsa (onPageFinished vb.) bizimki onu geçersiz kılabilir. Önce yedek al ve bir APK'da test et.",
+                "Şifrele", () -> Ui.task(this, () -> Protect.encryptAssetsHtml(dex, getCacheDir()), r -> {
+                    if (r == null) return;
+                    found = null;
+                    fill();
+                    String msg = r[0] + " html şifrelendi, " + r[1] + " WebView yüklemesine çözücü eklendi.";
+                    if (r[1] == 0) msg += "\n\n⚠️ Hiç WebView.loadUrl bulunamadı — sayfa şifreli kalır ama çözücü tetiklenmeyebilir. Uygulama assets HTML'ini farklı yüklüyorsa haber ver.";
+                    msg += "\n\nKaydet (kutu) → aynı şekilde imzala.";
+                    Ui.message(this, "HTML koruma", msg);
+                }));
     }
 
     private void signatureLock() {

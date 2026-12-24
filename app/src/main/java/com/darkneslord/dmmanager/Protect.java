@@ -4,11 +4,14 @@ import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
 /** APK sertleştirme (hardening): imza kilidi (anti-tamper) vb. Enjekte edilen smali cihazda assemble edilir. */
@@ -189,5 +192,161 @@ final class Protect {
         byte[] b = new byte[n];
         for (int i = 0; i < n; i++) b[i] = (byte) Integer.parseInt(h.substring(i * 2, i * 2 + 2), 16);
         return b;
+    }
+
+    // ================= assets HTML şifreleme (çalışır kalır) =================
+
+    private static final String HP = "Lcom/darkneslord/Hp;";
+    private static final Pattern LOADURL = Pattern.compile(
+            "^(\\s*)invoke-virtual(/range)?\\s*\\{([^}]*)\\},\\s*L[^;]*;->loadUrl\\(Ljava/lang/String;(Ljava/util/Map;)?\\)V\\s*$");
+
+    /** assets içindeki *.html dosyalarını AES ile şifreler; WebView yüklemesine çözücü istemci enjekte eder.
+     *  {şifrelenen html sayısı, hook sayısı} döner. */
+    static int[] encryptAssetsHtml(DexEdit dex, File dir) throws Exception {
+        // 1) assets/*.html topla + şifrele
+        byte[] key = new byte[16];
+        new java.security.SecureRandom().nextBytes(key);
+        String keyB64 = android.util.Base64.encodeToString(key, android.util.Base64.NO_WRAP);
+        List<String> targets = new ArrayList<>();
+        try (ZipFile z = new ZipFile(dex.source)) {
+            for (ZipEntry e : java.util.Collections.list(z.entries())) {
+                String n = e.getName();
+                if (e.isDirectory() || !n.startsWith("assets/")) continue;
+                String low = n.toLowerCase(java.util.Locale.ROOT);
+                if (!low.endsWith(".html") && !low.endsWith(".htm")) continue;
+                byte[] plain;
+                try (InputStream in = z.getInputStream(e)) { plain = Engine.readUpTo(in, 16 << 20); }
+                if (plain.length >= 4 && plain[0] == 'D' && plain[1] == 'M' && plain[2] == 'H' && plain[3] == '1') continue; // zaten şifreli
+                dex.extraEntries.put(n, aesEncrypt(plain, key));
+                targets.add(n);
+            }
+        }
+        if (targets.isEmpty()) throw new IOException("assets içinde .html/.htm dosyası bulunamadı.");
+
+        // 2) WebView.loadUrl çağrılarına hook enjekte et + Hp sınıfını ekle
+        File zip = new File(dir, "hp_" + System.nanoTime() + ".zip");
+        int hooks = 0;
+        try (ZipOutputStream zo = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(zip)))) {
+            for (String type : dex.classes()) {
+                if (type.equals(HP)) continue;
+                String smali = dex.smali(type);
+                if (!smali.contains("->loadUrl(Ljava/lang/String;")) continue;
+                int[] c = {0};
+                String out = hookLoadUrl(smali, c);
+                if (c[0] > 0) {
+                    hooks += c[0];
+                    zo.putNextEntry(new ZipEntry("h" + hooks + ".smali"));
+                    zo.write(out.getBytes(StandardCharsets.UTF_8));
+                    zo.closeEntry();
+                }
+            }
+            zo.putNextEntry(new ZipEntry("Hp.smali"));
+            zo.write(hpClass(keyB64).getBytes(StandardCharsets.UTF_8));
+            zo.closeEntry();
+        }
+        try { dex.importSmali(zip, dex.mainDex(), dir); }
+        finally { zip.delete(); }
+        return new int[]{targets.size(), hooks};
+    }
+
+    /** Her WebView.loadUrl'den hemen önce Hp.hook(webview) çağrısı ekler. */
+    private static String hookLoadUrl(String smali, int[] count) {
+        String[] lines = smali.split("\n", -1);
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < lines.length; i++) {
+            Matcher m = LOADURL.matcher(lines[i]);
+            if (m.matches()) {
+                String indent = m.group(1);
+                boolean range = m.group(2) != null;
+                String regs = m.group(3).trim();
+                String first = regs.split("[,\\s]+")[0].trim();
+                if (range) sb.append(indent).append("invoke-static/range {").append(first).append(" .. ").append(first)
+                        .append("}, ").append(HP).append("->hook(Landroid/webkit/WebView;)V\n");
+                else sb.append(indent).append("invoke-static {").append(first).append("}, ")
+                        .append(HP).append("->hook(Landroid/webkit/WebView;)V\n");
+                count[0]++;
+            }
+            sb.append(lines[i]);
+            if (i < lines.length - 1) sb.append('\n');
+        }
+        return sb.toString();
+    }
+
+    private static byte[] aesEncrypt(byte[] data, byte[] key) throws Exception {
+        javax.crypto.Cipher c = javax.crypto.Cipher.getInstance("AES/ECB/PKCS5Padding");
+        c.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(key, "AES"));
+        byte[] enc = c.doFinal(data);
+        byte[] out = new byte[enc.length + 4];
+        out[0] = 'D'; out[1] = 'M'; out[2] = 'H'; out[3] = '1'; // şifreli işareti
+        System.arraycopy(enc, 0, out, 4, enc.length);
+        return out;
+    }
+
+    /** WebViewClient alt sınıfı: şifreli .html asset isteklerini çözüp döndürür; gömülü AES anahtarı. */
+    private static String hpClass(String keyB64) {
+        return ".class public " + HP + "\n.super Landroid/webkit/WebViewClient;\n\n"
+                + ".method public constructor <init>()V\n    .registers 1\n"
+                + "    invoke-direct {p0}, Landroid/webkit/WebViewClient;-><init>()V\n    return-void\n.end method\n\n"
+                + ".method public static hook(Landroid/webkit/WebView;)V\n    .registers 2\n"
+                + "    new-instance v0, " + HP + "\n    invoke-direct {v0}, " + HP + "-><init>()V\n"
+                + "    invoke-virtual {p0, v0}, Landroid/webkit/WebView;->setWebViewClient(Landroid/webkit/WebViewClient;)V\n"
+                + "    return-void\n.end method\n\n"
+                + ".method public static rd(Ljava/io/InputStream;)[B\n    .registers 5\n"
+                + "    new-instance v0, Ljava/io/ByteArrayOutputStream;\n    invoke-direct {v0}, Ljava/io/ByteArrayOutputStream;-><init>()V\n"
+                + "    const/16 v1, 0x1000\n    new-array v1, v1, [B\n"
+                + "    :loop\n    invoke-virtual {p0, v1}, Ljava/io/InputStream;->read([B)I\n    move-result v2\n"
+                + "    if-ltz v2, :done\n    const/4 v3, 0x0\n"
+                + "    invoke-virtual {v0, v1, v3, v2}, Ljava/io/ByteArrayOutputStream;->write([BII)V\n    goto :loop\n"
+                + "    :done\n    invoke-virtual {v0}, Ljava/io/ByteArrayOutputStream;->toByteArray()[B\n    move-result-object v0\n"
+                + "    return-object v0\n.end method\n\n"
+                + ".method public static dec([B)[B\n    .registers 6\n"
+                + "    const-string v0, \"" + keyB64 + "\"\n    const/4 v1, 0x0\n"
+                + "    invoke-static {v0, v1}, Landroid/util/Base64;->decode(Ljava/lang/String;I)[B\n    move-result-object v0\n"
+                + "    new-instance v1, Ljavax/crypto/spec/SecretKeySpec;\n    const-string v2, \"AES\"\n"
+                + "    invoke-direct {v1, v0, v2}, Ljavax/crypto/spec/SecretKeySpec;-><init>([BLjava/lang/String;)V\n"
+                + "    const-string v0, \"AES/ECB/PKCS5Padding\"\n"
+                + "    invoke-static {v0}, Ljavax/crypto/Cipher;->getInstance(Ljava/lang/String;)Ljavax/crypto/Cipher;\n    move-result-object v0\n"
+                + "    const/4 v2, 0x2\n    invoke-virtual {v0, v2, v1}, Ljavax/crypto/Cipher;->init(ILjava/security/Key;)V\n"
+                + "    invoke-virtual {v0, p0}, Ljavax/crypto/Cipher;->doFinal([B)[B\n    move-result-object v0\n"
+                + "    return-object v0\n.end method\n\n"
+                + ".method public shouldInterceptRequest(Landroid/webkit/WebView;Landroid/webkit/WebResourceRequest;)Landroid/webkit/WebResourceResponse;\n"
+                + "    .registers 12\n"
+                + "    :try_start\n"
+                + "    invoke-interface {p2}, Landroid/webkit/WebResourceRequest;->getUrl()Landroid/net/Uri;\n    move-result-object v0\n"
+                + "    invoke-virtual {v0}, Landroid/net/Uri;->toString()Ljava/lang/String;\n    move-result-object v0\n"
+                + "    const-string v1, \"/android_asset/\"\n"
+                + "    invoke-virtual {v0, v1}, Ljava/lang/String;->indexOf(Ljava/lang/String;)I\n    move-result v2\n"
+                + "    if-ltz v2, :pass\n"
+                + "    const-string v3, \".htm\"\n"
+                + "    invoke-virtual {v0, v3}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z\n    move-result v3\n"
+                + "    if-eqz v3, :pass\n"
+                + "    add-int/lit8 v2, v2, 0xf\n"
+                + "    invoke-virtual {v0, v2}, Ljava/lang/String;->substring(I)Ljava/lang/String;\n    move-result-object v0\n"
+                + "    const/16 v1, 0x3f\n"
+                + "    invoke-virtual {v0, v1}, Ljava/lang/String;->indexOf(I)I\n    move-result v2\n"
+                + "    if-ltz v2, :noq\n    const/4 v3, 0x0\n"
+                + "    invoke-virtual {v0, v3, v2}, Ljava/lang/String;->substring(II)Ljava/lang/String;\n    move-result-object v0\n"
+                + "    :noq\n"
+                + "    invoke-virtual {p1}, Landroid/webkit/WebView;->getContext()Landroid/content/Context;\n    move-result-object v1\n"
+                + "    invoke-virtual {v1}, Landroid/content/Context;->getAssets()Landroid/content/res/AssetManager;\n    move-result-object v1\n"
+                + "    invoke-virtual {v1, v0}, Landroid/content/res/AssetManager;->open(Ljava/lang/String;)Ljava/io/InputStream;\n    move-result-object v1\n"
+                + "    invoke-static {v1}, " + HP + "->rd(Ljava/io/InputStream;)[B\n    move-result-object v2\n"
+                + "    invoke-virtual {v1}, Ljava/io/InputStream;->close()V\n"
+                + "    array-length v3, v2\n    const/4 v4, 0x4\n    sub-int v5, v3, v4\n"
+                + "    invoke-static {v2, v4, v3}, Ljava/util/Arrays;->copyOfRange([BII)[B\n    move-result-object v2\n"
+                + "    invoke-static {v2}, " + HP + "->dec([B)[B\n    move-result-object v2\n"
+                + "    new-instance v3, Landroid/webkit/WebResourceResponse;\n"
+                + "    const-string v4, \"text/html\"\n    const-string v5, \"UTF-8\"\n"
+                + "    new-instance v6, Ljava/io/ByteArrayInputStream;\n    invoke-direct {v6, v2}, Ljava/io/ByteArrayInputStream;-><init>([B)V\n"
+                + "    invoke-direct {v3, v4, v5, v6}, Landroid/webkit/WebResourceResponse;-><init>(Ljava/lang/String;Ljava/lang/String;Ljava/io/InputStream;)V\n"
+                + "    return-object v3\n"
+                + "    :pass\n    :try_end\n"
+                + "    invoke-super {p0, p1, p2}, Landroid/webkit/WebViewClient;->shouldInterceptRequest(Landroid/webkit/WebView;Landroid/webkit/WebResourceRequest;)Landroid/webkit/WebResourceResponse;\n"
+                + "    move-result-object v0\n    return-object v0\n"
+                + "    :catch\n    move-exception v0\n"
+                + "    invoke-super {p0, p1, p2}, Landroid/webkit/WebViewClient;->shouldInterceptRequest(Landroid/webkit/WebView;Landroid/webkit/WebResourceRequest;)Landroid/webkit/WebResourceResponse;\n"
+                + "    move-result-object v0\n    return-object v0\n"
+                + "    .catch Ljava/lang/Exception; {:try_start .. :try_end} :catch\n"
+                + ".end method\n";
     }
 }

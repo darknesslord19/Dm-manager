@@ -47,6 +47,8 @@ final class DexEdit {
 
     /** Yapısı değişen (sınıf eklenen, silinen, adlandırılan) dex'ler ve yeni sınıflar. */
     private final Set<String> dirty = new HashSet<>(), touched = new HashSet<>();
+    /** Kaydederken APK'ya yazılacak ek/ham girişler (örn. şifreli assets). Yol -> baytlar. */
+    final Map<String, byte[]> extraEntries = new LinkedHashMap<>();
 
     private DexEdit(File source, boolean apk) {
         this.source = source;
@@ -398,7 +400,7 @@ final class DexEdit {
 
     boolean isChanged(String type) { return changed.containsKey(type) || touched.contains(type); }
 
-    int changes() { return changed.size() + dirty.size(); }
+    int changes() { return changed.size() + dirty.size() + extraEntries.size(); }
 
     String smali(String type) throws IOException {
         String t = texts.get(type);
@@ -633,6 +635,7 @@ final class DexEdit {
             }
         }
         if (apk) {
+            built.putAll(extraEntries);
             return ApkEdit.inPlace(source, tmp -> ApkEdit.saveEntries(source, built, tmp));
         }
         File out = Engine.unique(source.getParentFile(), source.getName().replaceAll("(?i)\\.dex$", "") + "_mod.dex");
