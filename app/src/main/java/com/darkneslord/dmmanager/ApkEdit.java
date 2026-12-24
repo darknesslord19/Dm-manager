@@ -54,17 +54,59 @@ final class ApkEdit {
         }
     }
 
-    /** APK içindeki herhangi bir ikili XML girdisini (metinden) yeniden derleyip yeni APK'ya yazar. */
+    /** APK içindeki herhangi bir ikili XML girdisini (metinden) yeniden derleyip yeni APK'ya yazar.
+     *  Tüm tabloyu yeniden serileştirmez (ağır modlu APK'larda çökmesin): sadece o girdiyi ham zip kopyasıyla değiştirir. */
     static void saveXml(File apk, String entry, String xml, File out) throws Exception {
+        byte[] bytes;
         try (ApkModule m = ApkModule.loadApkFile(apk)) {
             TableBlock table = m.getTableBlock();
             PackageBlock pkg = table == null ? null : mainPackage(table);
-            byte[] bytes = entry.equals(MANIFEST)
+            bytes = entry.equals(MANIFEST)
                     ? compileManifest(m, m.getAndroidManifest().getPackageBlock(), xml)
                     : compileXml(m, pkg, xml);
-            replace(m, entry, bytes);
-            write(m, out);
         }
+        replaceRaw(apk, entry, bytes, out);
+    }
+
+    /** Tek bir zip girdisini ham kopyayla değiştirir; diğer tüm girdiler dokunulmadan kopyalanır. */
+    static void replaceRaw(File apk, String entry, byte[] data, File out) throws Exception {
+        byte[] buf = new byte[65536];
+        try (java.util.zip.ZipFile zin = new java.util.zip.ZipFile(apk);
+             java.util.zip.ZipOutputStream zout = new java.util.zip.ZipOutputStream(
+                     new java.io.BufferedOutputStream(new java.io.FileOutputStream(out)))) {
+            Enumeration<? extends java.util.zip.ZipEntry> en = zin.entries();
+            while (en.hasMoreElements()) {
+                java.util.zip.ZipEntry e = en.nextElement();
+                boolean target = e.getName().equals(entry);
+                java.util.zip.ZipEntry ne = new java.util.zip.ZipEntry(e.getName());
+                ne.setTime(e.getTime());
+                if (e.getMethod() == java.util.zip.ZipEntry.STORED) {
+                    ne.setMethod(java.util.zip.ZipEntry.STORED);
+                    if (target) {
+                        java.util.zip.CRC32 c = new java.util.zip.CRC32();
+                        c.update(data);
+                        ne.setSize(data.length);
+                        ne.setCompressedSize(data.length);
+                        ne.setCrc(c.getValue());
+                    } else {
+                        ne.setSize(e.getSize());
+                        ne.setCompressedSize(e.getSize());
+                        ne.setCrc(e.getCrc());
+                    }
+                } else {
+                    ne.setMethod(java.util.zip.ZipEntry.DEFLATED);
+                }
+                zout.putNextEntry(ne);
+                if (target) zout.write(data);
+                else try (InputStream in = zin.getInputStream(e)) { for (int n; (n = in.read(buf)) > 0; ) zout.write(buf, 0, n); }
+                zout.closeEntry();
+            }
+        }
+    }
+
+    /** Tek girdiyi ham kopyayla değiştirip APK'yı yerinde günceller (yeni dosya döner = aynı yol). */
+    static File replaceInPlace(File apk, String entry, byte[] data) throws Exception {
+        return inPlace(apk, tmp -> replaceRaw(apk, entry, data, tmp));
     }
 
     /** APK içindeki ikili bir XML dosyasını okunur metne çevirir. */

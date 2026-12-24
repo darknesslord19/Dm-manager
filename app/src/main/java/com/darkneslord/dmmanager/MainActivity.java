@@ -861,6 +861,34 @@ public class MainActivity extends BaseActivity {
         });
     }
 
+    /** APK içi bir PNG/WEBP ikonunu MDI kütüphanesinden seçilen ikonla (aynı boyutta PNG) değiştirir. */
+    private void replacePng(File apk, String entry) {
+        IconLibActivity.picker = mdi -> {
+            String d = IconLib.pathData(mdi);
+            if (d == null) { Ui.toast(this, "İkon bulunamadı"); return; }
+            Ui.task(this, () -> {
+                int size = 192;
+                try (java.io.InputStream in = Engine.open(new File(apk.getPath() + "/" + entry))) {
+                    byte[] ob = Engine.readUpTo(in, 8 * 1024 * 1024);
+                    android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+                    o.inJustDecodeBounds = true;
+                    android.graphics.BitmapFactory.decodeByteArray(ob, 0, ob.length, o);
+                    if (o.outWidth > 0) size = Math.max(o.outWidth, o.outHeight);
+                } catch (Exception ignored) { }
+                android.graphics.Bitmap bmp = IconLib.render(d, size, 0xff000000);
+                java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bos);
+                return ApkEdit.replaceInPlace(apk, entry, bos.toByteArray());
+            }, out -> {
+                if (out == null) { Ui.toast(this, "Değiştirilemedi"); return; }
+                Ui.toast(this, "İkon değiştirildi: " + new File(entry).getName());
+                refresh();
+                SignDialog.offer(this, out);
+            });
+        };
+        startActivity(new Intent(this, IconLibActivity.class));
+    }
+
     /** APK içi vektör XML'ini MDI kütüphanesinden seçilen ikonla değiştirir (yeni APK üretir, imza önerir). */
     private void replaceIcon(File apk, String entry) {
         IconLibActivity.picker = mdi -> {
@@ -1570,6 +1598,20 @@ public class MainActivity extends BaseActivity {
         if (names.size() == 1 && !p.archive) {
             labels.add("Kısayol oluştur");
             runs.add(() -> shortcut(new File(p.child(names.get(0)))));
+        }
+        if (file != null && p.archive) {
+            File arch = Engine.archiveOf(file.path);
+            if (arch != null && Pane.ext(arch.getName()).equals("apk")) {
+                String entry = file.path.substring(arch.getPath().length() + 1);
+                String fx = Pane.ext(file.name);
+                if (fx.matches("png|webp|jpe?g")) {
+                    labels.add("İkonu değiştir (MDI)");
+                    runs.add(() -> replacePng(arch, entry));
+                } else if (fx.equals("xml") && entry.startsWith("res/")) {
+                    labels.add("İkonu değiştir (MDI)");
+                    runs.add(() -> replaceIcon(arch, entry));
+                }
+            }
         }
         labels.add("Dosya listesini dışa aktar");
         runs.add(() -> { if (!readOnly(p)) act(() -> {
