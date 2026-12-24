@@ -252,6 +252,79 @@ final class Ui {
         return d;
     }
 
+    /** Alttan açılan çekmece: nötr kart tile'lı 3 sütun grid; ikonlar seçilen tema rengine (themeTint) uyar. */
+    static Dialog gridSheet(Context c, String title, String[] labels, int[] icons, Consumer<Integer> pick) {
+        boolean dk = dark(c);
+        LinearLayout box = column(c);
+        pad(box, 14, 14, 14, 20);
+        View grab = new View(c);
+        grab.setBackground(round(line(c), dp(c, 3)));
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(dp(c, 38), dp(c, 4));
+        glp.gravity = Gravity.CENTER_HORIZONTAL;
+        glp.bottomMargin = dp(c, 12);
+        box.addView(grab, glp);
+        if (title != null) {
+            TextView t = text(c, title, 18, tx(c));
+            pad(t, 4, 0, 0, 10);
+            box.addView(t);
+        }
+        final Dialog[] dref = new Dialog[1];
+        LinearLayout rowl = null;
+        for (int i = 0; i < labels.length; i++) {
+            if (i % 3 == 0) {
+                rowl = new LinearLayout(c);
+                rowl.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+                if (i > 0) rlp.topMargin = dp(c, 9);
+                box.addView(rowl, rlp);
+            }
+            LinearLayout tile = column(c);
+            tile.setGravity(Gravity.CENTER);
+            pad(tile, 6, 15, 6, 15);
+            GradientDrawable bg = round(dk ? 0xff2b2b2b : 0xfff5f6f8, dp(c, 16));
+            bg.setStroke(dp(c, 1), dk ? 0xff3a3a3a : 0xffe8eaed);
+            tile.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(sel(c)), bg, null));
+            tile.setClickable(true);
+            final int idx = i;
+            tile.setOnClickListener(v -> { if (dref[0] != null) dref[0].dismiss(); pick.accept(idx); });
+            ImageView iv = new ImageView(c);
+            iv.setImageDrawable(icon(c, icons[i], themeTint(c)));
+            tile.addView(iv, dp(c, 28), dp(c, 28));
+            TextView lb = text(c, labels[i], 12.5f, tx(c));
+            lb.setGravity(Gravity.CENTER);
+            pad(lb, 0, 9, 0, 0);
+            tile.addView(lb);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+            if (i % 3 != 0) lp.leftMargin = dp(c, 9);
+            rowl.addView(tile, lp);
+        }
+        int rem = labels.length % 3;
+        if (rem != 0) for (int f = rem; f < 3; f++) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+            lp.leftMargin = dp(c, 9);
+            rowl.addView(new View(c), lp);
+        }
+        ScrollView sc = new ScrollView(c);
+        sc.addView(box);
+        Dialog d = new Dialog(c);
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        d.setContentView(sc);
+        Window w = d.getWindow();
+        if (w != null) {
+            GradientDrawable sheet = new GradientDrawable();
+            sheet.setColor(card(c));
+            float r = dp(c, 20);
+            sheet.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+            w.setBackgroundDrawable(sheet);
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setGravity(Gravity.BOTTOM);
+            w.setWindowAnimations(android.R.style.Animation_InputMethod);
+        }
+        dref[0] = d;
+        d.show();
+        return d;
+    }
+
     static EditText field(Context c, String value, String hint) {
         EditText e = new EditText(c);
         e.setText(value);

@@ -215,13 +215,10 @@ public class DexActivity extends BaseActivity {
         } else if (tab == 2) {
             add(SECTION, "İşlev", null);
             action(R.drawable.i_search, "Yeni bir arama başlat", () -> search(false));
-            action(R.drawable.g_scan, "Reklamsız + Premium (otomatik)", this::autoPatch);
-            action(R.drawable.g_lock, "Tüm string'leri şifrele (koru)", this::encryptStrings);
-            action(R.drawable.g_shield, "Koruma araçları (hardening)", this::protectMenu);
             gridRow(new int[]{R.drawable.g_regex, R.drawable.g_scan, R.drawable.g_inject},
                     new String[]{"Hazır Regex", "Anahtar kelime", "Eklenen sınıf"},
                     new Runnable[]{this::library, this::scanFlow, this::injectFlow});
-            // Analiz araçları alttan çekmece (bottom sheet) ile açılır — bölüm genişlemesin diye.
+            // Koruma + analiz araçları alttan çekmecede (6'lı grid) açılır — bölüm genişlemesin diye.
             action(R.drawable.i_chart, "Analiz araçları (çekmece)", this::analyzeSheet);
             if (found != null) results();
         } else {
@@ -1110,17 +1107,19 @@ public class DexActivity extends BaseActivity {
         });
     }
 
-    /** Analiz araçlarını alttan çekmecede ikon kartlarıyla gösterir (ileride genişletilebilir). */
+    /** Koruma + analiz araçlarını alttan çekmecede 6'lı nötr grid ile gösterir (ikonlar tema rengine uyar). */
     private void analyzeSheet() {
         if (dex == null) return;
-        String[] labels = {"URL avcısı", "Ad SDK", "Manifest"};
-        String[] subs = {"link/endpoint tara", "reklam kütüphaneleri", "izin & bileşenler"};
-        int[] icons = {R.drawable.g_link, R.drawable.g_scan, R.drawable.g_info_line};
-        int[] colors = {0xFF3B8ADD, 0xFFE0952A, 0xFF1FA98C};
-        Ui.cardSheet(this, "Analiz araçları", labels, subs, icons, colors, null, i -> {
-            if (i == 0) Analyze.urlHunt(this, dex);
-            else if (i == 1) Analyze.adSdk(this, dex);
-            else if (i == 2) Analyze.manifest(this, dex, dex.source);
+        String[] labels = {"Reklamsız\nPremium", "String\nşifrele", "Koruma\naraçları", "URL avcısı", "Ad SDK", "Manifest"};
+        int[] icons = {R.drawable.g_bolt, R.drawable.g_lock, R.drawable.g_shield,
+                R.drawable.g_link, R.drawable.g_scan, R.drawable.g_info_line};
+        Ui.gridSheet(this, "Analiz araçları", labels, icons, i -> {
+            if (i == 0) autoPatch();
+            else if (i == 1) encryptStrings();
+            else if (i == 2) protectMenu();
+            else if (i == 3) Analyze.urlHunt(this, dex);
+            else if (i == 4) Analyze.adSdk(this, dex);
+            else if (i == 5) Analyze.manifest(this, dex, dex.source);
         });
     }
 
