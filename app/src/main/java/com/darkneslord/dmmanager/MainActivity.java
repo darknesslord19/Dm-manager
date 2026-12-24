@@ -586,40 +586,51 @@ public class MainActivity extends BaseActivity {
         PackageManager pm = getPackageManager();
         Ui.task(this, () -> {
             File file = new File(item.path);
-            PackageInfo info = pm.getPackageArchiveInfo(item.path, PackageManager.GET_SIGNING_CERTIFICATES);
-            String label, pkg, verName, verCode, tsdk, msdk, sha = "";
+            // İmza doğrulamalı okuma: geçerli imza yoksa null döner.
+            PackageInfo signed = pm.getPackageArchiveInfo(item.path, PackageManager.GET_SIGNING_CERTIFICATES);
+            // Doğrulama başarısızsa bile ikon/etiket/sürüm için imzasız (doğrulamasız) okuma.
+            PackageInfo info = signed != null ? signed : pm.getPackageArchiveInfo(item.path, PackageManager.GET_META_DATA);
+            boolean sigFailed = signed == null;
+            String label, pkg, verName, verCode, tsdk, msdk, sha = "", schemes;
             Drawable ic;
             if (info != null && info.applicationInfo != null) {
                 info.applicationInfo.sourceDir = item.path;
                 info.applicationInfo.publicSourceDir = item.path;
-                label = String.valueOf(info.applicationInfo.loadLabel(pm));
-                ic = info.applicationInfo.loadIcon(pm);
+                label = String.valueOf(info.applicationInfo.loadLabel(pm));   // gerçek uygulama adı
+                ic = info.applicationInfo.loadIcon(pm);                        // gerçek uygulama ikonu (imzasızda da çalışır)
                 pkg = info.packageName;
                 verName = String.valueOf(info.versionName);
                 verCode = String.valueOf(info.getLongVersionCode());
                 tsdk = ApkInfo.android(info.applicationInfo.targetSdkVersion);
                 msdk = ApkInfo.android(info.applicationInfo.minSdkVersion);
-                if (info.signingInfo != null) {
+                if (!sigFailed && info.signingInfo != null) {
                     Signature[] sigs = info.signingInfo.getApkContentsSigners();
                     if (sigs != null && sigs.length > 0)
                         sha = Engine.hex(MessageDigest.getInstance("SHA-256").digest(sigs[0].toByteArray()));
                 }
             } else {
-                // İmzasız/doğrulanamayan APK: manifest'ten oku (ARSCLib), yine de göster.
+                // Çözümlenemeyen APK: manifest'ten oku (ARSCLib), yine de göster.
                 String[] b = ApkInfo.basic(file);
                 if (b == null) throw new java.io.IOException("APK okunamadı");
                 pkg = b[0]; verName = b[1]; verCode = b[2];
                 msdk = ApkInfo.android(parseInt(b[3])); tsdk = ApkInfo.android(parseInt(b[4])); label = b[5];
                 ic = pm.getDefaultActivityIcon();
+                sigFailed = true;
             }
-            String schemes = ApkInfo.schemes(file);
-            Object[] r = {label, verName, pkg, verCode, tsdk, msdk, schemes, ApkInfo.protection(file), ic, sha};
+            if (sigFailed) {
+                // İmza blokları var ama doğrulanmıyor → "Doğrulama başarısız"; hiç blok yoksa → "İmzasız".
+                String sc = ApkInfo.schemes(file);
+                schemes = (sc != null && !sc.equals("İmzasız") && !sc.equals("Okunamadı")) ? "Doğrulama başarısız" : "İmzasız";
+            } else {
+                schemes = ApkInfo.schemes(file);
+            }
+            Object[] r = {label, verName, pkg, verCode, tsdk, msdk, schemes, ApkInfo.protection(file), ic, sha, sigFailed};
             return r;
         }, r -> {
             if (r == null) return;
             String label = (String) r[0], verName = (String) r[1], pkg = (String) r[2], verCode = (String) r[3];
             String tsdk = (String) r[4], msdk = (String) r[5], schemes = (String) r[6], protection = (String) r[7];
-            Drawable ic = (Drawable) r[8]; String sha = (String) r[9];
+            Drawable ic = (Drawable) r[8]; String sha = (String) r[9]; boolean sigFailed = (Boolean) r[10];
             LinearLayout box = Ui.column(this);
             LinearLayout head = Ui.row(this);
             Ui.pad(head, 12, 15, 15, 9);
@@ -647,7 +658,8 @@ public class MainActivity extends BaseActivity {
                 Ui.pad(line, 15, 1, 15, 1);
                 Ui.ripple(line);
                 line.addView(Ui.text(this, key, 16, Ui.tx(this)), Ui.dp(this, 117), -2);
-                TextView v = Ui.text(this, value, 16, Ui.mu(this));
+                boolean red = key.equals("İmzalandı") && sigFailed;
+                TextView v = Ui.text(this, value, 16, red ? 0xFFE53935 : Ui.mu(this));
                 v.setSingleLine(true);
                 v.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 line.addView(v, new LinearLayout.LayoutParams(0, -2, 1));
