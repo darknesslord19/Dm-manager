@@ -161,6 +161,7 @@
         <activity android:name=".DialogTestActivity" android:exported="false"/>
         <activity android:name=".SignActivity" android:exported="false"/>
         <activity android:name=".IconLibActivity" android:exported="false"/>
+        <activity android:name=".ConverterActivity" android:exported="false"/>
         <activity android:name=".TryActivity" android:exported="false" android:process=":dmtry" android:taskAffinity="com.darkneslord.dmmanager.dmtry" android:excludeFromRecents="true" android:theme="@style/TryThemeOpaque"/>
         <activity android:name=".FlowActivity" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"/>
         <activity android:name=".EditorActivity" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"/>
