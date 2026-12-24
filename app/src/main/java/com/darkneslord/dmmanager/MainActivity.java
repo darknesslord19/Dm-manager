@@ -1466,6 +1466,7 @@ public class MainActivity extends BaseActivity {
 
     private void rename(String name) {
         Pane p = pane();
+        if (p.archive) { renameInArchive(p, name); return; }
         if (readOnly(p)) return;
         Ui.ask(this, "Yeniden adlandır", name, v -> {
             if (v.equals(name)) return;
@@ -1474,6 +1475,31 @@ public class MainActivity extends BaseActivity {
                 File to = new File(p.child(v));
                 Engine.rename(new File(p.child(name)), to);
                 return null;
+            });
+        });
+    }
+
+    /** Arşiv/APK içindeki bir girdiyi yeniden adlandırır (zipfs ile yerinde). */
+    private void renameInArchive(Pane p, String name) {
+        File arch = Engine.archiveOf(p.child(name));
+        if (arch == null || !Pane.ext(arch.getName()).matches("apk|zip|jar|apks|xapk")) {
+            Ui.toast(this, "Bu arşivde yeniden adlandırma desteklenmiyor");
+            return;
+        }
+        String oldEntry = p.child(name).substring(arch.getPath().length() + 1);
+        Ui.ask(this, "Yeniden adlandır", name, v -> {
+            if (v.equals(name) || v.trim().isEmpty() || v.contains("/")) { if (v.contains("/")) Ui.toast(this, "Geçersiz ad"); return; }
+            String parent = oldEntry.contains("/") ? oldEntry.substring(0, oldEntry.lastIndexOf('/') + 1) : "";
+            String newEntry = parent + v;
+            Ui.task(this, () -> {
+                ApkEdit.inPlace(arch, tmp -> ApkEdit.renameEntry(arch, oldEntry, newEntry, tmp));
+                return arch;
+            }, out -> {
+                if (out == null) { Ui.toast(this, "Adlandırılamadı"); return; }
+                Ui.toast(this, "Adlandırıldı: " + v);
+                pane().sel.clear();
+                refresh();
+                if (Pane.ext(arch.getName()).matches("apk|apks|xapk")) SignDialog.offer(this, arch);
             });
         });
     }
