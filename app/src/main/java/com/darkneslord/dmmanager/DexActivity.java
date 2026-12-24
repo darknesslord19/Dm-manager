@@ -217,6 +217,7 @@ public class DexActivity extends BaseActivity {
             action(R.drawable.i_search, "Yeni bir arama başlat", () -> search(false));
             action(R.drawable.g_scan, "Reklamsız + Premium (otomatik)", this::autoPatch);
             action(R.drawable.g_lock, "Tüm string'leri şifrele (koru)", this::encryptStrings);
+            action(R.drawable.g_shield, "Koruma araçları (hardening)", this::protectMenu);
             gridRow(new int[]{R.drawable.g_regex, R.drawable.g_scan, R.drawable.g_inject},
                     new String[]{"Hazır Regex", "Anahtar kelime", "Eklenen sınıf"},
                     new Runnable[]{this::library, this::scanFlow, this::injectFlow});
@@ -1105,6 +1106,35 @@ public class DexActivity extends BaseActivity {
             String msg = n == 0 ? "Şifrelenecek metin sabiti bulunamadı."
                     : n + " metin şifrelendi, çözücü sınıf eklendi.\n\nAPK'ya yazmak için Kaydet (kutu) düğmesine bas, sonra imzala.";
             Ui.message(this, "String şifreleme", msg);
+        });
+    }
+
+    private void protectMenu() {
+        if (dex == null) return;
+        if (dex.source == null || !dex.source.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".apk")) {
+            Ui.message(this, "Koruma", "Bu araçlar yalnızca APK açıkken çalışır (AndroidManifest + imza gerektirir).");
+            return;
+        }
+        Ui.list(this, "Koruma araçları", java.util.Arrays.asList(
+                "İmza kilidi (anti-tamper)"), i -> {
+            if (i == 0) signatureLock();
+        });
+    }
+
+    private void signatureLock() {
+        Ui.ask(this, "Beklenen imza SHA-256 (cert)", Protect.GEC, hex -> {
+            if (hex == null) return;
+            String h = hex.trim().replaceAll("\\s", "");
+            if (h.length() != 64) { Ui.toast(this, "64 hex karakter olmalı"); return; }
+            Ui.confirm(this, "İmza kilidi",
+                    "Uygulama açılışta kendi imza SHA-256'sını kontrol eder; farklı bir anahtarla yeniden imzalanırsa kendini kapatır.\n\nÖNEMLİ: Kaydettikten sonra APK'yı bu SHA-256'ya ait anahtarla imzalamalısın. DM Manager geçici anahtarı zaten bu değerdir (varsayılan). Başka anahtarla imzalarsan uygulama açılmaz.\n\nGiriş sınıfının (Application/başlatıcı Activity) açık dex'te olması gerekir. Önce yedek al.",
+                    "Uygula", () -> Ui.task(this, () -> Protect.signatureLock(dex, getCacheDir(), h), cls -> {
+                        if (cls == null) return;
+                        found = null;
+                        fill();
+                        Ui.message(this, "İmza kilidi eklendi",
+                                "Kontrol \"" + cls + "\" → onCreate içine eklendi, Gk sınıfı enjekte edildi.\n\nKaydet (kutu) → aynı anahtarla imzala. Bir APK'da test etmeden dağıtma.");
+                    }));
         });
     }
 
