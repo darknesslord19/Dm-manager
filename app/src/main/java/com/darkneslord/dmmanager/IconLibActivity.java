@@ -21,13 +21,15 @@ import java.util.function.Consumer;
 
 /** Yerleşik MDI ikon kütüphanesi: ara, önizle, PNG/Vektör/SVG olarak dışa aktar veya kopyala. */
 public class IconLibActivity extends BaseActivity {
+    /** Doluysa ekran "seçim modu": ikona dokununca bunu çağırıp kapanır (dışa aktarma yerine). */
+    static Consumer<String> picker;
     private List<String> shown;
     private BaseAdapter adapter;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         LinearLayout root = Ui.column(this);
-        root.addView(header("İkon kütüphanesi"));
+        root.addView(header(picker != null ? "İkon seç (değiştir)" : "İkon kütüphanesi"));
 
         IconLib.load(this);
         shown = IconLib.filter("");
@@ -54,7 +56,10 @@ public class IconLibActivity extends BaseActivity {
             @Override public View getView(int i, View v, ViewGroup p) { return cell(shown.get(i), v); }
         };
         grid.setAdapter(adapter);
-        grid.setOnItemClickListener((p, v, i, id) -> exportDialog(shown.get(i)));
+        grid.setOnItemClickListener((p, v, i, id) -> {
+            if (picker != null) { Consumer<String> cb = picker; picker = null; cb.accept(shown.get(i)); finish(); }
+            else exportDialog(shown.get(i));
+        });
         root.addView(grid, -1, -1);
 
         search.addTextChangedListener(new TextWatcher() {

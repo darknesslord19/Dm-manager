@@ -848,16 +848,33 @@ public class MainActivity extends BaseActivity {
 
     /** APK içi res/*.xml için "İle aç" menüsü: metin / resim / Xml2Svg / Xml2Png. */
     private void xmlOpen(File archive, String entry, String name) {
-        Ui.list(this, "İle aç", Arrays.asList("Geri derleme (düzenle)", "Resmi görüntüle", "Xml2Svg", "Xml2Png"), k -> {
+        Ui.list(this, "İle aç", Arrays.asList("Geri derleme (düzenle)", "Resmi görüntüle", "Xml2Svg", "Xml2Png", "İkonu değiştir"), k -> {
             if (k == 0) editXml(archive, entry);
             else if (k == 1) xmlImage(archive, entry, name);
             else if (k == 2) xmlExport(archive, entry, name, 0);
-            else Ui.ask(this, "Boyut (px)", "192", sz -> {
+            else if (k == 3) Ui.ask(this, "Boyut (px)", "192", sz -> {
                 int size;
                 try { size = Integer.parseInt(sz.trim()); } catch (Exception e) { size = 192; }
                 xmlExport(archive, entry, name, size < 1 ? 192 : size);
             });
+            else replaceIcon(archive, entry);
         });
+    }
+
+    /** APK içi vektör XML'ini MDI kütüphanesinden seçilen ikonla değiştirir (yeni APK üretir, imza önerir). */
+    private void replaceIcon(File apk, String entry) {
+        IconLibActivity.picker = mdi -> {
+            String d = IconLib.pathData(mdi);
+            if (d == null) { Ui.toast(this, "İkon bulunamadı"); return; }
+            String xml = IconLib.vectorXml(d, 24, 24, 0xff000000);
+            Ui.task(this, () -> ApkEdit.inPlace(apk, tmp -> ApkEdit.saveXml(apk, entry, xml, tmp)), out -> {
+                if (out == null) { Ui.toast(this, "Değiştirilemedi"); return; }
+                Ui.toast(this, "İkon değiştirildi: " + new File(entry).getName());
+                refresh();
+                SignDialog.offer(this, out);
+            });
+        };
+        startActivity(new Intent(this, IconLibActivity.class));
     }
 
     /** APK içi res XML'ini gerçek editörde (düzenlenebilir, kaydeder) açar. */
