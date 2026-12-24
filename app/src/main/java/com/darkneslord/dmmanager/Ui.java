@@ -159,6 +159,54 @@ final class Ui {
         return b.show();
     }
 
+    /** İkonlu kart-liste: her satır renkli ikon kutusu + etiket (+ alt metin, +rozet). Seçince kapanır. */
+    static Dialog cardList(Context c, String title, String[] labels, String[] subs,
+                           int[] icons, int[] colors, String[] badges, Consumer<Integer> pick) {
+        LinearLayout box = column(c);
+        pad(box, 14, 6, 14, 12);
+        final Dialog[] dref = new Dialog[1];
+        for (int i = 0; i < labels.length; i++) {
+            int base = colors[i % colors.length];
+            int rgb = base & 0x00ffffff;
+            LinearLayout r = row(c);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            pad(r, 12, 11, 12, 11);
+            GradientDrawable cardBg = round(rgb | 0x16000000, dp(c, 14));
+            cardBg.setStroke(dp(c, 1), rgb | 0x33000000);
+            ImageView iv = new ImageView(c);
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            iv.setImageDrawable(icon(c, icons[i], base));
+            iv.setBackground(round(rgb | 0x30000000, dp(c, 11)));
+            int ip = dp(c, 8);
+            iv.setPadding(ip, ip, ip, ip);
+            r.addView(iv, new LinearLayout.LayoutParams(dp(c, 40), dp(c, 40)));
+            LinearLayout tcol = column(c);
+            pad(tcol, 13, 0, 8, 0);
+            tcol.addView(text(c, labels[i], 16, tx(c)));
+            if (subs != null && i < subs.length && subs[i] != null)
+                tcol.addView(text(c, subs[i], 12, mu(c)));
+            r.addView(tcol, new LinearLayout.LayoutParams(0, -2, 1));
+            if (badges != null && i < badges.length && badges[i] != null) {
+                TextView badge = text(c, badges[i], 11, base);
+                pad(badge, 9, 3, 9, 3);
+                badge.setBackground(round(rgb | 0x26000000, dp(c, 20)));
+                r.addView(badge);
+            }
+            rippleOver(r, cardBg);
+            final int idx = i;
+            r.setOnClickListener(v -> { if (dref[0] != null) dref[0].dismiss(); pick.accept(idx); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = dp(c, 6);
+            box.addView(r, lp);
+        }
+        ScrollView sc = new ScrollView(c);
+        sc.addView(box);
+        AlertDialog d = new AlertDialog.Builder(c).setTitle(title).setView(sc).create();
+        dref[0] = d;
+        d.show();
+        return d;
+    }
+
     static EditText field(Context c, String value, String hint) {
         EditText e = new EditText(c);
         e.setText(value);

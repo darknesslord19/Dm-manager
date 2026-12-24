@@ -1090,7 +1090,12 @@ public class DexActivity extends BaseActivity {
     /** Tüm const-string literalini şifreler + çalışma anında çözen sınıfı enjekte eder. */
     private void encryptStrings() {
         if (dex == null) return;
-        Ui.list(this, "Şifreleme yöntemi", java.util.Arrays.asList(DexTools.METHODS), i -> {
+        String[] labels = {"XOR + Base64", "AES-128", "Base64", "Base64 + Ters", "Hex"};
+        String[] subs = {"önerilen yöntem", "güçlü şifreleme", "basit kodlama", "ters çevirmeli", "onaltılık"};
+        int[] icons = {R.drawable.g_key, R.drawable.g_shield, R.drawable.g_code, R.drawable.v_swap, R.drawable.v_hex};
+        int[] colors = {0xFF7C6FE0, 0xFF1FA98C, 0xFF3B8ADD, 0xFFE0952A, 0xFFE2693C};
+        String[] badges = {"önerilen", null, null, null, null};
+        Ui.cardList(this, "Şifreleme yöntemi", labels, subs, icons, colors, badges, i -> {
             String method = DexTools.METHODS[i];
             Ui.confirm(this, method,
                     "Tüm metin sabitleri bu yöntemle şifrelenir ve çalışma anında çözen kod eklenir; decompile edince linkler/metinler görünmez. Kaydedene kadar APK'ya yazılmaz.\n\nBüyük uygulamada yavaş olabilir; imza/bütünlük kontrolü yapan bazı uygulamaları bozabilir. Önce yedek al.",
@@ -1115,11 +1120,11 @@ public class DexActivity extends BaseActivity {
             Ui.message(this, "Koruma", "Bu araçlar yalnızca APK açıkken çalışır (AndroidManifest + imza gerektirir).");
             return;
         }
-        Ui.list(this, "Koruma araçları", java.util.Arrays.asList(
-                "İmza kilidi (anti-tamper)",
-                "Assets HTML şifrele (çalışır kalır)",
-                "İsim karıştırma (obfuscation)",
-                "Anti-decompile (decompiler kirletme)"), i -> {
+        String[] labels = {"İmza kilidi", "Assets HTML şifrele", "İsim karıştırma", "Anti-decompile"};
+        String[] subs = {"anti-tamper", "çalışır kalır", "obfuscation", "decompiler kirletme"};
+        int[] icons = {R.drawable.g_lock, R.drawable.g_file, R.drawable.v_shuffle, R.drawable.g_block};
+        int[] colors = {0xFF1FA98C, 0xFF3B8ADD, 0xFF7C6FE0, 0xFFE2693C};
+        Ui.cardList(this, "Koruma araçları", labels, subs, icons, colors, null, i -> {
             if (i == 0) signatureLock();
             else if (i == 1) htmlEncrypt();
             else if (i == 2) obfuscate();
