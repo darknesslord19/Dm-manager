@@ -1825,12 +1825,43 @@ public class MainActivity extends BaseActivity {
     }
 
     private void openWith(Pane p, Engine.Item i) {
-        Ui.list(this, "İle aç", Arrays.asList("Metin editörü", "Hex görüntüleyici", "Başka uygulama"), k -> {
-            if (k == 0) edit(i.path);
-            else if (k == 1) hex(i);
-            else if (p.archive) Ui.toast(this, "Önce arşivden çıkart");
-            else external(i.path, false);
-        });
+        boolean arc = p.archive;
+        File f = new File(i.path);
+        Dialog d = new Dialog(this);
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        GridLayout g = new GridLayout(this);
+        g.setColumnCount(2);
+        Ui.pad(g, 6, 4, 6, 8);
+        item(g, d, R.drawable.i_text, "Metin editör", () -> edit(i.path), null);
+        item(g, d, R.drawable.g_folder_open, "Büyük metin (hızlı)", () -> bigView(i.path), null);
+        item(g, d, R.drawable.e_box, "Hex editör", () -> hex(i), null);
+        item(g, d, R.drawable.i_zip, "Arşiv olarak aç", arc ? null : () -> p.go(i.path), null);
+        item(g, d, R.drawable.i_image, "Resim görüntüleyici",
+                () -> { if (arc) previewArchived(i); else startActivity(new Intent(this, ViewerActivity.class)
+                        .putStringArrayListExtra("paths", new ArrayList<>(Collections.singletonList(i.path))).putExtra("index", 0)); }, null);
+        item(g, d, R.drawable.i_music, "Müzik çalar",
+                () -> { if (arc) previewArchived(i); else startActivity(new Intent(this, MusicActivity.class)
+                        .putStringArrayListExtra("paths", new ArrayList<>(Collections.singletonList(i.path))).putExtra("index", 0)); }, null);
+        item(g, d, R.drawable.i_apk, "Apk görüntüleyici", arc ? null : () -> apkDialog(p, i), null);
+        item(g, d, R.drawable.e_box, "Dex işlevleri", arc ? null : () -> openWith(f, null), null);
+        item(g, d, R.drawable.g_build, "Arsc işlevleri", arc ? null : () -> strings(f), null);
+        item(g, d, R.drawable.g_html, "Web/HTML önizle", arc ? null : () -> startActivity(new Intent(this, PreviewActivity.class)
+                .putExtra("page", i.path).putExtra("base", i.path)), null);
+        item(g, d, R.drawable.i_plugin, "Eklenti görüntüleyici", arc ? null
+                : () -> Premium.run(this, "Eklenti yükleme", () -> PluginActivity.install(this, f, this::refresh)), null);
+        item(g, d, R.drawable.g_open_ext, "Başka uygulamada aç", arc ? null : () -> external(i.path, false), () -> copy("Yol", i.path));
+        LinearLayout box = Ui.column(this);
+        TextView title = Ui.text(this, "İle aç...", 18, Ui.tx(this));
+        Ui.pad(title, 16, 14, 16, 2);
+        box.addView(title);
+        ScrollView sv = new ScrollView(this);
+        sv.addView(g);
+        box.addView(sv);
+        d.setContentView(box);
+        d.getWindow().setBackgroundDrawableResource(Ui.dark(this) ? R.drawable.dialog_bg_rounded_dark : R.drawable.dialog_bg_rounded);
+        d.show();
+        d.getWindow().setLayout(Math.min(Ui.dp(this, 360), getResources().getDisplayMetrics().widthPixels - Ui.dp(this, 24)),
+                Math.min(Ui.dp(this, 520), getResources().getDisplayMetrics().heightPixels - Ui.dp(this, 80)));
     }
 
     // ---- yer imleri ----
