@@ -25,12 +25,15 @@ final class DexTools {
 
     private static final int XKEY = 0x5a;
     private static final String DEC = "Lcom/darkneslord/Pp;";
+    /** Seçilebilir şifreleme yöntemleri (hepsi ASCII çıktı; çalışma anında kendi çözücüsüyle). */
+    static final String[] METHODS = {"XOR + Base64 (önerilen)", "AES-128", "Base64", "Base64 + Ters", "Hex"};
     private static final java.util.regex.Pattern CONST = java.util.regex.Pattern.compile(
             "^([ \\t]*)const-string(/jumbo)?[ \\t]+([vp]\\d+),[ \\t]*\"((?:\\\\.|[^\"\\\\])*)\"[ \\t]*$",
             java.util.regex.Pattern.MULTILINE);
 
-    /** Verilen dex'teki tüm const-string literalini şifreler + decryptor sınıfı ekler. Şifrelenen adet döner. */
-    static int encryptStrings(DexEdit dex, File dir) throws Exception {
+    /** Verilen dex'teki tüm const-string literalini seçilen yöntemle şifreler + decryptor sınıfı ekler. */
+    static int encryptStrings(DexEdit dex, File dir, String method) throws Exception {
+        byte[] key = method.startsWith("AES") ? random(16) : null;
         File zip = new File(dir, "enc_" + System.nanoTime() + ".zip");
         int total = 0, idx = 0;
         try (java.util.zip.ZipOutputStream zo = new java.util.zip.ZipOutputStream(
@@ -38,7 +41,7 @@ final class DexTools {
             for (String type : dex.classes()) {
                 if (type.equals(DEC)) continue;
                 int[] c = {0};
-                String out = rewrite(dex.smali(type), c);
+                String out = rewrite(dex.smali(type), c, method, key);
                 if (c[0] > 0) {
                     total += c[0];
                     zo.putNextEntry(new ZipEntry("c" + (idx++) + ".smali"));
@@ -48,7 +51,7 @@ final class DexTools {
             }
             if (total == 0) { zip.delete(); return 0; }
             zo.putNextEntry(new ZipEntry("Pp.smali"));
-            zo.write(decryptor().getBytes(StandardCharsets.UTF_8));
+            zo.write(decryptorFor(method, key).getBytes(StandardCharsets.UTF_8));
             zo.closeEntry();
         }
         try { dex.importSmali(zip, dex.mainDex(), dir); }
@@ -56,7 +59,7 @@ final class DexTools {
         return total;
     }
 
-    private static String rewrite(String smali, int[] count) {
+    private static String rewrite(String smali, int[] count, String method, byte[] key) throws Exception {
         java.util.regex.Matcher m = CONST.matcher(smali);
         StringBuffer sb = new StringBuffer();
         while (m.find()) {
@@ -67,7 +70,7 @@ final class DexTools {
             } else {
                 String indent = m.group(1), reg = m.group(3);
                 boolean jumbo = m.group(2) != null;
-                String enc = b64(xor(raw.getBytes(StandardCharsets.UTF_8)));
+                String enc = encodeOne(raw, method, key);
                 rep = indent + "const-string" + (jumbo ? "/jumbo" : "") + " " + reg + ", \"" + enc + "\"\n"
                         + indent + "invoke-static/range {" + reg + " .. " + reg + "}, " + DEC + "->d(Ljava/lang/String;)Ljava/lang/String;\n"
                         + indent + "move-result-object " + reg;
@@ -77,6 +80,23 @@ final class DexTools {
         }
         m.appendTail(sb);
         return sb.toString();
+    }
+
+    /** Seçilen yönteme göre düz metni ASCII şifreli dizeye çevirir. */
+    private static String encodeOne(String raw, String method, byte[] key) throws Exception {
+        byte[] u = raw.getBytes(StandardCharsets.UTF_8);
+        if (method.startsWith("AES")) return b64(aesEcb(u, key));
+        if (method.startsWith("Base64 + Ters")) return new StringBuilder(b64(u)).reverse().toString();
+        if (method.startsWith("Base64")) return b64(u);
+        if (method.startsWith("Hex")) return hex(u);
+        return b64(xor(u)); // XOR + Base64
+    }
+
+    private static byte[] random(int n) { byte[] b = new byte[n]; new java.security.SecureRandom().nextBytes(b); return b; }
+    private static byte[] aesEcb(byte[] data, byte[] key) throws Exception {
+        javax.crypto.Cipher c = javax.crypto.Cipher.getInstance("AES/ECB/PKCS5Padding");
+        c.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(key, "AES"));
+        return c.doFinal(data);
     }
 
     private static byte[] xor(byte[] b) {
@@ -112,31 +132,50 @@ final class DexTools {
         return out.toString();
     }
 
-    /** Base64 çöz → XOR → String. android.util.Base64 ile; ek kütüphane gerektirmez. */
-    private static String decryptor() {
-        return ".class public " + DEC + "\n"
-                + ".super Ljava/lang/Object;\n\n"
-                + ".method public static d(Ljava/lang/String;)Ljava/lang/String;\n"
-                + "    .registers 6\n"
-                + "    const/4 v0, 0x0\n"
-                + "    invoke-static {p0, v0}, Landroid/util/Base64;->decode(Ljava/lang/String;I)[B\n"
-                + "    move-result-object v0\n"
-                + "    array-length v1, v0\n"
-                + "    const/4 v2, 0x0\n"
-                + "    :loop\n"
-                + "    if-ge v2, v1, :done\n"
-                + "    aget-byte v3, v0, v2\n"
-                + "    xor-int/lit8 v3, v3, 0x5a\n"
-                + "    int-to-byte v3, v3\n"
-                + "    aput-byte v3, v0, v2\n"
-                + "    add-int/lit8 v2, v2, 0x1\n"
-                + "    goto :loop\n"
-                + "    :done\n"
-                + "    new-instance v1, Ljava/lang/String;\n"
-                + "    const-string v2, \"UTF-8\"\n"
-                + "    invoke-direct {v1, v0, v2}, Ljava/lang/String;-><init>([BLjava/lang/String;)V\n"
-                + "    return-object v1\n"
-                + ".end method\n";
+    /** Seçilen yönteme uygun çalışma-anı çözücü sınıfı (d(String)String). */
+    private static String decryptorFor(String method, byte[] key) {
+        String head = ".class public " + DEC + "\n.super Ljava/lang/Object;\n\n"
+                + ".method public static d(Ljava/lang/String;)Ljava/lang/String;\n";
+        String s2 = "    new-instance v1, Ljava/lang/String;\n    const-string v2, \"UTF-8\"\n"
+                + "    invoke-direct {v1, v0, v2}, Ljava/lang/String;-><init>([BLjava/lang/String;)V\n    return-object v1\n";
+        String body;
+        if (method.startsWith("AES")) {
+            body = "    .registers 7\n    const/4 v0, 0x0\n"
+                    + "    invoke-static {p0, v0}, Landroid/util/Base64;->decode(Ljava/lang/String;I)[B\n    move-result-object v0\n"
+                    + "    const-string v1, \"" + b64(key) + "\"\n    const/4 v2, 0x0\n"
+                    + "    invoke-static {v1, v2}, Landroid/util/Base64;->decode(Ljava/lang/String;I)[B\n    move-result-object v1\n"
+                    + "    new-instance v2, Ljavax/crypto/spec/SecretKeySpec;\n    const-string v3, \"AES\"\n"
+                    + "    invoke-direct {v2, v1, v3}, Ljavax/crypto/spec/SecretKeySpec;-><init>([BLjava/lang/String;)V\n"
+                    + "    const-string v1, \"AES/ECB/PKCS5Padding\"\n"
+                    + "    invoke-static {v1}, Ljavax/crypto/Cipher;->getInstance(Ljava/lang/String;)Ljavax/crypto/Cipher;\n    move-result-object v1\n"
+                    + "    const/4 v3, 0x2\n    invoke-virtual {v1, v3, v2}, Ljavax/crypto/Cipher;->init(ILjava/security/Key;)V\n"
+                    + "    invoke-virtual {v1, v0}, Ljavax/crypto/Cipher;->doFinal([B)[B\n    move-result-object v0\n" + s2;
+        } else if (method.startsWith("Base64 + Ters")) {
+            body = "    .registers 4\n    new-instance v0, Ljava/lang/StringBuilder;\n"
+                    + "    invoke-direct {v0, p0}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V\n"
+                    + "    invoke-virtual {v0}, Ljava/lang/StringBuilder;->reverse()Ljava/lang/StringBuilder;\n    move-result-object v0\n"
+                    + "    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;\n    move-result-object v0\n"
+                    + "    const/4 v1, 0x0\n    invoke-static {v0, v1}, Landroid/util/Base64;->decode(Ljava/lang/String;I)[B\n    move-result-object v0\n" + s2;
+        } else if (method.startsWith("Base64")) {
+            body = "    .registers 4\n    const/4 v0, 0x0\n"
+                    + "    invoke-static {p0, v0}, Landroid/util/Base64;->decode(Ljava/lang/String;I)[B\n    move-result-object v0\n" + s2;
+        } else if (method.startsWith("Hex")) {
+            body = "    .registers 8\n    invoke-virtual {p0}, Ljava/lang/String;->length()I\n    move-result v0\n"
+                    + "    div-int/lit8 v0, v0, 0x2\n    new-array v1, v0, [B\n    const/4 v2, 0x0\n"
+                    + "    :loop\n    if-ge v2, v0, :done\n    mul-int/lit8 v3, v2, 0x2\n    add-int/lit8 v4, v3, 0x2\n"
+                    + "    invoke-virtual {p0, v3, v4}, Ljava/lang/String;->substring(II)Ljava/lang/String;\n    move-result-object v3\n"
+                    + "    const/16 v4, 0x10\n    invoke-static {v3, v4}, Ljava/lang/Integer;->parseInt(Ljava/lang/String;I)I\n    move-result v3\n"
+                    + "    int-to-byte v3, v3\n    aput-byte v3, v1, v2\n    add-int/lit8 v2, v2, 0x1\n    goto :loop\n    :done\n"
+                    + "    new-instance v2, Ljava/lang/String;\n    const-string v3, \"UTF-8\"\n"
+                    + "    invoke-direct {v2, v1, v3}, Ljava/lang/String;-><init>([BLjava/lang/String;)V\n    return-object v2\n";
+        } else { // XOR + Base64
+            body = "    .registers 6\n    const/4 v0, 0x0\n"
+                    + "    invoke-static {p0, v0}, Landroid/util/Base64;->decode(Ljava/lang/String;I)[B\n    move-result-object v0\n"
+                    + "    array-length v1, v0\n    const/4 v2, 0x0\n    :loop\n    if-ge v2, v1, :done\n"
+                    + "    aget-byte v3, v0, v2\n    xor-int/lit8 v3, v3, 0x5a\n    int-to-byte v3, v3\n    aput-byte v3, v0, v2\n"
+                    + "    add-int/lit8 v2, v2, 0x1\n    goto :loop\n    :done\n" + s2;
+        }
+        return head + body + ".end method\n";
     }
 
     private static byte[] read(File source, String entry) throws IOException {

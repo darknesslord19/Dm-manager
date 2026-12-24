@@ -1089,13 +1089,16 @@ public class DexActivity extends BaseActivity {
     /** Tüm const-string literalini şifreler + çalışma anında çözen sınıfı enjekte eder. */
     private void encryptStrings() {
         if (dex == null) return;
-        Ui.confirm(this, "Tüm string'leri şifrele (koru)",
-                "Tüm metin sabitleri şifrelenir ve çalışma anında çözen kod eklenir; decompile edince linkler/metinler görünmez. Kaydedene kadar APK'ya yazılmaz.\n\nBüyük uygulamada yavaş olabilir; imza/bütünlük kontrolü yapan bazı uygulamaları bozabilir. Önce yedek al.",
-                "Başlat", this::doEncrypt);
+        Ui.list(this, "Şifreleme yöntemi", java.util.Arrays.asList(DexTools.METHODS), i -> {
+            String method = DexTools.METHODS[i];
+            Ui.confirm(this, method,
+                    "Tüm metin sabitleri bu yöntemle şifrelenir ve çalışma anında çözen kod eklenir; decompile edince linkler/metinler görünmez. Kaydedene kadar APK'ya yazılmaz.\n\nBüyük uygulamada yavaş olabilir; imza/bütünlük kontrolü yapan bazı uygulamaları bozabilir. Önce yedek al.",
+                    "Başlat", () -> doEncrypt(method));
+        });
     }
 
-    private void doEncrypt() {
-        Ui.task(this, () -> DexTools.encryptStrings(dex, getCacheDir()), n -> {
+    private void doEncrypt(String method) {
+        Ui.task(this, () -> DexTools.encryptStrings(dex, getCacheDir(), method), n -> {
             if (n == null) return;
             found = null;
             fill();
