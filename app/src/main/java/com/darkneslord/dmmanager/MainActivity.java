@@ -373,15 +373,15 @@ public class MainActivity extends BaseActivity {
         else if (!p.archive && Tile.isAudio(i.name)) music(p, i);
         else if (!p.archive && e.matches("mp4|mkv|webm|3gp|pdf|docx?|xlsx?|pptx?")) external(i.path, false);
         else if (p.archive && (Tile.isImage(i.name) || Tile.isAudio(i.name) || Tile.isVideo(i.name))) previewArchived(i);
-        else if (!p.archive && e.matches("html?|xhtml")) htmlChoice(i);
-        else text(i);
+        else if (!p.archive && e.matches("html?|xhtml")) htmlChoice(p, i);
+        else text(p, i);
     }
 
     /** HTML dosyası: Önizle / Düzenle / Tarayıcıda aç. "Hep bunu yap" seçilirse bir daha sorulmaz (Tercihler'den değişir). */
-    private void htmlChoice(Engine.Item i) {
+    private void htmlChoice(Pane p, Engine.Item i) {
         int remembered = Ui.prefs(this).getInt("htmlOpen", 0);
         Runnable preview = () -> startActivity(new Intent(this, PreviewActivity.class).putExtra("page", i.path).putExtra("base", i.path));
-        Runnable edit = () -> text(i);
+        Runnable edit = () -> text(p, i);
         Runnable browser = () -> external(i.path, false);
         if (remembered == 1) { preview.run(); return; }
         if (remembered == 2) { edit.run(); return; }
@@ -504,7 +504,7 @@ public class MainActivity extends BaseActivity {
             "m3u", "m3u8", "pls", "srt", "vtt", "ass", "ssa", "sub", "nfo", "cue",
             "svg", "plist", "strings", "po", "lrc", "vtt", "webvtt", "dict", "list"));
 
-    private void text(Engine.Item i) {
+    private void text(Pane p, Engine.Item i) {
         String ext = Pane.ext(i.name);
         boolean known = TEXT_EXT.contains(ext);
         // 1 MB üstü metin → düzenlenebilir sanal görüntüleyici (EditText büyük metinde boş kalıyor); altı → tam editör.
@@ -530,7 +530,7 @@ public class MainActivity extends BaseActivity {
             if (code == null) return;
             if (code == 2) bigView(i.path);
             else if (code == 1) edit(i.path);
-            else hex(i);
+            else openWith(p, i); // bilinmeyen/ikili dosya → Hex yerine "İle aç" ekranı (MT gibi)
         });
     }
 

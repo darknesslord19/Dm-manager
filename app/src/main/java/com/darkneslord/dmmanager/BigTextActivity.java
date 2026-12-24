@@ -20,7 +20,7 @@ public class BigTextActivity extends BaseActivity {
     private boolean dirty, writable, readOnly;
     private String lastFind = "";
     private TextView position;
-    private ImageView undoB, redoB;
+    private ImageView undoB, redoB, penB, moreB;
     private final Deque<String> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
     private static final int MAX_UNDO = 12;
 
@@ -43,9 +43,11 @@ public class BigTextActivity extends BaseActivity {
         h.addView(redoB, Ui.dp(this, 46), Ui.dp(this, 52));
         if (writable) {
             h.addView(Ui.button(this, R.drawable.e_save, on, "Kaydet", this::save), Ui.dp(this, 46), Ui.dp(this, 52));
-            h.addView(Ui.button(this, R.drawable.e_pencil, on, "Düzenle", this::editSelected), Ui.dp(this, 46), Ui.dp(this, 52));
+            penB = Ui.button(this, R.drawable.e_pencil, on, "Düzenle", this::editSelected);
+            h.addView(penB, Ui.dp(this, 46), Ui.dp(this, 52));
         }
-        h.addView(Ui.button(this, R.drawable.i_more, on, "Seçenekler", this::more), Ui.dp(this, 46), Ui.dp(this, 52));
+        moreB = Ui.button(this, R.drawable.i_more, on, "Seçenekler", this::more);
+        h.addView(moreB, Ui.dp(this, 46), Ui.dp(this, 52));
         root.addView(h, -1, Ui.dp(this, 52));
         View divider = new View(this);
         divider.setBackgroundColor(0x33ffffff);
@@ -131,10 +133,12 @@ public class BigTextActivity extends BaseActivity {
 
     private void lineMenu(int line) {
         java.util.Locale tr = new java.util.Locale("tr");
-        Ui.list(this, "Satır " + (line + 1), Arrays.asList(
-                "Düzenle", "Satırı kopyala", "Satırı kes", "Satırı sil",
+        String[] labels = {"Düzenle", "Satırı kopyala", "Satırı kes", "Satırı sil",
                 "Üstüne boş satır", "Altına boş satır", "Satırı yinele",
-                "Büyük harfe dönüştür", "Küçük harfe dönüştür"), k -> {
+                "Büyük harfe dönüştür", "Küçük harfe dönüştür"};
+        int[] icons = {R.drawable.g_edit, R.drawable.g_copy, R.drawable.g_cut, R.drawable.g_delete,
+                R.drawable.g_add, R.drawable.g_add, R.drawable.i_down, R.drawable.i_text, R.drawable.i_text};
+        iconPopup(penB != null ? penB : moreB, labels, icons, k -> {
             switch (k) {
                 case 0: editLine(line); break;
                 case 1: Ui.copy(this, "Satır", view.lineText(line)); break;
@@ -147,6 +151,26 @@ public class BigTextActivity extends BaseActivity {
                 case 8: snapshot(); view.replaceLine(line, view.lineText(line).toLowerCase(tr)); break;
             }
         });
+    }
+
+    /** MT gibi: anchor'a (⋮/kalem) yapışık, ikonlu açılır menü. */
+    private void iconPopup(View anchor, String[] labels, int[] icons, java.util.function.Consumer<Integer> onPick) {
+        android.widget.PopupMenu pm = new android.widget.PopupMenu(this, anchor, android.view.Gravity.END);
+        for (int i = 0; i < labels.length; i++) {
+            android.view.MenuItem mi = pm.getMenu().add(0, i, i, labels[i]);
+            mi.setIcon(Ui.icon(this, icons[i], Ui.tx(this)));
+        }
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 29) pm.setForceShowIcon(true);
+            else {
+                java.lang.reflect.Field f = android.widget.PopupMenu.class.getDeclaredField("mPopup");
+                f.setAccessible(true);
+                Object helper = f.get(pm);
+                helper.getClass().getMethod("setForceShowIcon", boolean.class).invoke(helper, true);
+            }
+        } catch (Throwable ignore) { }
+        pm.setOnMenuItemClickListener(mi -> { onPick.accept(mi.getItemId()); return true; });
+        pm.show();
     }
 
     private void goToLine() {
@@ -167,14 +191,15 @@ public class BigTextActivity extends BaseActivity {
     }
 
     private void more() {
-        Ui.list(this, "Seçenekler", Arrays.asList(
-                "Ara", "Satıra atla", readOnly ? "Düzenlemeyi aç" : "Salt-okunur mod",
-                writable ? "Kaydet" : "— (salt okunur)", "Dosyayı kapat"), k -> {
+        String[] labels = {"Ara", "Satıra atla", readOnly ? "Düzenlemeyi aç" : "Salt-okunur mod",
+                "Kaydet", "Dosyayı kapat"};
+        int[] icons = {R.drawable.g_search, R.drawable.e_pin, R.drawable.g_eye, R.drawable.i_save, R.drawable.e_close};
+        iconPopup(moreB, labels, icons, k -> {
             switch (k) {
                 case 0: search(); break;
                 case 1: goToLine(); break;
                 case 2: readOnly = !readOnly; Ui.toast(this, readOnly ? "Salt-okunur açık" : "Düzenleme açık"); break;
-                case 3: if (writable) save(); break;
+                case 3: if (writable) save(); else Ui.toast(this, "Salt okunur"); break;
                 case 4: onBackPressed(); break;
             }
         });
