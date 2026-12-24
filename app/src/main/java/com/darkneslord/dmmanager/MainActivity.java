@@ -875,13 +875,21 @@ public class MainActivity extends BaseActivity {
         // Ücretsiz: İmzayı doğrula, Arşiv olarak aç. Diğer tüm APK araçları Premium.
         String[] names = {"Klonla / Düzenle", "APK imzala", "İmzayı doğrula", "Arşiv olarak aç",
                 "Manifest düzenle", "Metinleri düzenle (ARSC)", "DEX düzenle (smali)",
-                "Dex Anti-Karıştırma (ad çözme)", "Xml Toplu Değiştirme", "Doküman sağlayıcı yerleştir", "HTML şifrele (AES)"};
-        List<String> labels = new ArrayList<>();
-        for (int i = 0; i < names.length; i++) labels.add(i == 2 || i == 3 ? names[i] : Premium.label(this, names[i]));
+                "Dex Anti-Karıştırma (ad çözme)", "Xml Toplu Değiştirme", "Doküman sağlayıcı yerleştir",
+                "HTML şifrele (AES)", "APK bilgisi"};
+        String[] subs = {"paket adını değiştir", "yeniden imzala", "sertifika bilgisi", "zip gibi gez",
+                "AndroidManifest", "resources.arsc", "smali düzenle", "ad çözümleme",
+                "xml ara-değiştir", "FileProvider ekle", "assets html", "paket & sürüm"};
+        int[] icons = {R.drawable.g_copy, R.drawable.i_key, R.drawable.g_done, R.drawable.i_zip,
+                R.drawable.g_info_line, R.drawable.g_str, R.drawable.g_code, R.drawable.v_shuffle,
+                R.drawable.e_replace, R.drawable.g_inject, R.drawable.g_html, R.drawable.i_info};
+        int[] colors = {0xFF7C6FE0, 0xFF1FA98C, 0xFF4CAF6E, 0xFFE0952A, 0xFF3B8ADD, 0xFFE2693C,
+                0xFF3B8ADD, 0xFF7C6FE0, 0xFFE0952A, 0xFF1FA98C, 0xFFE2693C, 0xFF3B8ADD};
         File apk = new File(item.path);
-        Ui.list(this, "İşlev", labels, k -> {
+        Ui.cardList(this, "İşlev", names, subs, icons, colors, null, k -> {
             if (k == 2) { Ui.task(this, () -> Signer.verify(apk), r -> { if (r != null) Ui.message(this, "İmza", r); }); return; }
             if (k == 3) { p.go(item.path); return; }
+            if (k == 11) { apkDialog(p, item); return; }
             if (!Premium.gate(this, names[k])) return;
             if (k == 0) QuickEdit.start(this, apk, this::refresh);
             else if (k == 1) sign(item.path);

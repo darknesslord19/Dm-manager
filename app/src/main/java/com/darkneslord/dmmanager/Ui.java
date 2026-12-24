@@ -159,12 +159,9 @@ final class Ui {
         return b.show();
     }
 
-    /** İkonlu kart-liste: her satır renkli ikon kutusu + etiket (+ alt metin, +rozet). Seçince kapanır. */
-    static Dialog cardList(Context c, String title, String[] labels, String[] subs,
-                           int[] icons, int[] colors, String[] badges, Consumer<Integer> pick) {
-        LinearLayout box = column(c);
-        pad(box, 14, 6, 14, 12);
-        final Dialog[] dref = new Dialog[1];
+    /** Kart satırlarını box'a ekler; seçince dref[0]'ı kapatıp pick'i çağırır. cardList + cardSheet paylaşır. */
+    private static void addCards(Context c, LinearLayout box, String[] labels, String[] subs,
+                                 int[] icons, int[] colors, String[] badges, Dialog[] dref, Consumer<Integer> pick) {
         for (int i = 0; i < labels.length; i++) {
             int base = colors[i % colors.length];
             int rgb = base & 0x00ffffff;
@@ -199,9 +196,57 @@ final class Ui {
             lp.topMargin = dp(c, 6);
             box.addView(r, lp);
         }
+    }
+
+    /** İkonlu kart-liste (ortada diyalog). Seçince kapanır. */
+    static Dialog cardList(Context c, String title, String[] labels, String[] subs,
+                           int[] icons, int[] colors, String[] badges, Consumer<Integer> pick) {
+        LinearLayout box = column(c);
+        pad(box, 14, 6, 14, 12);
+        final Dialog[] dref = new Dialog[1];
+        addCards(c, box, labels, subs, icons, colors, badges, dref, pick);
         ScrollView sc = new ScrollView(c);
         sc.addView(box);
         AlertDialog d = new AlertDialog.Builder(c).setTitle(title).setView(sc).create();
+        dref[0] = d;
+        d.show();
+        return d;
+    }
+
+    /** İkonlu kart-liste, alttan açılan çekmece (bottom sheet) biçiminde. */
+    static Dialog cardSheet(Context c, String title, String[] labels, String[] subs,
+                            int[] icons, int[] colors, String[] badges, Consumer<Integer> pick) {
+        LinearLayout box = column(c);
+        pad(box, 18, 14, 18, 22);
+        View grab = new View(c);
+        grab.setBackground(round(line(c), dp(c, 3)));
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(dp(c, 38), dp(c, 4));
+        glp.gravity = Gravity.CENTER_HORIZONTAL;
+        glp.bottomMargin = dp(c, 12);
+        box.addView(grab, glp);
+        if (title != null) {
+            TextView t = text(c, title, 18, tx(c));
+            pad(t, 4, 0, 0, 8);
+            box.addView(t);
+        }
+        final Dialog[] dref = new Dialog[1];
+        addCards(c, box, labels, subs, icons, colors, badges, dref, pick);
+        ScrollView sc = new ScrollView(c);
+        sc.addView(box);
+        Dialog d = new Dialog(c);
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        d.setContentView(sc);
+        Window w = d.getWindow();
+        if (w != null) {
+            GradientDrawable sheet = new GradientDrawable();
+            sheet.setColor(card(c));
+            float r = dp(c, 20);
+            sheet.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+            w.setBackgroundDrawable(sheet);
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setGravity(Gravity.BOTTOM);
+            w.setWindowAnimations(android.R.style.Animation_InputMethod);
+        }
         dref[0] = d;
         d.show();
         return d;

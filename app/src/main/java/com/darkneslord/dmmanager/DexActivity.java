@@ -221,12 +221,8 @@ public class DexActivity extends BaseActivity {
             gridRow(new int[]{R.drawable.g_regex, R.drawable.g_scan, R.drawable.g_inject},
                     new String[]{"Hazır Regex", "Anahtar kelime", "Eklenen sınıf"},
                     new Runnable[]{this::library, this::scanFlow, this::injectFlow});
-            add(SECTION, "Analiz", null);
-            gridRow(new int[]{R.drawable.g_link, R.drawable.g_scan, R.drawable.g_info_line},
-                    new String[]{"URL avcısı", "Ad SDK", "Manifest"},
-                    new Runnable[]{() -> { if (dex != null) Analyze.urlHunt(this, dex); },
-                            () -> { if (dex != null) Analyze.adSdk(this, dex); },
-                            () -> { if (dex != null) Analyze.manifest(this, dex, dex.source); }});
+            // Analiz araçları alttan çekmece (bottom sheet) ile açılır — bölüm genişlemesin diye.
+            action(R.drawable.i_chart, "Analiz araçları (çekmece)", this::analyzeSheet);
             if (found != null) results();
         } else {
             add(SECTION, "İşlev", null);
@@ -1111,6 +1107,20 @@ public class DexActivity extends BaseActivity {
             String msg = n == 0 ? "Şifrelenecek metin sabiti bulunamadı."
                     : n + " metin şifrelendi, çözücü sınıf eklendi.\n\nAPK'ya yazmak için Kaydet (kutu) düğmesine bas, sonra imzala.";
             Ui.message(this, "String şifreleme", msg);
+        });
+    }
+
+    /** Analiz araçlarını alttan çekmecede ikon kartlarıyla gösterir (ileride genişletilebilir). */
+    private void analyzeSheet() {
+        if (dex == null) return;
+        String[] labels = {"URL avcısı", "Ad SDK", "Manifest"};
+        String[] subs = {"link/endpoint tara", "reklam kütüphaneleri", "izin & bileşenler"};
+        int[] icons = {R.drawable.g_link, R.drawable.g_scan, R.drawable.g_info_line};
+        int[] colors = {0xFF3B8ADD, 0xFFE0952A, 0xFF1FA98C};
+        Ui.cardSheet(this, "Analiz araçları", labels, subs, icons, colors, null, i -> {
+            if (i == 0) Analyze.urlHunt(this, dex);
+            else if (i == 1) Analyze.adSdk(this, dex);
+            else if (i == 2) Analyze.manifest(this, dex, dex.source);
         });
     }
 
