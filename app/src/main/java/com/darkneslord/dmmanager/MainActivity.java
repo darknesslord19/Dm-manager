@@ -507,9 +507,9 @@ public class MainActivity extends BaseActivity {
     private void text(Engine.Item i) {
         String ext = Pane.ext(i.name);
         boolean known = TEXT_EXT.contains(ext);
-        // Bilinen metin + boyut biliniyorsa içeriği okumadan yönlendir (hızlı). Editör 8 MB'ye kadar düzenlenebilir.
+        // 1 MB üstü metin → düzenlenebilir sanal görüntüleyici (EditText büyük metinde boş kalıyor); altı → tam editör.
         if (known && i.size > 0) {
-            if (i.size > 16 * EditorActivity.LIMIT) bigView(i.path); else edit(i.path);
+            if (i.size > 2 * EditorActivity.LIMIT) bigView(i.path); else edit(i.path);
             return;
         }
         Ui.task(this, () -> {
@@ -524,7 +524,7 @@ public class MainActivity extends BaseActivity {
                 }
                 if (!text) return 0;
                 long size = i.size > 0 ? i.size : d.length;
-                return size > 16 * EditorActivity.LIMIT ? 2 : 1; // >8MB → salt-okunur hızlı görüntüleyici
+                return size > 2 * EditorActivity.LIMIT ? 2 : 1; // >1MB → düzenlenebilir sanal görüntüleyici
             }
         }, code -> {
             if (code == null) return;

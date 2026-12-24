@@ -10,16 +10,20 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.widget.OverScroller;
 
-/** Sanallaştırılmış salt-okunur metin görüntüleyici: sadece görünen satırları çizer, dev dosyalar anında açılır. */
+/** Sanallaştırılmış metin görünümü: sadece görünen satırları çizer. Satır bazlı düzenleme destekler. */
 class BigText extends View {
+    interface Listener { void onLine(int line); void onLineLong(int line); }
+
     private String text = "";
     private int[] start = {0, 0};
     private int lineCount = 1, maxChars = 1;
-    private final Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG), np = new Paint(Paint.ANTI_ALIAS_FLAG), bg = new Paint();
+    private final Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG), np = new Paint(Paint.ANTI_ALIAS_FLAG), bg = new Paint(), hl = new Paint();
     private float lineH, baseline, charW;
     private int gutter, pad;
     private final OverScroller scroller;
     private final GestureDetector gd;
+    private int sel = -1;
+    Listener listener;
 
     BigText(Context c) {
         super(c);
@@ -33,9 +37,9 @@ class BigText extends View {
         np.setColor(dark ? 0xff7a7a7a : 0xff9a9a9a);
         np.setTextAlign(Paint.Align.RIGHT);
         bg.setColor(dark ? 0xff1b1b1b : 0xfff3f3f3);
+        hl.setColor(dark ? 0x33ffffff : 0x1a000000);
         setTextSize(15 * dm.scaledDensity);
         setFocusable(true);
-        setVerticalScrollBarEnabled(true);
         gd = new GestureDetector(c, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onDown(MotionEvent e) { scroller.forceFinished(true); return true; }
             @Override public boolean onScroll(MotionEvent e1, MotionEvent e2, float dx, float dy) {
@@ -47,7 +51,23 @@ class BigText extends View {
                 postInvalidateOnAnimation();
                 return true;
             }
+            @Override public boolean onSingleTapUp(MotionEvent e) {
+                int line = lineAt(e.getY());
+                sel = line; invalidate();
+                if (listener != null) listener.onLine(line);
+                return true;
+            }
+            @Override public void onLongPress(MotionEvent e) {
+                int line = lineAt(e.getY());
+                sel = line; invalidate();
+                if (listener != null) listener.onLineLong(line);
+            }
         });
+    }
+
+    private int lineAt(float y) {
+        int l = (int) ((getScrollY() + y) / lineH);
+        return Math.max(0, Math.min(lineCount - 1, l));
     }
 
     private void setTextSize(float px) {
@@ -73,8 +93,57 @@ class BigText extends View {
         lineCount = n;
         maxChars = Math.max(1, max);
         gutter = (int) np.measureText(String.valueOf(lineCount)) + 2 * pad;
-        scrollTo(0, 0);
         requestLayout();
+        invalidate();
+    }
+
+    // ---- düzenleme ----
+    String fullText() { return text; }
+    int lineCount() { return lineCount; }
+    int selected() { return sel; }
+
+    String lineText(int i) {
+        if (i < 0 || i >= lineCount) return "";
+        int s = start[i], e = start[i + 1];
+        if (e > s && text.charAt(e - 1) == '\n') e--;
+        return text.substring(s, e);
+    }
+
+    void replaceLine(int i, String s) {
+        int st = start[i], e = start[i + 1];
+        boolean nl = e > st && text.charAt(e - 1) == '\n';
+        String tail = nl ? "\n" : "";
+        setData(text.substring(0, st) + s.replace("\n", " ") + tail + text.substring(e));
+        sel = i;
+    }
+
+    void deleteLine(int i) {
+        int st = start[i], e = start[i + 1];
+        setData(text.substring(0, st) + text.substring(e));
+        sel = Math.min(i, lineCount - 1);
+    }
+
+    void insertLine(int i, String s, boolean after) {
+        int at = after ? start[i + 1] : start[i];
+        setData(text.substring(0, at) + s.replace("\n", " ") + "\n" + text.substring(at));
+        sel = after ? i + 1 : i;
+    }
+
+    int findNext(String term, int fromLine) {
+        if (term == null || term.isEmpty()) return -1;
+        String low = term.toLowerCase();
+        for (int i = Math.max(0, fromLine); i < lineCount; i++)
+            if (lineText(i).toLowerCase().contains(low)) return i;
+        for (int i = 0; i < Math.max(0, fromLine) && i < lineCount; i++)
+            if (lineText(i).toLowerCase().contains(low)) return i;
+        return -1;
+    }
+
+    void goToLine(int i) {
+        if (i < 0 || i >= lineCount) return;
+        sel = i;
+        int y = clamp((int) (i * lineH - getHeight() / 2f + lineH), maxY());
+        scrollTo(getScrollX(), y);
         invalidate();
     }
 
@@ -90,15 +159,16 @@ class BigText extends View {
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
-        boolean r = gd.onTouchEvent(e);
-        if (e.getAction() == MotionEvent.ACTION_DOWN) { getParent().requestDisallowInterceptTouchEvent(true); }
-        return r || super.onTouchEvent(e);
+        getParent().requestDisallowInterceptTouchEvent(true);
+        return gd.onTouchEvent(e) || super.onTouchEvent(e);
     }
 
     @Override protected void onDraw(Canvas c) {
         int sx = getScrollX(), sy = getScrollY(), h = getHeight();
         int first = Math.max(0, (int) (sy / lineH) - 1);
         int last = Math.min(lineCount - 1, (int) ((sy + h) / lineH) + 1);
+        if (sel >= first && sel <= last)
+            c.drawRect(sx, sel * lineH + pad, sx + getWidth(), (sel + 1) * lineH + pad, hl);
         float x = gutter + pad;
         for (int i = first; i <= last; i++) {
             int s = start[i], e = start[i + 1];
@@ -106,12 +176,10 @@ class BigText extends View {
             float y = i * lineH + baseline + pad;
             if (e > s) c.drawText(text, s, e, x, y, tp);
         }
-        c.drawRect(sx, sy, sx + gutter, sy + h, bg); // satır numarası oluğu (yatayda sabit)
+        c.drawRect(sx, sy, sx + gutter, sy + h, bg);
         for (int i = first; i <= last; i++) {
             float y = i * lineH + baseline + pad;
             c.drawText(String.valueOf(i + 1), sx + gutter - pad, y, np);
         }
     }
-
-    int lines() { return lineCount; }
 }
