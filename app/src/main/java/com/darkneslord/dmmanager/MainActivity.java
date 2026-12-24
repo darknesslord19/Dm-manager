@@ -865,10 +865,13 @@ public class MainActivity extends BaseActivity {
     /** APK içinde gezerken manifest, ikili XML ve ARSC dosyaları okunur hâlde açılır. */
     private boolean insideApk(Pane p, Engine.Item i) {
         File archive = p.archive ? Engine.archiveOf(i.path) : null;
-        if (archive == null || !Pane.ext(archive.getName()).equals("apk")) return false;
+        if (archive == null) return false;
         String entry = i.path.substring(archive.getPath().length() + 1);
+        // Dex her arşivde (apk/apks/cs3/zip/dl …) doğrudan Dex editöründe açılır.
+        if (Pane.ext(entry).equals("dex")) { openWith(archive, entry); return true; }
+        // Aşağıdakiler yalnızca APK için anlamlı.
+        if (!Pane.ext(archive.getName()).equals("apk")) return false;
         if (entry.equals("resources.arsc")) strings(archive);
-        else if (entry.matches("classes\\d*\\.dex")) openWith(archive, entry);
         else if (entry.equals("AndroidManifest.xml")) editManifest(archive);
         else if (Pane.ext(entry).equals("xml") && entry.startsWith("res/"))
             xmlOpen(archive, entry, i.name);
@@ -1917,7 +1920,11 @@ public class MainActivity extends BaseActivity {
         tile(g, d, R.drawable.i_music, 0xffd04f4f, "Müzik çalar", snd);
         tile(g, d, R.drawable.g_open_ext, 0xffe0892a, "Video oynatıcı", arc ? null : () -> external(i.path, false));
         tile(g, d, R.drawable.g_html, 0xff3b6fd4, "Xml işlevleri", () -> edit(i.path));
-        tile(g, d, R.drawable.e_box, 0xff2bb3a3, "Dex işlevleri", arc ? null : () -> openWith(f, null));
+        File dexArch = arc ? Engine.archiveOf(i.path) : null;
+        Runnable dexRun = dexArch != null && Pane.ext(i.name).equals("dex")
+                ? () -> openWith(dexArch, i.path.substring(dexArch.getPath().length() + 1))
+                : (arc ? null : () -> openWith(f, null));
+        tile(g, d, R.drawable.e_box, 0xff2bb3a3, "Dex işlevleri", dexRun);
         tile(g, d, R.drawable.g_build, 0xffd0a53a, "Arsc işlevleri", arc ? null : () -> strings(f));
         tile(g, d, R.drawable.i_apk, 0xff5aa24a, "Apk görüntüleyici", arc ? null : () -> apkDialog(p, i));
         tile(g, d, R.drawable.i_apk, 0xff8a6a44, "Apks işlevleri", arc ? null : () -> p.go(i.path));
