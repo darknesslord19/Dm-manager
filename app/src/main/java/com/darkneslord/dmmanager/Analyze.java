@@ -201,6 +201,99 @@ final class Analyze {
         return dot < 0 ? p : p.substring(dot + 1);
     }
 
+    private static TextView pill(Activity a, String label, int iconRes, int color, int bg, int border) {
+        TextView t = new TextView(a);
+        t.setText(label);
+        t.setTextSize(13);
+        t.setTextColor(color);
+        t.setGravity(Gravity.CENTER);
+        android.graphics.drawable.Drawable ic = Ui.icon(a, iconRes, color);
+        int s = Ui.dp(a, 17);
+        ic.setBounds(0, 0, s, s);
+        t.setCompoundDrawables(ic, null, null, null);
+        t.setCompoundDrawablePadding(Ui.dp(a, 6));
+        Ui.pad(t, 12, 11, 12, 11);
+        GradientDrawable g = Ui.round(bg, Ui.dp(a, 12));
+        g.setStroke(Ui.dp(a, 1), border);
+        Ui.rippleOver(t, g);
+        return t;
+    }
+
+    /** İzne dokununca: ne işe yaradığı + risk seviyesi + Kopyala/Sil. */
+    private static void permInfo(Activity a, java.io.File src, DexEdit dex, String name, Runnable reopen) {
+        boolean dk = Ui.dark(a);
+        String[] inf = Perms.info(name);
+        int risk = Integer.parseInt(inf[1]);
+        int rc = risk == Perms.HIGH ? 0xffD64545 : risk == Perms.MED ? 0xffC9922A : (dk ? 0xff6cc08f : 0xff2E9E6B);
+        int rbg = risk == Perms.HIGH ? (dk ? 0xff3a2a2a : 0xffFBEBEB) : risk == Perms.MED ? (dk ? 0xff3a352a : 0xffFBF4E8) : (dk ? 0xff2a3a30 : 0xffEAF5EE);
+        int rbd = risk == Perms.HIGH ? (dk ? 0xff5a3a3a : 0xffF3C9C9) : risk == Perms.MED ? (dk ? 0xff5a4f2a : 0xffF0E0B0) : (dk ? 0xff2f5a45 : 0xffC9E6D4);
+        int cardBg = dk ? 0xff2b2b2b : 0xfff6f6f8, cardBorder = dk ? 0xff3a3a3a : 0xffeaeaed;
+
+        Dialog d = new Dialog(a);
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout box = Ui.column(a);
+        Ui.pad(box, 18, 18, 18, 16);
+
+        LinearLayout head = Ui.row(a);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView ic = new ImageView(a);
+        ic.setImageDrawable(Ui.icon(a, R.drawable.g_shield, rc));
+        ic.setBackground(Ui.round(rbg, Ui.dp(a, 12)));
+        int ip = Ui.dp(a, 9);
+        ic.setPadding(ip, ip, ip, ip);
+        head.addView(ic, Ui.dp(a, 44), Ui.dp(a, 44));
+        LinearLayout col = Ui.column(a);
+        Ui.pad(col, 12, 0, 6, 0);
+        TextView nm = Ui.text(a, shortPerm(name), 16, Ui.tx(a));
+        nm.setTypeface(Typeface.MONOSPACE);
+        col.addView(nm);
+        String prefix = name.contains(".") ? name.substring(0, name.lastIndexOf('.')) : "izin";
+        col.addView(Ui.text(a, prefix, 12, Ui.mu(a)));
+        head.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
+        box.addView(head);
+
+        TextView badge = Ui.text(a, Perms.riskLabel(risk), 11.5f, rc);
+        Ui.pad(badge, 11, 4, 11, 4);
+        GradientDrawable bgd = Ui.round(rbg, Ui.dp(a, 20));
+        bgd.setStroke(Ui.dp(a, 1), rbd);
+        badge.setBackground(bgd);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-2, -2);
+        blp.topMargin = Ui.dp(a, 12);
+        box.addView(badge, blp);
+
+        LinearLayout desc = Ui.column(a);
+        GradientDrawable dg = Ui.round(cardBg, Ui.dp(a, 12));
+        dg.setStroke(Ui.dp(a, 1), cardBorder);
+        desc.setBackground(dg);
+        Ui.pad(desc, 12, 10, 12, 12);
+        desc.addView(Ui.text(a, "Ne işe yarar", 12, Ui.mu(a)));
+        TextView dt = Ui.text(a, inf[0], 13.5f, Ui.tx(a));
+        Ui.pad(dt, 0, 4, 0, 0);
+        desc.addView(dt);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, -2);
+        dlp.topMargin = Ui.dp(a, 12);
+        box.addView(desc, dlp);
+
+        LinearLayout btns = Ui.row(a);
+        LinearLayout.LayoutParams blp2 = new LinearLayout.LayoutParams(-1, -2);
+        blp2.topMargin = Ui.dp(a, 12);
+        TextView copy = pill(a, "Kopyala", R.drawable.g_copy, Ui.accent(a), dk ? 0xff2b2b2b : 0xfff1f1f3, dk ? 0xff3a3a3a : 0xffe4e4e7);
+        copy.setOnClickListener(x -> Ui.copy(a, "İzin", name));
+        btns.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView del = pill(a, "Sil", R.drawable.g_trash, 0xffA32D2D, dk ? 0xff3a2a2a : 0xffFBEBEB, dk ? 0xff5a3a3a : 0xffF3C9C9);
+        LinearLayout.LayoutParams delp = new LinearLayout.LayoutParams(0, -2, 1);
+        delp.leftMargin = Ui.dp(a, 8);
+        del.setOnClickListener(x -> { d.dismiss(); delPerm(a, src, dex, name, reopen); });
+        btns.addView(del, delp);
+        box.addView(btns, blp2);
+
+        d.setContentView(box);
+        d.getWindow().setBackgroundDrawableResource(dk ? R.drawable.dialog_bg_rounded_dark : R.drawable.dialog_bg_rounded);
+        d.show();
+        android.util.DisplayMetrics dm = a.getResources().getDisplayMetrics();
+        d.getWindow().setLayout(Math.min(Ui.dp(a, 400), dm.widthPixels - Ui.dp(a, 40)), -2);
+    }
+
     private static void delPerm(Activity a, java.io.File src, DexEdit dex, String name, Runnable reopen) {
         Ui.confirm(a, "İzni kaldır", name + "\n\nManifestten silinecek (APK değişir, .bak yedeklenir, yeniden imzalanmalı).", "Sil", () ->
                 Ui.task(a, () -> ApkEdit.removePermission(src, name), res -> {
@@ -338,7 +431,7 @@ final class Analyze {
                 r.addView(nm, new LinearLayout.LayoutParams(0, -2, 1));
                 r.addView(Ui.button(a, R.drawable.g_trash, risky ? redTrash : Ui.mu(a), "Sil", () -> delPerm(a, source, dex, name, reopen)), Ui.dp(a, 42), Ui.dp(a, 42));
                 Ui.rippleOver(r, rg);
-                r.setOnClickListener(x -> Ui.copy(a, "İzin", name));
+                r.setOnClickListener(x -> permInfo(a, source, dex, name, reopen));
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
                 lp.topMargin = Ui.dp(a, 7);
                 body.addView(r, lp);
