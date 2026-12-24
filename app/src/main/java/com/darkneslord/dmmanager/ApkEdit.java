@@ -39,6 +39,50 @@ final class ApkEdit {
         }
     }
 
+    /** Manifest'ten tek bir uses-permission'ı kaldırır; APK'yı yerinde günceller (.bak yedekli). */
+    static File removePermission(File apk, String perm) throws Exception {
+        String xml = manifest(apk);
+        String out = stripPermission(xml, perm);
+        if (out.equals(xml)) throw new IOException("İzin manifestte bulunamadı");
+        return inPlace(apk, tmp -> saveManifest(apk, out, tmp));
+    }
+
+    /** Manifest'ten bir bileşeni (activity/service/receiver/provider) ada göre kaldırır; APK yerinde güncellenir. */
+    static File removeComponent(File apk, String kind, String fullName) throws Exception {
+        String xml = manifest(apk);
+        String pkg = pkgOf(xml);
+        java.util.LinkedHashSet<String> cands = new java.util.LinkedHashSet<>();
+        cands.add(fullName);
+        if (pkg != null && fullName.startsWith(pkg + ".")) cands.add(fullName.substring(pkg.length()));
+        String out = xml;
+        for (String nm : cands) {
+            String q = java.util.regex.Pattern.quote(nm);
+            String self = "(?s)[ \\t]*<" + kind + "\\b[^>]*android:name=\"" + q + "\"[^>]*/>[ \\t]*\\r?\\n?";
+            String t1 = out.replaceAll(self, "");
+            if (!t1.equals(out)) { out = t1; break; }
+            String pair = "(?s)[ \\t]*<" + kind + "\\b[^>]*android:name=\"" + q + "\"[^>]*>.*?</" + kind + ">[ \\t]*\\r?\\n?";
+            String t2 = out.replaceAll(pair, "");
+            if (!t2.equals(out)) { out = t2; break; }
+        }
+        if (out.equals(xml)) throw new IOException("Bileşen manifestte bulunamadı");
+        final String fout = out;
+        return inPlace(apk, tmp -> saveManifest(apk, fout, tmp));
+    }
+
+    private static String pkgOf(String xml) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("<manifest\\b[^>]*\\bpackage=\"([^\"]+)\"").matcher(xml);
+        return m.find() ? m.group(1) : null;
+    }
+
+    private static String stripPermission(String xml, String perm) {
+        String q = java.util.regex.Pattern.quote(perm);
+        String self = "(?s)[ \\t]*<uses-permission\\b[^>]*android:name=\"" + q + "\"[^>]*/>[ \\t]*\\r?\\n?";
+        String out = xml.replaceAll(self, "");
+        if (!out.equals(xml)) return out;
+        String pair = "(?s)[ \\t]*<uses-permission\\b[^>]*android:name=\"" + q + "\"[^>]*>.*?</uses-permission>[ \\t]*\\r?\\n?";
+        return xml.replaceAll(pair, "");
+    }
+
     static void saveManifest(File apk, String xml, File out) throws Exception {
         try (ApkModule m = ApkModule.loadApkFile(apk)) {
             m.getTableBlock();

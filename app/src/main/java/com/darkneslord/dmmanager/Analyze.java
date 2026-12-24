@@ -147,48 +147,211 @@ final class Analyze {
                   | PackageManager.GET_RECEIVERS | PackageManager.GET_PROVIDERS;
             PackageInfo pi = pm.getPackageArchiveInfo(source.getPath(), f);
             if (pi == null) return null;
-            LinkedHashMap<String, List<String>> g = new LinkedHashMap<>();
-            List<String> warn = new ArrayList<>();
+            List<String[]> flags = new ArrayList<>();
             ApplicationInfo ai = pi.applicationInfo;
             if (ai != null) {
-                if ((ai.flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) warn.add("⚠ debuggable = true");
-                if ((ai.flags & ApplicationInfo.FLAG_ALLOW_BACKUP) != 0) warn.add("allowBackup = true");
-                warn.add("minSdk " + ai.minSdkVersion + "  ·  targetSdk " + ai.targetSdkVersion);
-                warn.add("paket: " + pi.packageName);
+                flags.add(new String[]{"minSdk " + ai.minSdkVersion, "0"});
+                flags.add(new String[]{"targetSdk " + ai.targetSdkVersion, "0"});
+                if ((ai.flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) flags.add(new String[]{"⚠ debuggable", "1"});
+                if ((ai.flags & ApplicationInfo.FLAG_ALLOW_BACKUP) != 0) flags.add(new String[]{"allowBackup", "1"});
             }
-            if (!warn.isEmpty()) g.put("Bayraklar", warn);
-            List<String> exp = new ArrayList<>();
-            addExported(exp, pi.activities, "activity");
-            addExported(exp, pi.services, "service");
-            addExported(exp, pi.receivers, "receiver");
-            addExported(exp, pi.providers, "provider");
-            if (!exp.isEmpty()) g.put("Dışa açık bileşenler (" + exp.size() + ")", exp);
+            List<String[]> comps = new ArrayList<>();
+            exported(comps, pi.activities, "activity");
+            exported(comps, pi.services, "service");
+            exported(comps, pi.receivers, "receiver");
+            exported(comps, pi.providers, "provider");
+            List<String[]> perms = new ArrayList<>();
             if (pi.requestedPermissions != null) {
-                List<String> risky = new ArrayList<>(), normal = new ArrayList<>();
+                List<String[]> risky = new ArrayList<>(), normal = new ArrayList<>();
                 for (String p : pi.requestedPermissions) {
-                    if (RISKY_PERM.matcher(p).find()) risky.add("⚠ " + p);
-                    else normal.add(p);
+                    boolean r = RISKY_PERM.matcher(p).find();
+                    (r ? risky : normal).add(new String[]{p, r ? "1" : "0"});
                 }
-                List<String> perms = new ArrayList<>(risky);
+                perms.addAll(risky);
                 perms.addAll(normal);
-                if (!perms.isEmpty()) g.put("İzinler (" + perms.size() + ", riskli ↑)", perms);
             }
-            return g;
-        }, g -> {
-            if (g == null) { Ui.message(a, "Manifest", "Manifest okunamadı."); return; }
-            if (g.isEmpty()) { Ui.message(a, "Manifest", "Öne çıkan bir şey bulunamadı."); return; }
-            showGroups(a, "Manifest analizi", "Riskli öğeler ⚠ ile işaretli. Dokun → kopyala.", g, true);
+            return new Object[]{flags, pi.packageName, comps, perms};
+        }, model -> {
+            if (model == null) { Ui.message(a, "Manifest", "Manifest okunamadı."); return; }
+            renderManifest(a, dex, source, (Object[]) model);
         });
     }
 
-    private static void addExported(List<String> out, ComponentInfo[] comps, String kind) {
+    private static void exported(List<String[]> out, ComponentInfo[] comps, String kind) {
         if (comps == null) return;
         for (ComponentInfo c : comps) {
             if (!c.exported) continue;
             String n = c.name == null ? "?" : c.name;
             int dot = n.lastIndexOf('.');
-            out.add(kind + ": " + (dot < 0 ? n : n.substring(dot + 1)));
+            out.add(new String[]{kind, n, dot < 0 ? n : n.substring(dot + 1)});
         }
+    }
+
+    private static int compIcon(String kind) {
+        switch (kind) {
+            case "service": return R.drawable.g_settings;
+            case "receiver": return R.drawable.g_dns;
+            case "provider": return R.drawable.g_db;
+            default: return R.drawable.g_layers;
+        }
+    }
+
+    private static String shortPerm(String p) {
+        int dot = p.lastIndexOf('.');
+        return dot < 0 ? p : p.substring(dot + 1);
+    }
+
+    private static void delPerm(Activity a, java.io.File src, DexEdit dex, String name, Runnable reopen) {
+        Ui.confirm(a, "İzni kaldır", name + "\n\nManifestten silinecek (APK değişir, .bak yedeklenir, yeniden imzalanmalı).", "Sil", () ->
+                Ui.task(a, () -> ApkEdit.removePermission(src, name), res -> {
+                    if (res == null) return;
+                    Ui.toast(a, "İzin kaldırıldı");
+                    SignDialog.offer(a, src);
+                    reopen.run();
+                }));
+    }
+
+    private static void delComp(Activity a, java.io.File src, DexEdit dex, String[] cc, Runnable reopen) {
+        Ui.confirm(a, "Bileşeni kaldır", cc[2] + "  (" + cc[0] + ")\n\nManifestten silinecek. Uygulama bu bileşeni kullanıyorsa bozulabilir (.bak yedeklenir, yeniden imzalanmalı).", "Sil", () ->
+                Ui.task(a, () -> ApkEdit.removeComponent(src, cc[0], cc[1]), res -> {
+                    if (res == null) return;
+                    Ui.toast(a, "Bileşen kaldırıldı");
+                    SignDialog.offer(a, src);
+                    reopen.run();
+                }));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void renderManifest(Activity a, DexEdit dex, java.io.File source, Object[] model) {
+        List<String[]> flags = (List<String[]>) model[0];
+        String pkg = (String) model[1];
+        List<String[]> comps = (List<String[]>) model[2];
+        List<String[]> perms = (List<String[]>) model[3];
+        boolean dk = Ui.dark(a);
+        int tint = Ui.themeTint(a);
+        int red = 0xffD64545, redTrash = 0xffC24141;
+        int redBg = dk ? 0xff3a2a2a : 0xffFBEBEB, redBorder = dk ? 0xff5a3a3a : 0xffF3C9C9, redTx = dk ? 0xffe88a8a : 0xff7a1f1f;
+        int cardBg = dk ? 0xff2b2b2b : 0xfff6f6f8, cardBorder = dk ? 0xff3a3a3a : 0xffeaeaed;
+        int chipBg = dk ? 0xff333333 : 0xfff0f0f2, chipBorder = dk ? 0xff444444 : 0xffe4e4e7;
+
+        Dialog d = new Dialog(a);
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout box = Ui.column(a);
+        header(a, box, "Manifest analizi", d);
+        int riskCount = 0;
+        for (String[] p : perms) if ("1".equals(p[1])) riskCount++;
+        TextView sub = Ui.text(a, "Riskli ⚠ kırmızı · çöp = sil · dokun = kopyala", 12.5f, Ui.mu(a));
+        Ui.pad(sub, 20, 0, 20, 8);
+        box.addView(sub);
+        LinearLayout body = Ui.column(a);
+        Ui.pad(body, 14, 0, 14, 14);
+        ScrollView sv = new ScrollView(a);
+        sv.addView(body);
+        box.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        Runnable reopen = () -> { d.dismiss(); manifest(a, dex, source); };
+
+        if (!flags.isEmpty()) {
+            section(a, body, "BAYRAKLAR", tint);
+            LinearLayout chipRow = null;
+            for (int i = 0; i < flags.size(); i++) {
+                if (i % 2 == 0) { chipRow = Ui.row(a); Ui.pad(chipRow, 4, 2, 4, 2); body.addView(chipRow); }
+                String[] fl = flags.get(i);
+                boolean risky = "1".equals(fl[1]);
+                TextView chip = Ui.text(a, fl[0], 12.5f, risky ? redTx : Ui.tx(a));
+                Ui.pad(chip, 12, 6, 12, 6);
+                GradientDrawable cb = Ui.round(risky ? redBg : chipBg, Ui.dp(a, 20));
+                cb.setStroke(Ui.dp(a, 1), risky ? redBorder : chipBorder);
+                chip.setBackground(cb);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+                lp.rightMargin = Ui.dp(a, 6);
+                chipRow.addView(chip, lp);
+            }
+            if (pkg != null) {
+                TextView pk = Ui.text(a, pkg, 12.5f, Ui.mu(a));
+                pk.setTypeface(Typeface.MONOSPACE);
+                Ui.pad(pk, 6, 8, 6, 2);
+                Ui.ripple(pk);
+                final String fp = pkg;
+                pk.setOnClickListener(x -> Ui.copy(a, "Paket", fp));
+                body.addView(pk);
+            }
+        }
+
+        if (!comps.isEmpty()) {
+            section(a, body, "DIŞA AÇIK BİLEŞENLER · " + comps.size(), tint);
+            LinearLayout card = Ui.column(a);
+            GradientDrawable cg = Ui.round(cardBg, Ui.dp(a, 14));
+            cg.setStroke(Ui.dp(a, 1), cardBorder);
+            card.setBackground(cg);
+            for (int i = 0; i < comps.size(); i++) {
+                final String[] cc = comps.get(i);
+                LinearLayout r = Ui.row(a);
+                r.setGravity(Gravity.CENTER_VERTICAL);
+                Ui.pad(r, 12, 8, 6, 8);
+                ImageView ic = new ImageView(a);
+                ic.setImageDrawable(Ui.icon(a, compIcon(cc[0]), tint));
+                r.addView(ic, Ui.dp(a, 20), Ui.dp(a, 20));
+                TextView nm = Ui.text(a, cc[2], 13, Ui.tx(a));
+                nm.setTypeface(Typeface.MONOSPACE);
+                Ui.pad(nm, 10, 0, 6, 0);
+                r.addView(nm, new LinearLayout.LayoutParams(0, -2, 1));
+                TextView badge = Ui.text(a, cc[0], 10, Ui.mu(a));
+                Ui.pad(badge, 7, 2, 7, 2);
+                badge.setBackground(Ui.round(dk ? 0xff3a3a3a : 0xffececef, Ui.dp(a, 8)));
+                r.addView(badge);
+                r.addView(Ui.button(a, R.drawable.g_trash, Ui.mu(a), "Sil", () -> delComp(a, source, dex, cc, reopen)), Ui.dp(a, 42), Ui.dp(a, 42));
+                Ui.ripple(r);
+                r.setOnClickListener(x -> Ui.copy(a, "Bileşen", cc[1]));
+                card.addView(r);
+                if (i < comps.size() - 1) {
+                    View ln = new View(a);
+                    ln.setBackgroundColor(cardBorder);
+                    card.addView(ln, -1, Ui.dp(a, 1));
+                }
+            }
+            body.addView(card);
+        }
+
+        if (!perms.isEmpty()) {
+            LinearLayout lrow = Ui.row(a);
+            lrow.setGravity(Gravity.CENTER_VERTICAL);
+            Ui.pad(lrow, 4, 15, 4, 6);
+            TextView l = Ui.text(a, "İZİNLER · " + perms.size(), 11.5f, tint);
+            l.setTypeface(Typeface.DEFAULT_BOLD);
+            lrow.addView(l, new LinearLayout.LayoutParams(0, -2, 1));
+            if (riskCount > 0) lrow.addView(Ui.text(a, riskCount + " riskli", 11.5f, red));
+            body.addView(lrow);
+            for (String[] pp : perms) {
+                boolean risky = "1".equals(pp[1]);
+                final String name = pp[0].replaceFirst("^⚠\\s*", "");
+                LinearLayout r = Ui.row(a);
+                r.setGravity(Gravity.CENTER_VERTICAL);
+                Ui.pad(r, 11, 7, 6, 7);
+                GradientDrawable rg = Ui.round(risky ? redBg : cardBg, Ui.dp(a, 12));
+                rg.setStroke(Ui.dp(a, 1), risky ? redBorder : cardBorder);
+                TextView mk = Ui.text(a, risky ? "⚠" : "•", 15, risky ? red : Ui.mu(a));
+                r.addView(mk, Ui.dp(a, 20), -2);
+                TextView nm = Ui.text(a, shortPerm(name), 12.5f, risky ? redTx : Ui.tx(a));
+                nm.setTypeface(Typeface.MONOSPACE);
+                Ui.pad(nm, 8, 0, 6, 0);
+                r.addView(nm, new LinearLayout.LayoutParams(0, -2, 1));
+                r.addView(Ui.button(a, R.drawable.g_trash, risky ? redTrash : Ui.mu(a), "Sil", () -> delPerm(a, source, dex, name, reopen)), Ui.dp(a, 42), Ui.dp(a, 42));
+                Ui.rippleOver(r, rg);
+                r.setOnClickListener(x -> Ui.copy(a, "İzin", name));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+                lp.topMargin = Ui.dp(a, 7);
+                body.addView(r, lp);
+            }
+        }
+        finish(a, d, box, dk);
+    }
+
+    private static void section(Activity a, LinearLayout body, String label, int tint) {
+        TextView gl = Ui.text(a, label, 11.5f, tint);
+        gl.setTypeface(Typeface.DEFAULT_BOLD);
+        Ui.pad(gl, 4, 14, 4, 7);
+        body.addView(gl);
     }
 
     // ---- ortak gösterim ----
