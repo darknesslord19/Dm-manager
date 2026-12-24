@@ -984,7 +984,7 @@ public class MainActivity extends BaseActivity {
         return sel;
     }
 
-    /** Ham açılmış APK klasöründen (smali*/ + binary kaynaklar) APK derler. */
+    /** Ham açılmış APK klasöründen (smali klasörleri + binary kaynaklar) APK derler. */
     private void buildProjectDialog(File dir) {
         if (!Premium.gate(this, "Projeden APK derle")) return;
         int kind = ApkEdit.projectKind(dir);

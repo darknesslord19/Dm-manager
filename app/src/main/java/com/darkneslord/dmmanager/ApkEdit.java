@@ -327,7 +327,7 @@ final class ApkEdit {
         return 0;
     }
 
-    /** Ham açılmış APK klasöründen (smali*/ + binary kaynaklar) APK derler. Çıktı imzalanmalı. */
+    /** Ham açılmış APK klasöründen (smali klasörleri + binary kaynaklar) APK derler. Çıktı imzalanmalı. */
     static void buildProject(File dir, int api, File out) throws Exception {
         java.util.TreeMap<String, File> smali = new java.util.TreeMap<>();
         File[] kids = dir.listFiles();
