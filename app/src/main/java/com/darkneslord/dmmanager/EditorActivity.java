@@ -460,7 +460,7 @@ public class EditorActivity extends BaseActivity {
         Ui.task(this, () -> {
             try (InputStream in = Engine.open(file)) {
                 byte[] d = Engine.readUpTo(in, 4 * LIMIT + 1);
-                if (d.length > (apk == null && dexType == null ? LIMIT : 4 * LIMIT)) throw new java.io.IOException("Dosya düzenlemek için çok büyük");
+                if (d.length > 4 * LIMIT) throw new java.io.IOException("Dosya düzenlemek için çok büyük");
                 String s = new String(d, StandardCharsets.UTF_8);
                 // UTF-8 olmayan dosya kaydedilirse bozulur; salt okunur açılır.
                 forced = !file.isFile() || !Arrays.equals(s.getBytes(StandardCharsets.UTF_8), d);

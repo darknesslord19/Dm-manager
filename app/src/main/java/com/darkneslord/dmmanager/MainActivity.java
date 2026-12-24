@@ -493,11 +493,24 @@ public class MainActivity extends BaseActivity {
         else external(temp.getPath(), false);
     }
 
+    /** Metin editöründe açılacak uzantılar (m3u, playlist, altyazı, kod, yapılandırma…). */
+    private static final java.util.Set<String> TEXT_EXT = new java.util.HashSet<>(Arrays.asList(
+            "txt", "text", "log", "ini", "conf", "cfg", "properties", "env", "csv", "tsv",
+            "json", "xml", "html", "htm", "xhtml", "css", "js", "ts", "jsx", "tsx", "vue",
+            "md", "markdown", "rst", "smali", "java", "kt", "kts", "c", "cc", "cpp", "h", "hpp",
+            "py", "rb", "go", "rs", "lua", "php", "sh", "bash", "bat", "ps1", "pl", "sql",
+            "yml", "yaml", "toml", "gradle", "pro", "cmake", "mk", "gitignore",
+            "m3u", "m3u8", "pls", "srt", "vtt", "ass", "ssa", "sub", "nfo", "cue",
+            "svg", "plist", "strings", "po", "lrc", "vtt", "webvtt", "dict", "list"));
+
     private void text(Engine.Item i) {
+        String ext = Pane.ext(i.name);
+        boolean known = TEXT_EXT.contains(ext);
         Ui.task(this, () -> {
             try (java.io.InputStream in = Engine.open(new File(i.path))) {
-                byte[] d = Engine.readUpTo(in, EditorActivity.LIMIT + 1);
-                if (d.length > EditorActivity.LIMIT) return false;
+                byte[] d = Engine.readUpTo(in, 4 * EditorActivity.LIMIT + 1);
+                if (d.length > 4 * EditorActivity.LIMIT) return false; // editör sığamaz → hex
+                if (known) return true;                                 // bilinen metin uzantısı: sezgisel atla
                 for (byte b : d) if (b == 0) return false;
                 return Arrays.equals(new String(d, StandardCharsets.UTF_8).getBytes(StandardCharsets.UTF_8), d);
             }
