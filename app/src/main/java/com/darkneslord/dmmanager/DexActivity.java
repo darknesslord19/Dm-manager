@@ -1090,15 +1090,19 @@ public class DexActivity extends BaseActivity {
     private void encryptStrings() {
         if (dex == null) return;
         Ui.confirm(this, "Tüm string'leri şifrele (koru)",
-                "Tüm metin sabitleri şifrelenir ve çalışma anında çözen kod eklenir; decompile edince linkler/metinler görünmez. Kaydedene kadar APK'ya yazılmaz.\n\nBüyük uygulamada yavaş olabilir; imza/bütünlük kontrolü yapan bazı uygulamaları bozabilir. Önce yedek al.", "Başlat", () ->
-            Ui.task(this, () -> DexTools.encryptStrings(dex, getCacheDir()), n -> {
-                if (n == null) return;
-                found = null;
-                fill();
-                Ui.message(this, "String şifreleme", n == 0
-                        ? "Şifrelenecek metin sabiti bulunamadı."
-                        : n + " metin şifrelendi, çözücü sınıf eklendi.\n\nAPK'ya yazmak için Kaydet (kutu) düğmesine bas, sonra imzala."));
-            }));
+                "Tüm metin sabitleri şifrelenir ve çalışma anında çözen kod eklenir; decompile edince linkler/metinler görünmez. Kaydedene kadar APK'ya yazılmaz.\n\nBüyük uygulamada yavaş olabilir; imza/bütünlük kontrolü yapan bazı uygulamaları bozabilir. Önce yedek al.",
+                "Başlat", this::doEncrypt);
+    }
+
+    private void doEncrypt() {
+        Ui.task(this, () -> DexTools.encryptStrings(dex, getCacheDir()), n -> {
+            if (n == null) return;
+            found = null;
+            fill();
+            String msg = n == 0 ? "Şifrelenecek metin sabiti bulunamadı."
+                    : n + " metin şifrelendi, çözücü sınıf eklendi.\n\nAPK'ya yazmak için Kaydet (kutu) düğmesine bas, sonra imzala.";
+            Ui.message(this, "String şifreleme", msg);
+        });
     }
 
     /** Regex kütüphanesinden bir ifadeyi tüm sınıflara ya da mevcut arama sonuçlarına uygular. */
