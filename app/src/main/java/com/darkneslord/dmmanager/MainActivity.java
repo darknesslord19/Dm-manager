@@ -1916,13 +1916,13 @@ public class MainActivity extends BaseActivity {
         tile(g, d, R.drawable.i_plugin, 0xff2bb3a3, "MT-Eklenti görüntüleyici", arc ? null
                 : () -> Premium.run(this, "Eklenti yükleme", () -> PluginActivity.install(this, f, this::refresh)));
         tile(g, d, R.drawable.i_image, 0xff2bb3a3, "Svg işlevleri", arc ? null : web);
-        tile(g, d, R.drawable.g_build, 0xff2bb3a3, "9-patch düzenleyici", soon);
+        tile(g, d, R.drawable.g_build, 0xff2bb3a3, "9-patch düzenleyici", arc ? null : () -> startActivity(new Intent(this, NinePatchActivity.class).putExtra("path", i.path)));
         tile(g, d, R.drawable.i_zip, 0xff8a6a44, "Jar fonksiyonları", arc ? null : () -> p.go(i.path));
         tile(g, d, R.drawable.e_box, 0xff6a7a86, "Class fonksiyonları", soon);
         tile(g, d, R.drawable.g_compare, 0xff8aa53a, "Karşılaştırma sonucu", soon);
         tile(g, d, R.drawable.e_box, 0xff5a8ea0, "SO düzenleyicisi", () -> hex(i));
         tile(g, d, R.drawable.i_globe, 0xff3b9ad4, "Web işlevleri", arc ? null : web);
-        tile(g, d, R.drawable.g_build, 0xff9a5ad0, "SQLite düzenleyicisi", soon);
+        tile(g, d, R.drawable.g_build, 0xff9a5ad0, "SQLite düzenleyicisi", arc ? null : () -> startActivity(new Intent(this, SqliteActivity.class).putExtra("path", i.path)));
         tile(g, d, R.drawable.g_open_ext, 0xff6a7a86, "Başka uygulamada aç", arc ? null : () -> external(i.path, false));
     }
 
