@@ -25,11 +25,13 @@ final class IconLib {
     private static Map<String, String> data;
 
     static synchronized void load(Context c) {
-        if (names != null) return;
+        if (names != null && !names.isEmpty()) return;
         names = new ArrayList<>();
         data = new HashMap<>();
-        try (BufferedReader r = new BufferedReader(new InputStreamReader(
-                new GZIPInputStream(c.getApplicationContext().getAssets().open("mdi.tsv.gz")), "UTF-8"))) {
+        android.content.res.AssetManager am = c.getApplicationContext().getAssets();
+        // Derleme .gz'i açıp düz koyabiliyor; her iki adı da dene.
+        try (BufferedReader r = reader(am)) {
+            if (r == null) return;
             for (String line; (line = r.readLine()) != null; ) {
                 int t = line.indexOf('\t');
                 if (t < 0) continue;
@@ -41,6 +43,12 @@ final class IconLib {
                 data.put(n, d);
             }
         } catch (Exception ignored) { }
+    }
+
+    private static BufferedReader reader(android.content.res.AssetManager am) {
+        try { return new BufferedReader(new InputStreamReader(am.open("mdi.tsv"), "UTF-8")); } catch (Exception e) { }
+        try { return new BufferedReader(new InputStreamReader(new GZIPInputStream(am.open("mdi.tsv.gz")), "UTF-8")); } catch (Exception e) { }
+        return null;
     }
 
     static String pathData(String name) { return data == null ? null : data.get(name); }
