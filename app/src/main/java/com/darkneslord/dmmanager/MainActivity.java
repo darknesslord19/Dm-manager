@@ -866,9 +866,20 @@ public class MainActivity extends BaseActivity {
         IconLibActivity.picker = mdi -> {
             String d = IconLib.pathData(mdi);
             if (d == null) { Ui.toast(this, "İkon bulunamadı"); return; }
-            String xml = IconLib.vectorXml(d, 24, 24, 0xff000000);
-            Ui.task(this, () -> ApkEdit.inPlace(apk, tmp -> ApkEdit.saveXml(apk, entry, xml, tmp)), out -> {
-                if (out == null) { Ui.toast(this, "Değiştirilemedi"); return; }
+            Ui.task(this, () -> {
+                // Orijinal vektörün <vector ...> başlığını koru (ARSCLib'in beklediği ad alanı),
+                // gövdeyi tek path ile değiştir, viewport'u 24'e sabitle.
+                String orig = ApkEdit.xml(apk, entry);
+                int gt = orig.indexOf('>');
+                if (gt < 0 || !orig.contains("<vector")) return null;
+                String head = orig.substring(0, gt + 1)
+                        .replaceAll("viewportWidth=\"[^\"]*\"", "viewportWidth=\"24\"")
+                        .replaceAll("viewportHeight=\"[^\"]*\"", "viewportHeight=\"24\"");
+                String newXml = head + "\n  <path android:fillColor=\"#FF000000\" android:pathData=\""
+                        + d + "\"/>\n</vector>";
+                return ApkEdit.inPlace(apk, tmp -> ApkEdit.saveXml(apk, entry, newXml, tmp));
+            }, out -> {
+                if (out == null) { Ui.toast(this, "Değiştirilemedi (vektör değil)"); return; }
                 Ui.toast(this, "İkon değiştirildi: " + new File(entry).getName());
                 refresh();
                 SignDialog.offer(this, out);
@@ -891,18 +902,15 @@ public class MainActivity extends BaseActivity {
         });
     }
 
-    /** Vektörü şeffaflık daması üstüne oturtur (beyaz/siyah/renkli hepsi görünür). */
+    /** Vektörü düz kırık-beyaz zemine oturtur (beyaz ikon da görünür, dama yok). */
     private android.graphics.Bitmap onBoard(android.graphics.Bitmap v, int pad) {
         int w = v.getWidth() + pad * 2, h = v.getHeight() + pad * 2;
         android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
         android.graphics.Canvas cv = new android.graphics.Canvas(b);
-        int cell = Ui.dp(this, 9);
-        android.graphics.Paint p = new android.graphics.Paint();
-        for (int y = 0; y < h; y += cell)
-            for (int x = 0; x < w; x += cell) {
-                p.setColor(((x / cell + y / cell) % 2 == 0) ? 0xffffffff : 0xffd8d8d8);
-                cv.drawRect(x, y, x + cell, y + cell, p);
-            }
+        android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        p.setColor(0xffe9e4d8);                 // kırık beyaz
+        float r = Ui.dp(this, 16);
+        cv.drawRoundRect(0, 0, w, h, r, r, p);
         cv.drawBitmap(v, pad, pad, null);
         return b;
     }
