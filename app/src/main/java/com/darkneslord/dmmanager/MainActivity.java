@@ -368,7 +368,7 @@ public class MainActivity extends BaseActivity {
         else if (!p.archive && e.equals("dex")) openWith(new File(i.path), null);
         else if (!p.archive && e.equals("bak")) backupFile(p, i);
         else if (!p.archive && e.equals("mtp")) Premium.run(this, "Eklenti yükleme", () -> PluginActivity.install(this, new File(i.path), this::refresh));
-        else if (e.matches("zip|jar|apks") && !p.archive) p.go(i.path);
+        else if (!p.archive && Engine.isArchiveName(i.name)) p.go(i.path);
         else if (!p.archive && Tile.isImage(i.name)) view(p, i);
         else if (!p.archive && Tile.isAudio(i.name)) music(p, i);
         else if (!p.archive && e.matches("mp4|mkv|webm|3gp|pdf|docx?|xlsx?|pptx?")) external(i.path, false);

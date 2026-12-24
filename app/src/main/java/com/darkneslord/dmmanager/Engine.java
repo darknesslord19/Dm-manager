@@ -43,7 +43,9 @@ final class Engine {
 
     static boolean isArchiveName(String n) {
         String s = n.toLowerCase(Locale.ROOT);
-        return s.endsWith(".zip") || s.endsWith(".apk") || s.endsWith(".jar") || s.endsWith(".apks");
+        return s.endsWith(".zip") || s.endsWith(".apk") || s.endsWith(".jar") || s.endsWith(".apks")
+                || s.endsWith(".xapk") || s.endsWith(".aab") || s.endsWith(".cs3") || s.endsWith(".cs2")
+                || s.endsWith(".aia") || s.endsWith(".epub");
     }
 
     /** "Karakter seti" menüsünden seçilen arşivlerin ad kodlaması. */
