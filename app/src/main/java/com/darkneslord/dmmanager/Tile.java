@@ -90,27 +90,6 @@ final class Tile extends FrameLayout {
             });
             return;
         }
-        if (i.archived && e.equals("xml")) {                 // APK içi vektör XML
-            File arch = Engine.archiveOf(i.path);
-            if (arch != null && Pane.ext(arch.getName()).equals("apk")) {
-                String entry = i.path.substring(arch.getPath().length() + 1);
-                boolean drawable = entry.contains("res/drawable") || entry.contains("res/mipmap") || entry.contains("res/color");
-                picture();
-                int p = size / 7;
-                icon.setPadding(p, p, p, p);
-                icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                Ui.image(icon, "vx:" + key, () -> {
-                    if (drawable) {
-                        try {
-                            Vec.Vector v = Vec.parse(Vec.entryXml(arch, entry));
-                            if (v.ok()) return Vec.render(v, 96, 0);
-                        } catch (Exception ignored) { }
-                    }
-                    return Ui.bitmap(Ui.icon(c, R.drawable.i_code, 0xff673ab7), 96);
-                });
-                return;
-            }
-        }
         if (!i.archived && e.equals("apk")) {
             picture();
             Ui.image(icon, key, () -> {
