@@ -402,6 +402,15 @@ final class DexEdit {
 
     int changes() { return changed.size() + dirty.size() + extraEntries.size(); }
 
+    /** Tüm dex'lerdeki string havuzlarının birleşimi (yansıma/kaynak referanslarını tespit için). */
+    Set<String> allStrings() {
+        HashSet<String> s = new HashSet<>();
+        for (DexBackedDexFile d : files.values()) {
+            for (int i = 0, n = d.getStringSection().size(); i < n; i++) s.add(d.getStringSection().get(i));
+        }
+        return s;
+    }
+
     String smali(String type) throws IOException {
         String t = texts.get(type);
         if (t != null) return t;

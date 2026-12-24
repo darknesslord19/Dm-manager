@@ -7,7 +7,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
@@ -348,5 +354,133 @@ final class Protect {
                 + "    move-result-object v0\n    return-object v0\n"
                 + "    .catch Ljava/lang/Exception; {:try_start .. :try_end} :catch\n"
                 + ".end method\n";
+    }
+
+    // ================= isim karıştırma (obfuscation) =================
+
+    /** Uygulama paketindeki güvenli sınıfları anlamsız adlara çevirir. {değişen, aday} döner. */
+    static int[] obfuscate(DexEdit dex, File dir) throws Exception {
+        String manifest = ApkEdit.xml(dex.source, "AndroidManifest.xml");
+        String pkg = attr(manifest, Pattern.compile("<manifest\\b[^>]*\\bpackage=\"([^\"]+)\""));
+        if (pkg == null) throw new IOException("Paket adı okunamadı");
+        Set<String> strings = dex.allStrings();
+        Set<String> res = resourceStrings(dex.source);
+
+        List<String> cands = new ArrayList<>();
+        for (String type : dex.classes()) {
+            String dotted = type.substring(1, type.length() - 1).replace('/', '.');
+            if (!dotted.startsWith(pkg + ".")) continue;
+            String simple = dotted.substring(dotted.lastIndexOf('.') + 1);
+            if (simple.equals("R") || simple.startsWith("R$") || simple.equals("BuildConfig")
+                    || simple.equals("Manifest") || simple.startsWith("Manifest$")) continue;
+            String slashed = type.substring(1, type.length() - 1);
+            if (strings.contains(dotted) || strings.contains(slashed) || strings.contains(type)) continue; // yansıma
+            if (res.contains(dotted)) continue;        // layout/arsc özel view, fragment
+            if (manifest.contains(dotted)) continue;   // manifest (name, meta-data, provider...)
+            cands.add(type);
+        }
+        List<String> keep = new ArrayList<>();
+        for (String type : cands) {
+            String sm = dex.smali(type);
+            if (sm.contains(" native ")) continue;     // JNI ad-bağlama kırılmasın
+            keep.add(type);
+        }
+        if (keep.isEmpty()) throw new IOException("Yeniden adlandırılacak güvenli sınıf bulunamadı.\n\nTüm uygulama sınıfları manifest/yansıma/kaynakta geçiyor olabilir.");
+
+        String prefix = null;
+        for (String p : new String[]{"o0", "x1", "z9", "q7", "l1"}) {
+            boolean used = false;
+            for (String t : dex.classes()) if (t.startsWith("L" + p + "/")) { used = true; break; }
+            if (!used) { prefix = p; break; }
+        }
+        if (prefix == null) prefix = "obf" + Integer.toHexString((int) (System.nanoTime() & 0xffff));
+        Map<String, String> map = new LinkedHashMap<>();
+        int i = 0;
+        for (String type : keep) map.put(type, "L" + prefix + "/" + Integer.toString(i++, 36) + ";");
+        dex.rename(map, dir);
+        return new int[]{keep.size(), cands.size()};
+    }
+
+    private static Set<String> resourceStrings(File apk) throws Exception {
+        HashSet<String> set = new HashSet<>();
+        try (ZipFile z = new ZipFile(apk)) {
+            for (ZipEntry e : Collections.list(z.entries())) {
+                String n = e.getName();
+                if (e.isDirectory()) continue;
+                boolean arsc = n.equals("resources.arsc");
+                boolean xml = n.startsWith("res/") && n.toLowerCase(Locale.ROOT).endsWith(".xml");
+                if (!arsc && !xml) continue;
+                byte[] b;
+                try (InputStream in = z.getInputStream(e)) { b = Engine.readUpTo(in, 48 << 20); }
+                collectDotted(b, set);
+            }
+        }
+        return set;
+    }
+
+    private static void collectDotted(byte[] b, Set<String> out) {
+        StringBuilder cur = new StringBuilder();
+        for (byte x : b) { // ASCII dizileri
+            int c = x & 0xff;
+            if (c >= 0x20 && c < 0x7f) cur.append((char) c);
+            else { flush(cur, out); cur.setLength(0); }
+        }
+        flush(cur, out);
+        cur.setLength(0);
+        for (int i = 0; i + 1 < b.length; i += 2) { // UTF-16LE dizileri
+            int lo = b[i] & 0xff, hi = b[i + 1] & 0xff;
+            if (hi == 0 && lo >= 0x20 && lo < 0x7f) cur.append((char) lo);
+            else { flush(cur, out); cur.setLength(0); }
+        }
+        flush(cur, out);
+    }
+
+    private static void flush(StringBuilder s, Set<String> out) {
+        if (s.length() > 2 && s.indexOf(".") > 0) out.add(s.toString());
+    }
+
+    // ================= anti-decompile (decompiler kirletme) =================
+
+    /** Çalışmayan ama decompiler çıktısını kirleten/karıştıran n adet junk sınıf enjekte eder. */
+    static int antiDecompile(DexEdit dex, File dir, int n) throws Exception {
+        String prefix = null;
+        for (String p : new String[]{"jj", "ll", "oo", "ii"}) {
+            boolean used = false;
+            for (String t : dex.classes()) if (t.startsWith("L" + p + "/")) { used = true; break; }
+            if (!used) { prefix = p; break; }
+        }
+        if (prefix == null) prefix = "jk" + Integer.toHexString((int) (System.nanoTime() & 0xfff));
+        File zip = new File(dir, "anti_" + System.nanoTime() + ".zip");
+        try (ZipOutputStream zo = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(zip)))) {
+            for (int i = 0; i < n; i++) {
+                zo.putNextEntry(new ZipEntry("j" + i + ".smali"));
+                zo.write(junkClass(prefix, i).getBytes(StandardCharsets.UTF_8));
+                zo.closeEntry();
+            }
+        }
+        try { dex.importSmali(zip, dex.mainDex(), dir); }
+        finally { zip.delete(); }
+        return n;
+    }
+
+    private static String junkClass(String prefix, int i) {
+        String t = "L" + prefix + "/" + Integer.toString(i, 36) + ";";
+        return ".class public " + t + "\n.super Ljava/lang/Object;\n\n"
+                + ".field private static a:I\n.field private b:Ljava/lang/String;\n\n"
+                + ".method public static a(II)I\n    .registers 6\n"
+                + "    move v0, p0\n    const/4 v2, 0x0\n"
+                + "    :loop\n    if-ge v2, p1, :end\n"
+                + "    mul-int/lit8 v0, v0, 0x1f\n    add-int/2addr v0, v2\n    xor-int/lit8 v0, v0, 0x5a\n"
+                + "    rem-int/lit8 v1, v0, 0x3\n    if-nez v1, :odd\n    add-int/lit8 v0, v0, 0x7\n    goto :step\n"
+                + "    :odd\n    sub-int/2addr v0, v2\n    :step\n    add-int/lit8 v2, v2, 0x1\n    goto :loop\n"
+                + "    :end\n    return v0\n.end method\n\n"
+                + ".method public static b(Ljava/lang/String;)Ljava/lang/String;\n    .registers 5\n"
+                + "    :try_start\n    new-instance v0, Ljava/lang/StringBuilder;\n    invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V\n"
+                + "    invoke-virtual {p0}, Ljava/lang/String;->length()I\n    move-result v1\n    const/4 v2, 0x0\n"
+                + "    :l\n    if-ge v2, v1, :e\n    invoke-virtual {p0, v2}, Ljava/lang/String;->charAt(I)C\n    move-result v3\n"
+                + "    xor-int/lit8 v3, v3, 0x11\n    int-to-char v3, v3\n    invoke-virtual {v0, v3}, Ljava/lang/StringBuilder;->append(C)Ljava/lang/StringBuilder;\n"
+                + "    add-int/lit8 v2, v2, 0x1\n    goto :l\n    :e\n    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;\n"
+                + "    move-result-object v0\n    return-object v0\n    :try_end\n    :catch\n    move-exception v0\n    return-object p0\n"
+                + "    .catch Ljava/lang/Exception; {:try_start .. :try_end} :catch\n.end method\n";
     }
 }

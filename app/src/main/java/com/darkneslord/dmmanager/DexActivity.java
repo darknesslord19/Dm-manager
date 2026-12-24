@@ -1117,9 +1117,41 @@ public class DexActivity extends BaseActivity {
         }
         Ui.list(this, "Koruma araçları", java.util.Arrays.asList(
                 "İmza kilidi (anti-tamper)",
-                "Assets HTML şifrele (çalışır kalır)"), i -> {
+                "Assets HTML şifrele (çalışır kalır)",
+                "İsim karıştırma (obfuscation)",
+                "Anti-decompile (decompiler kirletme)"), i -> {
             if (i == 0) signatureLock();
             else if (i == 1) htmlEncrypt();
+            else if (i == 2) obfuscate();
+            else if (i == 3) antiDecompile();
+        });
+    }
+
+    private void obfuscate() {
+        Ui.confirm(this, "İsim karıştırma",
+                "Uygulama paketindeki sınıf adları anlamsız adlara (o0/a, o0/b…) çevrilir. Manifest'te, yansımada (Class.forName), kaynaklarda (layout/arsc) ya da native (JNI) kullanılan sınıflar GÜVENLİK için atlanır.\n\nYine de çok dinamik uygulamalarda nadiren sorun çıkabilir. Mutlaka önce yedek al ve bir APK'da aç-kapa test et.",
+                "Karıştır", () -> Ui.task(this, () -> Protect.obfuscate(dex, getCacheDir()), r -> {
+                    if (r == null) return;
+                    found = null; pool = null; fill();
+                    Ui.message(this, "İsim karıştırma",
+                            r[0] + " sınıf yeniden adlandırıldı (" + r[1] + " aday içinden güvenli olanlar).\n\nKaydet (kutu) → aynı anahtarla imzala. Açılışı test et.");
+                }));
+    }
+
+    private void antiDecompile() {
+        Ui.ask(this, "Kaç junk sınıf eklensin?", "40", s -> {
+            if (s == null) return;
+            int n;
+            try { n = Math.max(1, Math.min(500, Integer.parseInt(s.trim()))); }
+            catch (Exception e) { Ui.toast(this, "Sayı gir"); return; }
+            int cnt = n;
+            Ui.confirm(this, "Anti-decompile",
+                    cnt + " adet çalışmayan (dead) junk sınıf eklenir. Karışık akışlı kodla decompiler çıktısını kirletir/yavaşlatır. Çalışma zamanına etkisi yoktur (hiç çağrılmaz).\n\nNot: Bu garantili çökertme değil; string şifreleme + isim karıştırma ile birlikte en etkilidir.",
+                    "Ekle", () -> Ui.task(this, () -> Protect.antiDecompile(dex, getCacheDir(), cnt), r -> {
+                        if (r == null) return;
+                        found = null; pool = null; fill();
+                        Ui.message(this, "Anti-decompile", r + " junk sınıf eklendi.\n\nKaydet (kutu) → imzala.");
+                    }));
         });
     }
 
