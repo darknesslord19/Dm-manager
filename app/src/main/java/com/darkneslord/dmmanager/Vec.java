@@ -6,6 +6,7 @@ import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 
+import com.reandroid.apk.ApkModule;
 import com.reandroid.arsc.chunk.xml.ResXmlDocument;
 import com.reandroid.arsc.io.BlockReader;
 
@@ -24,6 +25,21 @@ final class Vec {
         ResXmlDocument doc = new ResXmlDocument();
         doc.readBytes(new BlockReader(axml));
         return doc.serializeToXml();
+    }
+
+    /** Liste thumbnail'ı için hızlı, referansları çözen decode: APK modülünü önbellekte tutar. */
+    private static ApkModule cachedModule;
+    private static String cachedPath;
+
+    static synchronized String cachedXml(File apk, String entry) throws Exception {
+        String p = apk.getPath();
+        if (!p.equals(cachedPath)) {
+            if (cachedModule != null) try { cachedModule.close(); } catch (Exception ignored) { }
+            cachedModule = ApkModule.loadApkFile(apk);
+            cachedModule.getTableBlock();
+            cachedPath = p;
+        }
+        return cachedModule.loadResXmlDocument(entry).serializeToXml();
     }
 
     /** Arşiv içindeki bir XML girdisini metin XML'e çevirir. */

@@ -90,6 +90,24 @@ final class Tile extends FrameLayout {
             });
             return;
         }
+        if (i.archived && e.equals("xml")) {                 // APK içi vektör XML → kırık-beyaz zeminde ikon
+            File arch = Engine.archiveOf(i.path);
+            if (arch != null && Pane.ext(arch.getName()).equals("apk")) {
+                String entry = i.path.substring(arch.getPath().length() + 1);
+                boolean drawable = entry.contains("res/drawable") || entry.contains("res/mipmap") || entry.contains("res/color");
+                picture();
+                Ui.image(icon, "vx2:" + key, () -> {
+                    if (drawable) {
+                        try {
+                            String xml = Vec.cachedXml(arch, entry);
+                            if (Vec.parse(xml).ok()) return vectorBitmap(xml, 96);
+                        } catch (Exception ignored) { }
+                    }
+                    return glyphBitmap(c, R.drawable.i_code, 0xff673ab7, 96);
+                });
+                return;
+            }
+        }
         if (!i.archived && e.equals("apk")) {
             picture();
             Ui.image(icon, key, () -> {
@@ -129,6 +147,32 @@ final class Tile extends FrameLayout {
         else if (e.equals("dex")) paper("01", 0xff5f9ea0);
         else if (e.equals("py")) { glyph(R.drawable.i_file, 0xff3961ac); icon.setImageDrawable(null); label.setText("Py"); }
         else glyph(R.drawable.i_file, 0xff607d8b);
+    }
+
+    /** Kırık-beyaz yuvarlak zemin + ortada vektör (beyaz ikonlar da görünür). */
+    private static Bitmap vectorBitmap(String xml, int size) {
+        Bitmap bg = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(bg);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(0xfff1ede4);                 // kırık beyaz
+        float r = size * 0.16f;
+        cv.drawRoundRect(0, 0, size, size, r, r, p);
+        Bitmap v = Vec.renderXml(xml, (int) (size * 0.74f), 0);
+        cv.drawBitmap(v, (size - v.getWidth()) / 2f, (size - v.getHeight()) / 2f, null);
+        return bg;
+    }
+
+    /** Yuvarlak renkli zemin + ortada beyaz ikon (vektör olmayan XML'ler için). */
+    private static Bitmap glyphBitmap(Context c, int res, int color, int size) {
+        Bitmap bg = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(bg);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(color);
+        float r = size * 0.16f;
+        cv.drawRoundRect(0, 0, size, size, r, r, p);
+        Bitmap ic = Ui.bitmap(Ui.icon(c, res, Color.WHITE), (int) (size * 0.6f));
+        cv.drawBitmap(ic, (size - ic.getWidth()) / 2f, (size - ic.getHeight()) / 2f, null);
+        return bg;
     }
 
     /** Beyaz kâğıt üstünde kısa yazı: dex "01", manifest "<>". */
