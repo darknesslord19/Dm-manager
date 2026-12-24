@@ -78,41 +78,41 @@ final class SignDialog {
         if ("".equals(keyName[0])) keyName[0] = null;
 
         LinearLayout box = Ui.column(a);
-        Ui.pad(box, 20, 8, 20, 0);
+        Ui.pad(box, 22, 8, 22, 0);
         EditText name = Ui.field(a, same ? apk.getName() : apk.getName().replaceAll("(?i)\\.apk$", "") + "_sign.apk", "Çıktı adı");
         box.addView(name);
 
-        TextView keyRow = Ui.entry(a, "", () -> { });
-        Ui.pad(keyRow, 4, 14, 4, 6);
-        keyRow.setTextColor(Ui.accent(a));
+        // İmza Anahtarı: etiket solda, değer ortada, ▾ sağda (MT düzeni)
+        TextView keyVal = Ui.text(a, "", 16, Ui.accent(a));
+        LinearLayout keyRow = labeled(a, "İmza Anahtarı", keyVal);
         box.addView(keyRow);
-        TextView schemeRow = Ui.entry(a, "", () -> { });
-        Ui.pad(schemeRow, 4, 10, 4, 6);
-        schemeRow.setTextColor(Ui.accent(a));
+        // Şema
+        TextView schemeVal = Ui.text(a, "", 16, Ui.accent(a));
+        LinearLayout schemeRow = labeled(a, "Şema", schemeVal);
         box.addView(schemeRow);
 
-        CheckBox v1Box = new CheckBox(a);
-        v1Box.setText("V1 imza verisi dosya adını özelleştirin");
-        v1Box.setTextColor(Ui.tx(a));
-        box.addView(v1Box);
+        // V1 dosya adını özelleştir — switch
+        android.widget.Switch v1Sw = new android.widget.Switch(a);
+        box.addView(toggleRow(a, "V1 imza verisi dosya adını özelleştirin", Ui.tx(a), v1Sw));
         EditText v1Field = Ui.field(a, v1name[0], "Dosya adı (ör. CERT)");
         box.addView(v1Field);
 
-        CheckBox remember = new CheckBox(a);
+        // Hatırla — switch
+        android.widget.Switch[] rememberRef = {null};
         if (pkg != null) {
-            remember.setText("Bu paket adı için imzalama seçeneklerini hatırla:\n" + pkg);
-            remember.setTextColor(Ui.tx(a));
-            remember.setChecked(remembered != null);
-            box.addView(remember);
+            android.widget.Switch rememberSw = new android.widget.Switch(a);
+            rememberSw.setChecked(remembered != null);
+            box.addView(toggleRow(a, "Bu paket adı için imzalama seçeneklerini hatırla: " + pkg, Ui.accent(a), rememberSw));
+            rememberRef[0] = rememberSw;
         }
 
-        Runnable showKey = () -> keyRow.setText((keyName[0] == null ? "Varsayılan (test anahtarı)" : keyName[0]) + "  ▾");
-        Runnable showScheme = () -> schemeRow.setText(SCHEMES[scheme[0]] + "  ▾");
+        Runnable showKey = () -> keyVal.setText(keyName[0] == null ? "Varsayılan (test anahtarı)" : keyName[0]);
+        Runnable showScheme = () -> schemeVal.setText(SCHEMES[scheme[0]]);
         showKey.run();
         showScheme.run();
-        v1Box.setChecked(v1custom[0]);
+        v1Sw.setChecked(v1custom[0]);
         v1Field.setVisibility(v1custom[0] ? View.VISIBLE : View.GONE);
-        v1Box.setOnCheckedChangeListener((b, on) -> v1Field.setVisibility(on ? View.VISIBLE : View.GONE));
+        v1Sw.setOnCheckedChangeListener((b, on) -> v1Field.setVisibility(on ? View.VISIBLE : View.GONE));
 
         keyRow.setOnClickListener(x -> pickKeyQuick(a, picked -> { keyName[0] = picked; showKey.run(); }));
         schemeRow.setOnClickListener(x -> Ui.list(a, "Şema", Arrays.asList(SCHEMES), i -> { scheme[0] = i; showScheme.run(); }));
@@ -127,15 +127,15 @@ final class SignDialog {
             if (out.isEmpty() || out.contains("/")) { Ui.toast(a, "Geçersiz ad"); return; }
             boolean[] bits = BITS[scheme[0]];
             if (!bits[0] && !bits[1] && !bits[2]) { Ui.toast(a, "En az bir şema seç"); return; }
-            String signerName = v1Box.isChecked() ? v1Field.getText().toString().trim() : "CERT";
+            String signerName = v1Sw.isChecked() ? v1Field.getText().toString().trim() : "CERT";
             if (signerName.isEmpty() || !signerName.matches("[A-Za-z0-9_-]+")) { Ui.toast(a, "Geçersiz dosya adı"); return; }
             p.edit().putString("sign_key", keyName[0] == null ? "" : keyName[0]).putInt("sign_scheme", scheme[0]).apply();
-            if (v1Box.isChecked()) p.edit().putString("sign_v1name", signerName).apply(); else p.edit().remove("sign_v1name").apply();
+            if (v1Sw.isChecked()) p.edit().putString("sign_v1name", signerName).apply(); else p.edit().remove("sign_v1name").apply();
             if (pkg != null) {
-                if (remember.isChecked()) {
+                if (rememberRef[0] != null && rememberRef[0].isChecked()) {
                     try {
                         JSONObject o = new JSONObject().put("key", keyName[0] == null ? "" : keyName[0]).put("scheme", scheme[0]);
-                        if (v1Box.isChecked()) o.put("v1name", signerName);
+                        if (v1Sw.isChecked()) o.put("v1name", signerName);
                         p.edit().putString("remember_" + pkg, o.toString()).apply();
                     } catch (Exception ignored) { }
                 } else p.edit().remove("remember_" + pkg).apply();
@@ -167,6 +167,34 @@ final class SignDialog {
                         .setPositiveButton("Tamam", (y, w) -> go.accept(pw.getText().toString().toCharArray())).show();
             } else go.accept(null);
         });
+    }
+
+    /** MT tarzı satır: [etiket] [değer] ——— [▾], tümü tıklanabilir. */
+    private static LinearLayout labeled(Activity a, String label, TextView value) {
+        LinearLayout row = Ui.row(a);
+        Ui.pad(row, 2, 13, 2, 7);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        Ui.ripple(row);
+        row.addView(Ui.text(a, label, 16, Ui.tx(a)));
+        Ui.pad(value, 12, 0, 0, 0);
+        row.addView(value);
+        View spacer = new View(a);
+        row.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1));
+        TextView arrow = Ui.text(a, "▾", 16, Ui.mu(a));
+        row.addView(arrow);
+        return row;
+    }
+
+    /** Metin solda (büyür), Switch sağda. */
+    private static LinearLayout toggleRow(Activity a, String label, int color, android.widget.Switch sw) {
+        LinearLayout row = Ui.row(a);
+        Ui.pad(row, 2, 10, 2, 2);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView t = Ui.text(a, label, 15, color);
+        row.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(sw);
+        row.setOnClickListener(x -> sw.toggle());
+        return row;
     }
 
     private static String packageName(Activity a, File apk) {
