@@ -13,6 +13,7 @@ import java.util.*;
 import android.Manifest;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.content.pm.Signature;
 import android.net.Uri;
 import android.provider.Settings;
@@ -1824,44 +1825,203 @@ public class MainActivity extends BaseActivity {
         g.addView(r, lp);
     }
 
+    private static final String[] OPEN_TABS = {"Yerleşik", "Metin", "Resim", "Video", "Ses"};
+    private static final String[] OPEN_MIME = {"", "text/*", "image/*", "video/*", "audio/*"};
+
     private void openWith(Pane p, Engine.Item i) {
-        boolean arc = p.archive;
-        File f = new File(i.path);
         Dialog d = new Dialog(this);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        GridLayout g = new GridLayout(this);
-        g.setColumnCount(2);
-        Ui.pad(g, 6, 4, 6, 8);
-        item(g, d, R.drawable.i_text, "Metin editör", () -> edit(i.path), null);
-        item(g, d, R.drawable.g_folder_open, "Büyük metin (hızlı)", () -> bigView(i.path), null);
-        item(g, d, R.drawable.e_box, "Hex editör", () -> hex(i), null);
-        item(g, d, R.drawable.i_zip, "Arşiv olarak aç", arc ? null : () -> p.go(i.path), null);
-        item(g, d, R.drawable.i_image, "Resim görüntüleyici",
-                () -> { if (arc) previewArchived(i); else startActivity(new Intent(this, ViewerActivity.class)
-                        .putStringArrayListExtra("paths", new ArrayList<>(Collections.singletonList(i.path))).putExtra("index", 0)); }, null);
-        item(g, d, R.drawable.i_music, "Müzik çalar",
-                () -> { if (arc) previewArchived(i); else startActivity(new Intent(this, MusicActivity.class)
-                        .putStringArrayListExtra("paths", new ArrayList<>(Collections.singletonList(i.path))).putExtra("index", 0)); }, null);
-        item(g, d, R.drawable.i_apk, "Apk görüntüleyici", arc ? null : () -> apkDialog(p, i), null);
-        item(g, d, R.drawable.e_box, "Dex işlevleri", arc ? null : () -> openWith(f, null), null);
-        item(g, d, R.drawable.g_build, "Arsc işlevleri", arc ? null : () -> strings(f), null);
-        item(g, d, R.drawable.g_html, "Web/HTML önizle", arc ? null : () -> startActivity(new Intent(this, PreviewActivity.class)
-                .putExtra("page", i.path).putExtra("base", i.path)), null);
-        item(g, d, R.drawable.i_plugin, "Eklenti görüntüleyici", arc ? null
-                : () -> Premium.run(this, "Eklenti yükleme", () -> PluginActivity.install(this, f, this::refresh)), null);
-        item(g, d, R.drawable.g_open_ext, "Başka uygulamada aç", arc ? null : () -> external(i.path, false), () -> copy("Yol", i.path));
         LinearLayout box = Ui.column(this);
-        TextView title = Ui.text(this, "İle aç...", 18, Ui.tx(this));
-        Ui.pad(title, 16, 14, 16, 2);
-        box.addView(title);
+        LinearLayout titleRow = Ui.row(this);
+        Ui.pad(titleRow, 18, 14, 14, 4);
+        titleRow.addView(Ui.text(this, "İle aç...", 19, Ui.tx(this)), new LinearLayout.LayoutParams(0, -2, 1));
+        box.addView(titleRow);
+        // sekmeler
+        LinearLayout tabRow = Ui.row(this);
+        Ui.pad(tabRow, 8, 4, 8, 6);
+        TextView[] tv = new TextView[OPEN_TABS.length];
+        FrameLayout content = new FrameLayout(this);
         ScrollView sv = new ScrollView(this);
-        sv.addView(g);
-        box.addView(sv);
+        sv.addView(content);
+        for (int k = 0; k < OPEN_TABS.length; k++) {
+            final int idx = k;
+            TextView t = Ui.text(this, OPEN_TABS[k], 14, Ui.mu(this));
+            Ui.pad(t, 10, 8, 10, 8);
+            Ui.ripple(t);
+            t.setOnClickListener(x -> openTab(d, p, i, content, tv, idx));
+            tv[k] = t;
+            tabRow.addView(t);
+        }
+        HorizontalScrollView tabScroll = new HorizontalScrollView(this);
+        tabScroll.setHorizontalScrollBarEnabled(false);
+        tabScroll.addView(tabRow);
+        box.addView(tabScroll);
+        View sep = new View(this);
+        sep.setBackgroundColor(Ui.line(this));
+        box.addView(sep, -1, 1);
+        box.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+        TextView close = Ui.text(this, "KAPAT", 15, Ui.accent(this));
+        close.setGravity(Gravity.END);
+        Ui.pad(close, 16, 12, 20, 14);
+        Ui.ripple(close);
+        close.setOnClickListener(x -> d.dismiss());
+        box.addView(close);
         d.setContentView(box);
         d.getWindow().setBackgroundDrawableResource(Ui.dark(this) ? R.drawable.dialog_bg_rounded_dark : R.drawable.dialog_bg_rounded);
         d.show();
-        d.getWindow().setLayout(Math.min(Ui.dp(this, 360), getResources().getDisplayMetrics().widthPixels - Ui.dp(this, 24)),
-                Math.min(Ui.dp(this, 520), getResources().getDisplayMetrics().heightPixels - Ui.dp(this, 80)));
+        d.getWindow().setLayout(Math.min(Ui.dp(this, 380), getResources().getDisplayMetrics().widthPixels - Ui.dp(this, 20)),
+                Math.min(Ui.dp(this, 560), getResources().getDisplayMetrics().heightPixels - Ui.dp(this, 60)));
+        openTab(d, p, i, content, tv, 0);
+    }
+
+    private void openTab(Dialog d, Pane p, Engine.Item i, FrameLayout content, TextView[] tv, int idx) {
+        for (int k = 0; k < tv.length; k++) {
+            boolean on = k == idx;
+            tv[k].setTextColor(on ? Ui.accent(this) : Ui.mu(this));
+            tv[k].setTypeface(null, on ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+        }
+        content.removeAllViews();
+        GridLayout g = new GridLayout(this);
+        g.setColumnCount(3);
+        Ui.pad(g, 4, 8, 4, 10);
+        if (idx == 0) builtinTools(g, d, p, i);
+        else externalApps(g, d, i, OPEN_MIME[idx]);
+        content.addView(g);
+    }
+
+    /** MT'deki "Yerleşik" sekmesi: tüm dahili araçlar. */
+    private void builtinTools(GridLayout g, Dialog d, Pane p, Engine.Item i) {
+        boolean arc = p.archive;
+        File f = new File(i.path);
+        Runnable img = () -> { if (arc) previewArchived(i); else startActivity(new Intent(this, ViewerActivity.class)
+                .putStringArrayListExtra("paths", new ArrayList<>(Collections.singletonList(i.path))).putExtra("index", 0)); };
+        Runnable snd = () -> { if (arc) previewArchived(i); else startActivity(new Intent(this, MusicActivity.class)
+                .putStringArrayListExtra("paths", new ArrayList<>(Collections.singletonList(i.path))).putExtra("index", 0)); };
+        Runnable web = () -> startActivity(new Intent(this, PreviewActivity.class).putExtra("page", i.path).putExtra("base", i.path));
+        Runnable soon = () -> Ui.toast(this, "Bu araç yakında eklenecek");
+        tile(g, d, R.drawable.i_text, 0xff3b6fd4, "Metin editör", () -> edit(i.path));
+        tile(g, d, R.drawable.g_folder_open, 0xff8a6a44, "Arşiv görüntüleyici", arc ? null : () -> p.go(i.path));
+        tile(g, d, R.drawable.i_image, 0xff2bb3a3, "Resim görüntüleyici", img);
+        tile(g, d, R.drawable.e_box, 0xff5a8ea0, "Hex editör", () -> hex(i));
+        tile(g, d, R.drawable.i_music, 0xffd04f4f, "Müzik çalar", snd);
+        tile(g, d, R.drawable.g_open_ext, 0xffe0892a, "Video oynatıcı", arc ? null : () -> external(i.path, false));
+        tile(g, d, R.drawable.g_html, 0xff3b6fd4, "Xml işlevleri", () -> edit(i.path));
+        tile(g, d, R.drawable.e_box, 0xff2bb3a3, "Dex işlevleri", arc ? null : () -> openWith(f, null));
+        tile(g, d, R.drawable.g_build, 0xffd0a53a, "Arsc işlevleri", arc ? null : () -> strings(f));
+        tile(g, d, R.drawable.i_apk, 0xff5aa24a, "Apk görüntüleyici", arc ? null : () -> apkDialog(p, i));
+        tile(g, d, R.drawable.i_apk, 0xff8a6a44, "Apks işlevleri", arc ? null : () -> p.go(i.path));
+        tile(g, d, R.drawable.g_build, 0xff3b6fd4, "Komut dosyası yürütücü", arc ? null : () -> runScript(i.path));
+        tile(g, d, R.drawable.i_text, 0xff5a4ad0, "Font görüntüleyici", arc ? null : () -> fontPreview(i.path));
+        tile(g, d, R.drawable.i_key, 0xff6a7a86, "İmza içe aktarıcı", soon);
+        tile(g, d, R.drawable.i_plugin, 0xff2bb3a3, "MT-Eklenti görüntüleyici", arc ? null
+                : () -> Premium.run(this, "Eklenti yükleme", () -> PluginActivity.install(this, f, this::refresh)));
+        tile(g, d, R.drawable.i_image, 0xff2bb3a3, "Svg işlevleri", arc ? null : web);
+        tile(g, d, R.drawable.g_build, 0xff2bb3a3, "9-patch düzenleyici", soon);
+        tile(g, d, R.drawable.i_zip, 0xff8a6a44, "Jar fonksiyonları", arc ? null : () -> p.go(i.path));
+        tile(g, d, R.drawable.e_box, 0xff6a7a86, "Class fonksiyonları", soon);
+        tile(g, d, R.drawable.g_compare, 0xff8aa53a, "Karşılaştırma sonucu", soon);
+        tile(g, d, R.drawable.e_box, 0xff5a8ea0, "SO düzenleyicisi", () -> hex(i));
+        tile(g, d, R.drawable.i_globe, 0xff3b9ad4, "Web işlevleri", arc ? null : web);
+        tile(g, d, R.drawable.g_build, 0xff9a5ad0, "SQLite düzenleyicisi", soon);
+        tile(g, d, R.drawable.g_open_ext, 0xff6a7a86, "Başka uygulamada aç", arc ? null : () -> external(i.path, false));
+    }
+
+    /** Metin/Resim/Video/Ses sekmeleri: bu MIME türünü açabilen telefondaki uygulamalar. */
+    private void externalApps(GridLayout g, Dialog d, Engine.Item i, String mime) {
+        if (new File(i.path).getParent() == null || !new File(i.path).exists()) {
+            addNote(g, "Önce arşivden çıkart");
+            return;
+        }
+        try {
+            PackageManager pm = getPackageManager();
+            Uri uri = FileShare.share(new File(i.path));
+            Intent probe = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime);
+            List<ResolveInfo> apps = pm.queryIntentActivities(probe, 0);
+            if (apps.isEmpty()) { addNote(g, "Bu türü açabilen uygulama yok"); return; }
+            for (ResolveInfo ri : apps) {
+                String pkg = ri.activityInfo.packageName, name = ri.activityInfo.name;
+                tileIcon(g, d, ri.loadIcon(pm), ri.loadLabel(pm).toString(), () -> {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).setClassName(pkg, name));
+                    } catch (Exception e) { Ui.toast(this, "Açılamadı"); }
+                });
+            }
+        } catch (Exception e) { addNote(g, "Uygulamalar listelenemedi"); }
+    }
+
+    private void addNote(GridLayout g, String text) {
+        TextView t = Ui.text(this, text, 14, Ui.mu(this));
+        Ui.pad(t, 16, 24, 16, 24);
+        GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
+        lp.columnSpec = GridLayout.spec(0, 3);
+        g.addView(t, lp);
+    }
+
+    private void tile(GridLayout g, Dialog d, int icon, int tint, String label, Runnable run) {
+        LinearLayout col = Ui.column(this);
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        Ui.pad(col, 4, 12, 4, 12);
+        Ui.ripple(col);
+        ImageView v = new ImageView(this);
+        v.setImageDrawable(Ui.icon(this, icon, 0xffffffff));
+        v.setBackground(Ui.round(tint, Ui.dp(this, 16)));
+        Ui.pad(v, 15, 15, 15, 15);
+        col.addView(v, Ui.dp(this, 56), Ui.dp(this, 56));
+        TextView t = Ui.text(this, label, 12f, Ui.tx(this));
+        t.setGravity(Gravity.CENTER);
+        Ui.pad(t, 2, 8, 2, 0);
+        col.addView(t);
+        if (run == null) col.setAlpha(0.3f);
+        else col.setOnClickListener(x -> { d.dismiss(); run.run(); });
+        GridLayout.LayoutParams lp = new GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f));
+        lp.width = 0;
+        g.addView(col, lp);
+    }
+
+    private void tileIcon(GridLayout g, Dialog d, android.graphics.drawable.Drawable icon, String label, Runnable run) {
+        LinearLayout col = Ui.column(this);
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        Ui.pad(col, 4, 12, 4, 12);
+        Ui.ripple(col);
+        ImageView v = new ImageView(this);
+        v.setImageDrawable(icon);
+        col.addView(v, Ui.dp(this, 52), Ui.dp(this, 52));
+        TextView t = Ui.text(this, label, 12f, Ui.tx(this));
+        t.setGravity(Gravity.CENTER);
+        t.setMaxLines(2);
+        Ui.pad(t, 2, 8, 2, 0);
+        col.addView(t);
+        col.setOnClickListener(x -> { d.dismiss(); run.run(); });
+        GridLayout.LayoutParams lp = new GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f));
+        lp.width = 0;
+        g.addView(col, lp);
+    }
+
+    /** Komut dosyası yürütücü: dosyayı sh ile çalıştırır, çıktıyı gösterir. */
+    private void runScript(String path) {
+        File f = new File(path);
+        Ui.task(this, () -> Engine.shell(getApplicationContext(), "sh '" + path.replace("'", "'\\''") + "'", f.getParentFile()),
+                out -> { if (out != null) mono(f.getName() + " — çıktı", out); });
+    }
+
+    /** Font görüntüleyici: ttf/otf fontunu örnek metinle gösterir. */
+    private void fontPreview(String path) {
+        try {
+            android.graphics.Typeface tf = android.graphics.Typeface.createFromFile(new File(path));
+            LinearLayout box = Ui.column(this);
+            Ui.pad(box, 22, 20, 22, 20);
+            String sample = "AaBbCcÇçĞğ İıŞş\n0123456789\nPijamalı hasta yağız şoföre\nçabucak güvendi.";
+            for (float sz : new float[]{16, 22, 30, 40}) {
+                TextView t = Ui.text(this, sample, sz, Ui.tx(this));
+                t.setTypeface(tf);
+                Ui.pad(t, 0, 0, 0, 14);
+                box.addView(t);
+            }
+            ScrollView sv = new ScrollView(this);
+            sv.addView(box);
+            new AlertDialog.Builder(this).setTitle(new File(path).getName()).setView(sv).setPositiveButton("Kapat", null).show();
+        } catch (Exception e) { Ui.toast(this, "Font okunamadı"); }
     }
 
     // ---- yer imleri ----
