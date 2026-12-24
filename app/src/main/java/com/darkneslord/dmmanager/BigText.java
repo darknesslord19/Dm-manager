@@ -91,6 +91,7 @@ class BigText extends View {
         if (text.length() - ls > max) max = text.length() - ls;
         start[k] = text.length();
         lineCount = n;
+        if (sel >= lineCount) sel = lineCount - 1;
         maxChars = Math.max(1, max);
         gutter = (int) np.measureText(String.valueOf(lineCount)) + 2 * pad;
         requestLayout();
