@@ -291,14 +291,23 @@ final class ApkEdit {
         File base = apks.get(0);
         for (File f : apks) if (f.getName().equalsIgnoreCase("base.apk")) { base = f; break; }
         try (ApkModule m = ApkModule.loadApkFile(base)) {
+            byte[] buf = new byte[65536];
             for (File f : apks) {
                 if (f.equals(base)) continue;
-                try (ApkModule sp = ApkModule.loadApkFile(f)) {
-                    for (InputSource is : sp.getApkArchive().listInputSources()) {
-                        String name = is.getName();
+                try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(f)) {
+                    Enumeration<? extends java.util.zip.ZipEntry> en = z.entries();
+                    while (en.hasMoreElements()) {
+                        java.util.zip.ZipEntry e = en.nextElement();
+                        if (e.isDirectory()) continue;
+                        String name = e.getName();
                         if (name.equals(MANIFEST) || name.equals(TABLE) || name.startsWith("META-INF/")) continue;
-                        if (m.getApkArchive().getInputSource(name) != null) continue;
-                        m.add(new ByteInputSource(is.getBytes(), name));
+                        if (m.getInputSource(name) != null) continue;
+                        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                        try (java.io.InputStream in = z.getInputStream(e)) {
+                            int n;
+                            while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+                        }
+                        m.add(new ByteInputSource(bos.toByteArray(), name));
                     }
                 }
             }
