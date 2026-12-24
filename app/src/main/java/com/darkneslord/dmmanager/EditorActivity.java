@@ -14,6 +14,10 @@ import java.util.*;
 
 public class EditorActivity extends BaseActivity {
     static final int LIMIT = 512 * 1024;
+    /** Renklendirme uygulanmayan düz-metin uzantıları (net ve hızlı açılır). */
+    private static final java.util.Set<String> PLAIN_EXT = new java.util.HashSet<>(Arrays.asList(
+            "txt", "text", "log", "m3u", "m3u8", "pls", "nfo", "list", "dict",
+            "csv", "tsv", "srt", "vtt", "webvtt", "sub", "ass", "ssa", "cue", "lrc"));
 
     private static final class Change {
         int at;
@@ -127,6 +131,7 @@ public class EditorActivity extends BaseActivity {
         code.smali = dexType != null || file.getName().endsWith(".smali");
         markup = !code.smali && (apk != null || file.getName().toLowerCase(Locale.ROOT).matches(".*\\.(xml|html?|svg)"));
         code.markup = markup;
+        code.plain = !code.smali && !markup && PLAIN_EXT.contains(Pane.ext(file.getName()));
         code.setTextSize(Ui.prefs(this).getInt("edfont", 15));
         code.wrap(Ui.prefs(this).getBoolean("edwrap", true));
         code.addTextChangedListener(new TextWatcher() {

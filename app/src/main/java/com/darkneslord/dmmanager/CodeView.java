@@ -46,7 +46,7 @@ class CodeView extends EditText {
 
     private final Paint numbers = new Paint(Paint.ANTI_ALIAS_FLAG), mark = new Paint(Paint.ANTI_ALIAS_FLAG), paintBg = new Paint();
     private final boolean dark;
-    boolean smali, markup;
+    boolean smali, markup, plain;
     /** Her satırın başladığı konum. */
     private int[] starts = new int[64];
     private int lines = 1, gutter;
@@ -237,6 +237,7 @@ class CodeView extends EditText {
                 for (Colored s : t.getSpans(0, t.length(), Colored.class)) t.removeSpan(s);
                 for (Italic s : t.getSpans(0, t.length(), Italic.class)) t.removeSpan(s);
             }
+            if (plain) return; // düz metin (m3u, txt, liste…): renklendirme yok → net ve hızlı
             // Çok uzaktaki parçaların renklerini bırak (bellek ve düzen hızı için).
             if (painted.cardinality() > KEEP)
                 for (int k = painted.nextSetBit(0); k >= 0; k = painted.nextSetBit(k + 1))
