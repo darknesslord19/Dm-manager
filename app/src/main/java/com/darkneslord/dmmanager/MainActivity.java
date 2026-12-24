@@ -508,8 +508,8 @@ public class MainActivity extends BaseActivity {
         boolean known = TEXT_EXT.contains(ext);
         Ui.task(this, () -> {
             try (java.io.InputStream in = Engine.open(new File(i.path))) {
-                byte[] d = Engine.readUpTo(in, 4 * EditorActivity.LIMIT + 1);
-                if (d.length > 4 * EditorActivity.LIMIT) return false; // editör sığamaz → hex
+                byte[] d = Engine.readUpTo(in, 16 * EditorActivity.LIMIT + 1);
+                if (d.length > 16 * EditorActivity.LIMIT) return false; // editör sığamaz → hex
                 if (known) return true;                                 // bilinen metin uzantısı: sezgisel atla
                 for (byte b : d) if (b == 0) return false;
                 return Arrays.equals(new String(d, StandardCharsets.UTF_8).getBytes(StandardCharsets.UTF_8), d);

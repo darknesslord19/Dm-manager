@@ -209,6 +209,12 @@ final class Protect {
     /** assets içindeki *.html dosyalarını AES ile şifreler; WebView yüklemesine çözücü istemci enjekte eder.
      *  {şifrelenen html sayısı, hook sayısı} döner. */
     static int[] encryptAssetsHtml(DexEdit dex, File dir) throws Exception {
+        // 0) zaten korumalı mı? (web2 builder / WebViewAssetLoader gibi) — çakışmayı önle
+        for (String s : dex.allStrings()) {
+            if (s.contains("WebViewAssetLoader") || s.contains("appassets")) throw new IOException(
+                    "Bu APK zaten kendi HTML koruma/çözme sistemine (WebViewAssetLoader) sahip görünüyor.\n\n"
+                    + "DM Manager ile tekrar şifrelemek çakışır ve uygulamayı bozar. Bu tür (web2 builder) apk'larda kendi yerleşik korumasını kullan.");
+        }
         // 1) assets/*.html topla + şifrele
         byte[] key = new byte[16];
         new java.security.SecureRandom().nextBytes(key);
@@ -222,12 +228,13 @@ final class Protect {
                 if (!low.endsWith(".html") && !low.endsWith(".htm")) continue;
                 byte[] plain;
                 try (InputStream in = z.getInputStream(e)) { plain = Engine.readUpTo(in, 16 << 20); }
-                if (plain.length >= 4 && plain[0] == 'D' && plain[1] == 'M' && plain[2] == 'H' && plain[3] == '1') continue; // zaten şifreli
+                if (plain.length >= 4 && plain[0] == 'D' && plain[1] == 'M' && plain[2] == 'H' && plain[3] == '1') continue; // zaten DM şifreli
+                if (!looksText(plain)) continue; // zaten şifreli/ikili — çift şifreleme yapma
                 dex.extraEntries.put(n, aesEncrypt(plain, key));
                 targets.add(n);
             }
         }
-        if (targets.isEmpty()) throw new IOException("assets içinde .html/.htm dosyası bulunamadı.");
+        if (targets.isEmpty()) throw new IOException("Şifrelenecek düz HTML bulunamadı.\n\nassets içinde .html yok ya da dosyalar zaten şifreli/ikili.");
 
         // 2) WebView.loadUrl çağrılarına hook enjekte et + Hp sınıfını ekle
         File zip = new File(dir, "hp_" + System.nanoTime() + ".zip");
@@ -276,6 +283,19 @@ final class Protect {
             if (i < lines.length - 1) sb.append('\n');
         }
         return sb.toString();
+    }
+
+    /** İçerik düz metin/HTML gibi mi görünüyor (zaten şifreli/ikili değil mi)? */
+    private static boolean looksText(byte[] d) {
+        if (d.length == 0) return false;
+        int n = Math.min(d.length, 2048), ctrl = 0;
+        for (int i = 0; i < n; i++) {
+            int c = d[i] & 0xff;
+            if (c == 0) return false;
+            if (c < 9 || (c > 13 && c < 32)) ctrl++;
+        }
+        if (ctrl > n / 16) return false; // çok fazla kontrol karakteri → ikili
+        return java.util.Arrays.equals(new String(d, StandardCharsets.UTF_8).getBytes(StandardCharsets.UTF_8), d);
     }
 
     private static byte[] aesEncrypt(byte[] data, byte[] key) throws Exception {
