@@ -286,6 +286,26 @@ final class ApkEdit {
         m.add(source);
     }
 
+    /** Split APK'ları (base + config.*) tek universal APK'da birleştirir. Çıktı imzalanmalı. */
+    static void mergeSplits(java.util.List<File> apks, File out) throws Exception {
+        File base = apks.get(0);
+        for (File f : apks) if (f.getName().equalsIgnoreCase("base.apk")) { base = f; break; }
+        try (ApkModule m = ApkModule.loadApkFile(base)) {
+            for (File f : apks) {
+                if (f.equals(base)) continue;
+                try (ApkModule sp = ApkModule.loadApkFile(f)) {
+                    for (InputSource is : sp.getApkArchive().listInputSources()) {
+                        String name = is.getName();
+                        if (name.equals(MANIFEST) || name.equals(TABLE) || name.startsWith("META-INF/")) continue;
+                        if (m.getApkArchive().getInputSource(name) != null) continue;
+                        m.add(new ByteInputSource(is.getBytes(), name));
+                    }
+                }
+            }
+            write(m, out);
+        }
+    }
+
     private static void write(ApkModule m, File out) throws IOException {
         File tmp = File.createTempFile("duzenle", ".tmp", out.getParentFile());
         try {

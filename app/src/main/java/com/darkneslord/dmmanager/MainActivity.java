@@ -368,6 +368,7 @@ public class MainActivity extends BaseActivity {
         else if (!p.archive && e.equals("dex")) openWith(new File(i.path), null);
         else if (!p.archive && e.equals("bak")) backupFile(p, i);
         else if (!p.archive && e.equals("mtp")) Premium.run(this, "Eklenti yükleme", () -> PluginActivity.install(this, new File(i.path), this::refresh));
+        else if (!p.archive && isSplitBundle(i.name)) splitSheet(i);
         else if (!p.archive && Engine.isArchiveName(i.name)) p.go(i.path);
         else if (!p.archive && !i.dir && Engine.looksZip(new File(i.path))) p.go(i.path); // uzantısı farklı ama zip içerikli (.dl/.gk vb.)
         else if (!p.archive && !i.dir && Engine.looksRar(new File(i.path))) Ui.toast(this, "RAR arşivi — henüz desteklenmiyor");
@@ -869,6 +870,118 @@ public class MainActivity extends BaseActivity {
                         });
                     }).show();
         });
+    }
+
+    private static boolean isSplitBundle(String name) {
+        String e = Pane.ext(name);
+        return e.equals("xapk") || e.equals("apks") || e.equals("apkm");
+    }
+
+    private static String splitKind(String name) {
+        String n = name.toLowerCase(java.util.Locale.ROOT);
+        if (n.equals("base.apk")) return "base";
+        int c = n.indexOf("config.");
+        if (c >= 0) {
+            String suf = n.substring(c + 7).replace(".apk", "");
+            if (suf.matches("arm64_v8a|armeabi.*|x86.*|mips.*")) return "abi";
+            if (suf.matches(".*(ldpi|mdpi|hdpi|xhdpi|xxhdpi|xxxhdpi|tvdpi|nodpi).*")) return "dpi";
+            if (suf.matches("[a-z]{2,3}")) return "dil";
+            return "config";
+        }
+        return "parça";
+    }
+
+    /** Split APK paketini (.xapk/.apks/.apkm) açar: parçaları çıkarır, seçtir, kur ya da birleştir. */
+    private void splitSheet(Engine.Item item) {
+        if (!Premium.gate(this, "Split APK")) return;
+        Ui.task(this, () -> {
+            File dir = new File(getCacheDir(), "split_" + System.currentTimeMillis());
+            dir.mkdirs();
+            List<File> apks = new ArrayList<>();
+            try (java.util.zip.ZipInputStream zin = new java.util.zip.ZipInputStream(
+                    new java.io.BufferedInputStream(new java.io.FileInputStream(item.path)))) {
+                java.util.zip.ZipEntry e;
+                byte[] buf = new byte[1 << 16];
+                while ((e = zin.getNextEntry()) != null) {
+                    if (e.isDirectory()) continue;
+                    String nm = e.getName();
+                    if (!nm.toLowerCase(java.util.Locale.ROOT).endsWith(".apk")) continue;
+                    File o = new File(dir, nm.substring(nm.lastIndexOf('/') + 1));
+                    try (java.io.OutputStream os = new java.io.FileOutputStream(o)) {
+                        int n;
+                        while ((n = zin.read(buf)) > 0) os.write(buf, 0, n);
+                    }
+                    apks.add(o);
+                }
+            }
+            return apks;
+        }, apks -> {
+            if (apks == null) return;
+            if (apks.isEmpty()) { Ui.toast(this, "İçinde .apk parçası bulunamadı"); return; }
+            showSplitPicker(item, apks);
+        });
+    }
+
+    private void showSplitPicker(Engine.Item item, List<File> apks) {
+        boolean dk = Ui.dark(this);
+        LinearLayout box = Ui.column(this);
+        Ui.pad(box, 18, 8, 18, 4);
+        final List<android.widget.CheckBox> boxes = new ArrayList<>();
+        for (File f : apks) {
+            LinearLayout r = Ui.row(this);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            Ui.pad(r, 2, 6, 2, 6);
+            android.widget.CheckBox cb = new android.widget.CheckBox(this);
+            cb.setChecked(true);
+            boxes.add(cb);
+            r.addView(cb);
+            LinearLayout col = Ui.column(this);
+            Ui.pad(col, 8, 0, 8, 0);
+            TextView nm = Ui.text(this, f.getName(), 14, Ui.tx(this));
+            nm.setTypeface(Typeface.MONOSPACE);
+            nm.setSingleLine(true);
+            nm.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+            col.addView(nm);
+            col.addView(Ui.text(this, splitKind(f.getName()) + " · " + Ui.mt(f.length()), 12, Ui.mu(this)));
+            r.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
+            r.setOnClickListener(x -> cb.setChecked(!cb.isChecked()));
+            box.addView(r);
+        }
+        ScrollView sv = new ScrollView(this);
+        sv.addView(box);
+        AlertDialog d = new AlertDialog.Builder(this).setTitle("Split APK (" + apks.size() + " parça)").setView(sv)
+                .setNeutralButton("Tek APK'ya birleştir", null)
+                .setNegativeButton("İptal", null)
+                .setPositiveButton("Kur", null).create();
+        d.show();
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(x -> {
+            List<File> sel = selectedApks(apks, boxes);
+            if (sel.isEmpty()) { Ui.toast(this, "En az bir parça seç"); return; }
+            d.dismiss();
+            Installer.install(this, sel);
+        });
+        d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(x -> {
+            List<File> sel = selectedApks(apks, boxes);
+            if (sel.size() < 2) { Ui.toast(this, "Birleştirmek için en az 2 parça seç"); return; }
+            d.dismiss();
+            Ui.task(this, () -> {
+                File out = Engine.unique(new File(item.path).getParentFile(),
+                        item.name.replaceAll("(?i)\\.(xapk|apks|apkm)$", "") + "_merged.apk");
+                ApkEdit.mergeSplits(sel, out);
+                return out;
+            }, out -> {
+                if (out == null) return;
+                refresh();
+                Ui.message(this, "Birleştirildi", out.getName() + "\n\nKurulabilmesi için imzalanmalı. Dil/yerel ayar parçaları tam birleşmeyebilir.");
+                SignDialog.offer(this, out);
+            });
+        });
+    }
+
+    private static List<File> selectedApks(List<File> apks, List<android.widget.CheckBox> boxes) {
+        List<File> sel = new ArrayList<>();
+        for (int i = 0; i < apks.size(); i++) if (boxes.get(i).isChecked()) sel.add(apks.get(i));
+        return sel;
     }
 
     private void apkActions(Pane p, Engine.Item item) {
