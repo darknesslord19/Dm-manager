@@ -315,6 +315,90 @@ final class ApkEdit {
         }
     }
 
+    /** 0: ham açılmış APK (binary manifest) — derlenebilir; 1: manifest yok; 2: apktool kaynak projesi (text xml). */
+    static int projectKind(File dir) {
+        File mf = new File(dir, "AndroidManifest.xml");
+        if (!mf.isFile()) return 1;
+        try (java.io.InputStream in = new java.io.FileInputStream(mf)) {
+            int b = in.read();
+            while (b == 0xEF || b == 0xBB || b == 0xBF || b == ' ' || b == '\n' || b == '\r' || b == '\t') b = in.read();
+            if (b == '<') return 2;
+        } catch (Exception e) { return 1; }
+        return 0;
+    }
+
+    /** Ham açılmış APK klasöründen (smali*/ + binary kaynaklar) APK derler. Çıktı imzalanmalı. */
+    static void buildProject(File dir, int api, File out) throws Exception {
+        java.util.TreeMap<String, File> smali = new java.util.TreeMap<>();
+        File[] kids = dir.listFiles();
+        if (kids != null) for (File k : kids) {
+            if (!k.isDirectory()) continue;
+            if (k.getName().equals("smali")) smali.put("classes.dex", k);
+            else if (k.getName().matches("smali_classes\\d+"))
+                smali.put("classes" + k.getName().substring("smali_classes".length()) + ".dex", k);
+        }
+        File work = new File(dir.getParentFile(), "." + dir.getName() + ".build");
+        deleteDir(work);
+        work.mkdirs();
+        try {
+            java.util.Map<String, File> dexes = new java.util.LinkedHashMap<>();
+            for (java.util.Map.Entry<String, File> e : smali.entrySet()) {
+                File dex = new File(work, e.getKey());
+                com.android.tools.smali.smali.SmaliOptions o = new com.android.tools.smali.smali.SmaliOptions();
+                o.apiLevel = api;
+                o.outputDexFile = dex.getPath();
+                o.jobs = 1;
+                if (!com.android.tools.smali.smali.Smali.assemble(o, e.getValue().getPath()))
+                    throw new IOException(e.getValue().getName() + " derlenemedi (smali hatası)");
+                dexes.put(e.getKey(), dex);
+            }
+            File raw = new File(work, "raw.zip");
+            zipProject(dir, raw);
+            try (ApkModule m = ApkModule.loadApkFile(raw)) {
+                for (java.util.Map.Entry<String, File> e : dexes.entrySet())
+                    m.add(new ByteInputSource(java.nio.file.Files.readAllBytes(e.getValue().toPath()), e.getKey()));
+                write(m, out);
+            }
+        } finally {
+            deleteDir(work);
+        }
+    }
+
+    private static void zipProject(File dir, File out) throws IOException {
+        try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(
+                new java.io.BufferedOutputStream(new java.io.FileOutputStream(out)))) {
+            addTree(dir, dir, z, new byte[65536]);
+        }
+    }
+
+    private static void addTree(File root, File f, java.util.zip.ZipOutputStream z, byte[] buf) throws IOException {
+        File[] kids = f.listFiles();
+        if (kids == null) return;
+        for (File k : kids) {
+            String rel = root.toURI().relativize(k.toURI()).getPath();
+            if (k.isDirectory()) {
+                String top = rel.split("/")[0];
+                if (top.equals("smali") || top.matches("smali_classes\\d+") || top.equals("original")
+                        || top.equals("build") || top.equals("META-INF")) continue;
+                addTree(root, k, z, buf);
+            } else {
+                if (rel.equals("apktool.yml") || rel.startsWith("META-INF/") || rel.matches("classes\\d*\\.dex")) continue;
+                z.putNextEntry(new java.util.zip.ZipEntry(rel));
+                try (java.io.InputStream in = new java.io.FileInputStream(k)) {
+                    int n;
+                    while ((n = in.read(buf)) > 0) z.write(buf, 0, n);
+                }
+                z.closeEntry();
+            }
+        }
+    }
+
+    private static void deleteDir(File d) {
+        File[] kids = d.listFiles();
+        if (kids != null) for (File k : kids) { if (k.isDirectory()) deleteDir(k); else k.delete(); }
+        d.delete();
+    }
+
     private static void write(ApkModule m, File out) throws IOException {
         File tmp = File.createTempFile("duzenle", ".tmp", out.getParentFile());
         try {

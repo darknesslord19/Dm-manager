@@ -984,6 +984,34 @@ public class MainActivity extends BaseActivity {
         return sel;
     }
 
+    /** Ham açılmış APK klasöründen (smali*/ + binary kaynaklar) APK derler. */
+    private void buildProjectDialog(File dir) {
+        if (!Premium.gate(this, "Projeden APK derle")) return;
+        int kind = ApkEdit.projectKind(dir);
+        if (kind == 1) {
+            Ui.message(this, "Projeden APK derle",
+                    "Bu klasörde AndroidManifest.xml yok.\n\nHam açılmış bir APK klasörü seç: binary AndroidManifest.xml + resources.arsc + smali*/ klasörleri içermeli.");
+            return;
+        }
+        if (kind == 2) {
+            Ui.message(this, "Projeden APK derle",
+                    "Bu bir apktool (kaynak res) projesi gibi görünüyor.\n\nCihazda kaynak res → resources.arsc derleme (aapt) desteklenmiyor. Ham açılmış APK klasörü (binary manifest + resources.arsc) + düzenlediğin smali*/ klasörleri gerekir.");
+            return;
+        }
+        Ui.confirm(this, "Projeden APK derle",
+                "smali*/ klasörleri dex'e derlenip mevcut binary kaynaklarla (manifest, resources.arsc, res, assets, lib) paketlenecek, sonra imzalanacak.", "Derle", () ->
+                Ui.task(this, () -> {
+                    File out = Engine.unique(dir.getParentFile(), dir.getName() + ".apk");
+                    ApkEdit.buildProject(dir, 34, out);
+                    return out;
+                }, out -> {
+                    if (out == null) return;
+                    refresh();
+                    Ui.message(this, "Derlendi", out.getName() + "\n\nKurulabilmesi için imzalanmalı.");
+                    SignDialog.offer(this, out);
+                }));
+    }
+
     private void apkActions(Pane p, Engine.Item item) {
         // Ücretsiz: İmzayı doğrula, Arşiv olarak aç. Diğer tüm APK araçları Premium.
         String[] names = {"Klonla / Düzenle", "APK imzala", "İmzayı doğrula", "Arşiv olarak aç",
@@ -1930,6 +1958,7 @@ public class MainActivity extends BaseActivity {
         item(g, d, R.drawable.g_upload, "Çıkart...", !many && !i.dir && !p.archive && Engine.isArchiveName(i.name) ? () -> extract(i) : null, null);
         item(g, d, R.drawable.i_key, "İmza dosyası", !many && !p.archive && Pane.ext(i.name).equals("apk") ? () -> sign(i.path) : null, null);
         item(g, d, R.drawable.i_key, "Toplu imzala", many && !p.archive && allApks(p, names) ? () -> batchSign(files(p, names)) : null, null);
+        item(g, d, R.drawable.g_build, "Projeden APK derle", !many && i.dir && !p.archive ? () -> buildProjectDialog(new File(i.path)) : null, null);
         item(g, d, R.drawable.g_done, "İle aç...", many || i.dir ? null : () -> openWith(p, i), null);
         item(g, d, R.drawable.g_bookmarks, "Yer imi ekle", () -> mark(!many && i.dir ? i.path : p.path), null);
         compareItems(g, d, p, names);
