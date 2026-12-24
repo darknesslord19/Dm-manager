@@ -118,7 +118,7 @@ public class BigTextActivity extends BaseActivity {
     private void editSelected() {
         int line = view.selected();
         if (line < 0) { Ui.toast(this, "Önce bir satıra dokun"); return; }
-        editLine(line);
+        lineMenu(line);
     }
 
     private void editLine(int line) {
@@ -130,13 +130,21 @@ public class BigTextActivity extends BaseActivity {
     }
 
     private void lineMenu(int line) {
-        Ui.list(this, "Satır " + (line + 1), Arrays.asList("Düzenle", "Sil", "Üstüne satır ekle", "Altına satır ekle", "Kopyala"), k -> {
+        java.util.Locale tr = new java.util.Locale("tr");
+        Ui.list(this, "Satır " + (line + 1), Arrays.asList(
+                "Düzenle", "Satırı kopyala", "Satırı kes", "Satırı sil",
+                "Üstüne boş satır", "Altına boş satır", "Satırı yinele",
+                "Büyük harfe dönüştür", "Küçük harfe dönüştür"), k -> {
             switch (k) {
                 case 0: editLine(line); break;
-                case 1: Ui.confirm(this, "Sil", "Satır " + (line + 1) + " silinsin mi?", "Sil", () -> { snapshot(); view.deleteLine(line); }); break;
-                case 2: Ui.ask(this, "Üstüne ekle", "", v -> { if (v != null) { snapshot(); view.insertLine(line, v, false); } }); break;
-                case 3: Ui.ask(this, "Altına ekle", "", v -> { if (v != null) { snapshot(); view.insertLine(line, v, true); } }); break;
-                case 4: Ui.copy(this, "Satır", view.lineText(line)); break;
+                case 1: Ui.copy(this, "Satır", view.lineText(line)); break;
+                case 2: Ui.copy(this, "Satır", view.lineText(line)); snapshot(); view.deleteLine(line); break;
+                case 3: snapshot(); view.deleteLine(line); break;
+                case 4: snapshot(); view.insertLine(line, "", false); break;
+                case 5: snapshot(); view.insertLine(line, "", true); break;
+                case 6: snapshot(); view.insertLine(line, view.lineText(line), true); break;
+                case 7: snapshot(); view.replaceLine(line, view.lineText(line).toUpperCase(tr)); break;
+                case 8: snapshot(); view.replaceLine(line, view.lineText(line).toLowerCase(tr)); break;
             }
         });
     }
