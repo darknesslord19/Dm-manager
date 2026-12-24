@@ -105,6 +105,11 @@ final class DexTools {
         return o;
     }
     private static String b64(byte[] b) { return android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP); }
+    private static String hex(byte[] b) {
+        StringBuilder s = new StringBuilder(b.length * 2);
+        for (byte x : b) { int v = x & 0xff; s.append(Character.forDigit(v >> 4, 16)).append(Character.forDigit(v & 0xf, 16)); }
+        return s.toString();
+    }
 
     /** Smali string kaçışlarını gerçek karaktere çevirir. */
     private static String unescape(String s) {
