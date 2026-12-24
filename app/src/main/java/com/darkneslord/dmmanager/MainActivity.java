@@ -369,6 +369,8 @@ public class MainActivity extends BaseActivity {
         else if (!p.archive && e.equals("bak")) backupFile(p, i);
         else if (!p.archive && e.equals("mtp")) Premium.run(this, "Eklenti yükleme", () -> PluginActivity.install(this, new File(i.path), this::refresh));
         else if (!p.archive && Engine.isArchiveName(i.name)) p.go(i.path);
+        else if (!p.archive && !i.dir && Engine.looksZip(new File(i.path))) p.go(i.path); // uzantısı farklı ama zip içerikli (.dl/.gk vb.)
+        else if (!p.archive && !i.dir && Engine.looksRar(new File(i.path))) Ui.toast(this, "RAR arşivi — henüz desteklenmiyor");
         else if (!p.archive && Tile.isImage(i.name)) view(p, i);
         else if (!p.archive && Tile.isAudio(i.name)) music(p, i);
         else if (!p.archive && e.matches("mp4|mkv|webm|3gp|pdf|docx?|xlsx?|pptx?")) external(i.path, false);
@@ -1828,19 +1830,28 @@ public class MainActivity extends BaseActivity {
     private static final String[] OPEN_TABS = {"Yerleşik", "Metin", "Resim", "Video", "Ses"};
     private static final String[] OPEN_MIME = {"", "text/*", "image/*", "video/*", "audio/*"};
 
+    private String openFilter = "";
+
     private void openWith(Pane p, Engine.Item i) {
+        openFilter = "";
         Dialog d = new Dialog(this);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout box = Ui.column(this);
-        LinearLayout titleRow = Ui.row(this);
-        Ui.pad(titleRow, 18, 14, 14, 4);
-        titleRow.addView(Ui.text(this, "İle aç...", 19, Ui.tx(this)), new LinearLayout.LayoutParams(0, -2, 1));
-        box.addView(titleRow);
-        // sekmeler
-        LinearLayout tabRow = Ui.row(this);
-        Ui.pad(tabRow, 8, 4, 8, 6);
         TextView[] tv = new TextView[OPEN_TABS.length];
         FrameLayout content = new FrameLayout(this);
+        LinearLayout titleRow = Ui.row(this);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        Ui.pad(titleRow, 18, 12, 10, 4);
+        titleRow.addView(Ui.text(this, "İle aç...", 19, Ui.tx(this)), new LinearLayout.LayoutParams(0, -2, 1));
+        titleRow.addView(Ui.button(this, R.drawable.g_search, Ui.mu(this), "Ara",
+                () -> Ui.ask(this, "Ara", openFilter, q -> { openFilter = q == null ? "" : q.trim().toLowerCase(); openTab(d, p, i, content, tv, 0); })),
+                Ui.dp(this, 44), Ui.dp(this, 44));
+        titleRow.addView(Ui.button(this, R.drawable.g_info, Ui.mu(this), "Yardım",
+                () -> Ui.message(this, "İle aç", "Yerleşik: DM Manager'ın dahili araçları.\nMetin / Resim / Video / Ses: bu türü açabilen telefondaki uygulamalar.\n\nAramak için büyüteç simgesine dokun.")),
+                Ui.dp(this, 44), Ui.dp(this, 44));
+        box.addView(titleRow);
+        LinearLayout tabRow = Ui.row(this);
+        Ui.pad(tabRow, 8, 4, 8, 6);
         ScrollView sv = new ScrollView(this);
         sv.addView(content);
         for (int k = 0; k < OPEN_TABS.length; k++) {
@@ -1869,8 +1880,8 @@ public class MainActivity extends BaseActivity {
         d.setContentView(box);
         d.getWindow().setBackgroundDrawableResource(Ui.dark(this) ? R.drawable.dialog_bg_rounded_dark : R.drawable.dialog_bg_rounded);
         d.show();
-        d.getWindow().setLayout(Math.min(Ui.dp(this, 380), getResources().getDisplayMetrics().widthPixels - Ui.dp(this, 20)),
-                Math.min(Ui.dp(this, 560), getResources().getDisplayMetrics().heightPixels - Ui.dp(this, 60)));
+        d.getWindow().setLayout(getResources().getDisplayMetrics().widthPixels - Ui.dp(this, 24),
+                getResources().getDisplayMetrics().heightPixels - Ui.dp(this, 110));
         openTab(d, p, i, content, tv, 0);
     }
 
@@ -1959,16 +1970,17 @@ public class MainActivity extends BaseActivity {
     }
 
     private void tile(GridLayout g, Dialog d, int icon, int tint, String label, Runnable run) {
+        if (!openFilter.isEmpty() && !label.toLowerCase().contains(openFilter)) return;
         LinearLayout col = Ui.column(this);
         col.setGravity(Gravity.CENTER_HORIZONTAL);
-        Ui.pad(col, 4, 12, 4, 12);
+        Ui.pad(col, 4, 10, 4, 10);
         Ui.ripple(col);
         ImageView v = new ImageView(this);
         v.setImageDrawable(Ui.icon(this, icon, 0xffffffff));
-        v.setBackground(Ui.round(tint, Ui.dp(this, 16)));
-        Ui.pad(v, 15, 15, 15, 15);
-        col.addView(v, Ui.dp(this, 56), Ui.dp(this, 56));
-        TextView t = Ui.text(this, label, 12f, Ui.tx(this));
+        v.setBackground(Ui.round(tint, Ui.dp(this, 14)));
+        Ui.pad(v, 12, 12, 12, 12);
+        col.addView(v, Ui.dp(this, 48), Ui.dp(this, 48));
+        TextView t = Ui.text(this, label, 11.5f, Ui.tx(this));
         t.setGravity(Gravity.CENTER);
         Ui.pad(t, 2, 8, 2, 0);
         col.addView(t);

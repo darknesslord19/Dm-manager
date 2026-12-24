@@ -75,12 +75,28 @@ final class Engine {
         return count + " dosya sınandı, hata yok";
     }
 
-    /** path bir arşivin içindeyse o arşiv dosyasını döndürür. */
+    /** path bir arşivin içindeyse o arşiv dosyasını döndürür (ad ya da içerik imzasına göre). */
     static File archiveOf(String path) {
         File f = new File(path);
         if (f.isDirectory()) return null;
         while (f != null && !f.exists()) f = f.getParentFile();
-        return f != null && f.isFile() && isArchiveName(f.getName()) ? f : null;
+        return f != null && f.isFile() && (isArchiveName(f.getName()) || looksZip(f)) ? f : null;
+    }
+
+    /** İçerik ZIP imzası mı (PK..)? Uzantı ne olursa olsun (.dl, .gk, .cs3 …). */
+    static boolean looksZip(File f) {
+        try (InputStream in = new FileInputStream(f)) {
+            byte[] b = new byte[4];
+            return in.read(b) == 4 && b[0] == 'P' && b[1] == 'K' && (b[2] == 3 || b[2] == 5 || b[2] == 7);
+        } catch (Exception e) { return false; }
+    }
+
+    /** İçerik RAR imzası mı (Rar!)? */
+    static boolean looksRar(File f) {
+        try (InputStream in = new FileInputStream(f)) {
+            byte[] b = new byte[4];
+            return in.read(b) == 4 && b[0] == 'R' && b[1] == 'a' && b[2] == 'r' && b[3] == '!';
+        } catch (Exception e) { return false; }
     }
 
     private static Item item(String parent, String name, boolean dir, long size, long time) {
