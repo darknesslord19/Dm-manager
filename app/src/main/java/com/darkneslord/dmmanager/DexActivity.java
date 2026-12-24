@@ -1110,9 +1110,9 @@ public class DexActivity extends BaseActivity {
     /** Koruma + analiz araçlarını alttan çekmecede 6'lı nötr grid ile gösterir (ikonlar tema rengine uyar). */
     private void analyzeSheet() {
         if (dex == null) return;
-        String[] labels = {"Reklamsız\nPremium", "String\nşifrele", "Koruma\naraçları", "URL avcısı", "Ad SDK", "Manifest"};
+        String[] labels = {"Reklamsız\nPremium", "String\nşifrele", "Koruma\naraçları", "URL avcısı", "Ad SDK", "Manifest", "Gömülü\nsırlar"};
         int[] icons = {R.drawable.g_bolt, R.drawable.g_lock, R.drawable.g_shield,
-                R.drawable.g_link, R.drawable.g_scan, R.drawable.g_info_line};
+                R.drawable.g_link, R.drawable.g_scan, R.drawable.g_info_line, R.drawable.g_key};
         Ui.gridSheet(this, "Analiz araçları", labels, icons, i -> {
             if (i == 0) autoPatch();
             else if (i == 1) encryptStrings();
@@ -1120,6 +1120,7 @@ public class DexActivity extends BaseActivity {
             else if (i == 3) Analyze.urlHunt(this, dex);
             else if (i == 4) Analyze.adSdk(this, dex);
             else if (i == 5) Analyze.manifest(this, dex, dex.source);
+            else if (i == 6) Analyze.secrets(this, dex);
         });
     }
 

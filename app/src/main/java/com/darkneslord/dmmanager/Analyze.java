@@ -99,6 +99,145 @@ final class Analyze {
         });
     }
 
+    // ---- Gömülü sır tarayıcı ----
+
+    // {etiket, regex, risk}
+    private static final Object[][] SECRET_DEFS = {
+            {"Google API", "AIza[0-9A-Za-z_\\-]{35}", Perms.HIGH},
+            {"AWS anahtarı", "AKIA[0-9A-Z]{16}", Perms.HIGH},
+            {"GitHub token", "gh[pousr]_[0-9A-Za-z]{20,}", Perms.HIGH},
+            {"Slack token", "xox[baprs]-[0-9A-Za-z\\-]{10,}", Perms.HIGH},
+            {"Stripe (canlı)", "(?:sk|rk)_live_[0-9A-Za-z]{10,}", Perms.HIGH},
+            {"Stripe (test)", "(?:sk|pk|rk)_test_[0-9A-Za-z]{10,}", Perms.MED},
+            {"JWT", "eyJ[0-9A-Za-z_\\-]{10,}\\.[0-9A-Za-z_\\-]{10,}\\.[0-9A-Za-z_\\-]{5,}", Perms.MED},
+            {"Firebase / FCM", "[0-9]{9,12}:[A-Za-z0-9_\\-]{30,}", Perms.HIGH},
+            {"Google OAuth", "[0-9]+-[0-9a-z]+\\.apps\\.googleusercontent\\.com", Perms.MED},
+            {"Özel anahtar (PEM)", "-----BEGIN [A-Z ]*PRIVATE KEY-----", Perms.HIGH},
+    };
+    private static final Pattern TOKEN = Pattern.compile("[A-Za-z0-9+/_\\-]{32,120}={0,2}");
+
+    static void secrets(Activity a, DexEdit dex) {
+        Ui.task(a, () -> {
+            Pattern[] pats = new Pattern[SECRET_DEFS.length];
+            TreeSet<String>[] hits = new TreeSet[SECRET_DEFS.length];
+            for (int i = 0; i < SECRET_DEFS.length; i++) { pats[i] = Pattern.compile((String) SECRET_DEFS[i][1]); hits[i] = new TreeSet<>(); }
+            TreeSet<String> matched = new TreeSet<>(), entropy = new TreeSet<>();
+            for (String s : dex.pool()) {
+                if (s == null || s.length() < 8 || s.length() > 4000) continue;
+                for (int i = 0; i < pats.length; i++) {
+                    Matcher m = pats[i].matcher(s);
+                    while (m.find()) { hits[i].add(m.group()); matched.add(m.group()); }
+                }
+            }
+            for (String s : dex.pool()) {
+                if (s == null || s.length() < 32 || s.length() > 4000 || s.indexOf(' ') >= 0 || s.indexOf('/') >= 0) continue;
+                Matcher mt = TOKEN.matcher(s);
+                while (mt.find()) {
+                    String t = mt.group();
+                    if (t.length() < 32 || t.length() > 120 || matched.contains(t) || !mixed(t) || shannon(t) < 4.2) continue;
+                    entropy.add(t);
+                    if (entropy.size() >= 200) break;
+                }
+                if (entropy.size() >= 200) break;
+            }
+            List<Object[]> groups = new ArrayList<>();
+            for (int i = 0; i < SECRET_DEFS.length; i++)
+                if (!hits[i].isEmpty()) groups.add(new Object[]{SECRET_DEFS[i][0], SECRET_DEFS[i][2], new ArrayList<>(hits[i])});
+            if (!entropy.isEmpty()) groups.add(new Object[]{"Olası sır (entropi)", Perms.MED, new ArrayList<>(entropy)});
+            return groups;
+        }, groups -> {
+            if (groups == null) return;
+            if (groups.isEmpty()) { Ui.message(a, "Gömülü sırlar", "Bilinen imza ya da yüksek entropili anahtar bulunamadı."); return; }
+            showSecrets(a, groups);
+        });
+    }
+
+    private static boolean mixed(String s) {
+        boolean up = false, lo = false, di = false;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c >= 'A' && c <= 'Z') up = true;
+            else if (c >= 'a' && c <= 'z') lo = true;
+            else if (c >= '0' && c <= '9') di = true;
+        }
+        return (up || lo) && di;
+    }
+
+    private static double shannon(String s) {
+        int[] f = new int[128];
+        int n = 0;
+        for (int i = 0; i < s.length(); i++) { char c = s.charAt(i); if (c < 128) { f[c]++; n++; } }
+        if (n == 0) return 0;
+        double h = 0;
+        for (int c : f) if (c > 0) { double p = (double) c / n; h -= p * (Math.log(p) / Math.log(2)); }
+        return h;
+    }
+
+    private static String mask(String s) {
+        if (s.startsWith("-----BEGIN")) return s.length() > 40 ? s.substring(0, 40) + "…" : s;
+        if (s.length() <= 12) return s;
+        return s.substring(0, 6) + "••••" + s.substring(s.length() - 4);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void showSecrets(Activity a, List<Object[]> groups) {
+        boolean dk = Ui.dark(a);
+        int tint = Ui.themeTint(a);
+        int cardBg = dk ? 0xff2b2b2b : 0xfff6f6f8, cardBorder = dk ? 0xff3a3a3a : 0xffeaeaed;
+        Dialog d = new Dialog(a);
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout box = Ui.column(a);
+        header(a, box, "Gömülü sırlar", d);
+        TextView s = Ui.text(a, "Entropi + imza eşleşmesi · dokun = tam değeri kopyala", 12.5f, Ui.mu(a));
+        Ui.pad(s, 20, 0, 20, 8);
+        box.addView(s);
+        LinearLayout body = Ui.column(a);
+        Ui.pad(body, 14, 0, 14, 14);
+        ScrollView sv = new ScrollView(a);
+        sv.addView(body);
+        box.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+        for (Object[] g : groups) {
+            String label = (String) g[0];
+            int risk = (Integer) g[1];
+            List<String> vals = (List<String>) g[2];
+            int rc = risk == Perms.HIGH ? 0xffD64545 : risk == Perms.MED ? 0xffC9922A : Ui.mu(a);
+            LinearLayout gh = Ui.row(a);
+            gh.setGravity(Gravity.CENTER_VERTICAL);
+            Ui.pad(gh, 4, 14, 4, 7);
+            TextView gl = Ui.text(a, (label + " · " + vals.size()).toUpperCase(new Locale("tr")), 11.5f, tint);
+            gl.setTypeface(Typeface.DEFAULT_BOLD);
+            gh.addView(gl, new LinearLayout.LayoutParams(0, -2, 1));
+            gh.addView(Ui.text(a, risk == Perms.HIGH ? "yüksek" : risk == Perms.MED ? "orta" : "düşük", 11, rc));
+            body.addView(gh);
+            LinearLayout card = Ui.column(a);
+            GradientDrawable cg = Ui.round(cardBg, Ui.dp(a, 14));
+            cg.setStroke(Ui.dp(a, 1), cardBorder);
+            card.setBackground(cg);
+            int n = 0, shown = Math.min(vals.size(), 200);
+            for (String v : vals) {
+                n++;
+                LinearLayout r = Ui.row(a);
+                r.setGravity(Gravity.CENTER_VERTICAL);
+                Ui.pad(r, 12, 9, 6, 9);
+                ImageView ic = new ImageView(a);
+                ic.setImageDrawable(Ui.icon(a, R.drawable.g_key, tint));
+                r.addView(ic, Ui.dp(a, 18), Ui.dp(a, 18));
+                TextView val = Ui.text(a, mask(v), 12.5f, Ui.tx(a));
+                val.setTypeface(Typeface.MONOSPACE);
+                Ui.pad(val, 10, 0, 6, 0);
+                r.addView(val, new LinearLayout.LayoutParams(0, -2, 1));
+                r.addView(Ui.button(a, R.drawable.g_copy, Ui.mu(a), "Kopyala", () -> Ui.copy(a, "Sır", v)), Ui.dp(a, 40), Ui.dp(a, 40));
+                Ui.ripple(r);
+                r.setOnClickListener(x -> Ui.copy(a, "Sır", v));
+                card.addView(r);
+                if (n < shown) { View ln = new View(a); ln.setBackgroundColor(cardBorder); card.addView(ln, -1, Ui.dp(a, 1)); }
+                if (n >= 200) break;
+            }
+            body.addView(card);
+        }
+        finish(a, d, box, dk);
+    }
+
     private static boolean validIp(String ip) {
         String[] p = ip.split("\\.");
         if (p.length != 4) return false;
