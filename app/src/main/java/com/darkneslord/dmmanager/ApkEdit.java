@@ -54,6 +54,19 @@ final class ApkEdit {
         }
     }
 
+    /** APK içindeki herhangi bir ikili XML girdisini (metinden) yeniden derleyip yeni APK'ya yazar. */
+    static void saveXml(File apk, String entry, String xml, File out) throws Exception {
+        try (ApkModule m = ApkModule.loadApkFile(apk)) {
+            TableBlock table = m.getTableBlock();
+            PackageBlock pkg = table == null ? null : mainPackage(table);
+            byte[] bytes = entry.equals(MANIFEST)
+                    ? compileManifest(m, m.getAndroidManifest().getPackageBlock(), xml)
+                    : compileXml(m, pkg, xml);
+            replace(m, entry, bytes);
+            write(m, out);
+        }
+    }
+
     /** APK içindeki ikili bir XML dosyasını okunur metne çevirir. */
     static String xml(File apk, String entry) throws Exception {
         try (ApkModule m = ApkModule.loadApkFile(apk)) {

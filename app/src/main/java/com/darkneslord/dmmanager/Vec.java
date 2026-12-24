@@ -49,6 +49,9 @@ final class Vec {
     private static final Pattern PATH = Pattern.compile("<path\\b[^>]*?/?>", Pattern.DOTALL);
     private static final Pattern PDATA = Pattern.compile("pathData=\"([^\"]*)\"");
     private static final Pattern FILL = Pattern.compile("fillColor=\"([^\"]*)\"");
+    private static final Pattern STROKE = Pattern.compile("strokeColor=\"([^\"]*)\"");
+    private static final Pattern SWIDTH = Pattern.compile("strokeWidth=\"([\\d.]+)\"");
+    private static final Pattern ELEM = Pattern.compile("</group>|<(path|clip-path|group)\\b[^>]*?/?>", Pattern.DOTALL);
 
     /** Metin vektör XML'ini ayrıştırır (grup/clip yok sayılır; thumbnail için yeterli). */
     static Vector parse(String xml) {
@@ -91,6 +94,57 @@ final class Vec {
     }
 
     static Bitmap render(String xml, int size, int override) { return render(parse(xml), size, override); }
+
+    /** XML metnini belge sırasıyla çizer: clip-path, group ve fill/stroke desteğiyle (daha sadık). */
+    static Bitmap renderXml(String xml, int size, int override) {
+        float vw = 24, vh = 24;
+        Matcher m = VW.matcher(xml); if (m.find()) vw = f(m.group(1), 24);
+        m = VH.matcher(xml); if (m.find()) vh = f(m.group(1), 24);
+        Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(bmp);
+        float sc = Math.min(size / vw, size / vh);
+        Matrix mx = new Matrix();
+        mx.setScale(sc, sc);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        Matcher e = ELEM.matcher(xml);
+        while (e.find()) {
+            String el = e.group();
+            if (el.startsWith("</group")) { cv.restore(); continue; }
+            if (el.startsWith("<group")) { cv.save(); continue; }
+            Matcher pd = PDATA.matcher(el);
+            if (!pd.find()) continue;
+            Path ap;
+            try { ap = IconLib.parse(pd.group(1)); ap.transform(mx); } catch (Exception ex) { continue; }
+            if (el.startsWith("<clip-path")) { try { cv.clipPath(ap); } catch (Exception ex) { } continue; }
+            boolean drew = false;
+            Matcher fc = FILL.matcher(el);
+            if (fc.find()) {
+                int c = color(fc.group(1), 0);
+                if (c != 0 || override != 0) {
+                    paint.setStyle(Paint.Style.FILL);
+                    paint.setColor(override != 0 ? override : c);
+                    cv.drawPath(ap, paint); drew = true;
+                }
+            }
+            Matcher st = STROKE.matcher(el);
+            if (st.find()) {
+                int c = color(st.group(1), 0);
+                if (c != 0) {
+                    Matcher sw = SWIDTH.matcher(el);
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth((sw.find() ? f(sw.group(1), 1) : 1) * sc);
+                    paint.setColor(override != 0 ? override : c);
+                    cv.drawPath(ap, paint); drew = true;
+                }
+            }
+            if (!drew && override != 0) {
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(override);
+                cv.drawPath(ap, paint);
+            }
+        }
+        return bmp;
+    }
 
     /** Vektör XML'ini SVG metnine çevirir. */
     static String toSvg(Vector v) {

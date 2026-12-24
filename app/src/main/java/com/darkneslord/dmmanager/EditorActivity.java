@@ -29,8 +29,10 @@ public class EditorActivity extends BaseActivity {
     private PopupWindow popup;
     private boolean markup;
     private File file;
-    /** Doluysa dosya bir APK'nın manifest metnidir; kaydetme yeni APK üretir. */
+    /** Doluysa dosya bir APK'nın manifest/res XML metnidir; kaydetme yeni APK üretir. */
     private String apk;
+    /** apk ile birlikte: düzenlenen girdi (varsayılan AndroidManifest.xml). */
+    private String entry;
     /** Doluysa dosya açık DEX oturumundaki bir sınıfın smali metnidir. */
     private String dexType;
     private String saved = "";
@@ -45,6 +47,8 @@ public class EditorActivity extends BaseActivity {
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         file = new File(getIntent().getStringExtra("path"));
         apk = getIntent().getStringExtra("apk");
+        entry = getIntent().getStringExtra("entry");
+        if (entry == null) entry = "AndroidManifest.xml";
         dexType = getIntent().getStringExtra("dexType");
         root = Ui.column(this);
         int on = Ui.onBar(this);
@@ -567,11 +571,16 @@ public class EditorActivity extends BaseActivity {
     private void build() {
         String text = code.getText().toString();
         File source = new File(apk);
+        boolean manifest = entry.equals("AndroidManifest.xml");
         Ui.task(this, () -> {
             // İkili XML yorum tutmaz; izin açıklamaları yalnız ekranda görünür.
-            String before = Yama.enabled(this) ? ApkEdit.xml(source, "AndroidManifest.xml") : null;
-            File done = ApkEdit.inPlace(source, tmp -> ApkEdit.saveManifest(source, text.replaceAll("(?s)<!--.*?-->", ""), tmp));
-            if (before != null) try { Yama.record(this, done, "manifest", "", "AndroidManifest.xml", before, ApkEdit.xml(done, "AndroidManifest.xml")); } catch (Exception ignored) { }
+            String clean = text.replaceAll("(?s)<!--.*?-->", "");
+            String before = Yama.enabled(this) ? ApkEdit.xml(source, entry) : null;
+            File done = ApkEdit.inPlace(source, tmp -> {
+                if (manifest) ApkEdit.saveManifest(source, clean, tmp);
+                else ApkEdit.saveXml(source, entry, clean, tmp);
+            });
+            if (before != null) try { Yama.record(this, done, manifest ? "manifest" : "xml", "", entry, before, ApkEdit.xml(done, entry)); } catch (Exception ignored) { }
             return done;
         }, out -> {
             if (out == null) return;
