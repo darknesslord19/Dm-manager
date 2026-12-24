@@ -506,20 +506,34 @@ public class MainActivity extends BaseActivity {
     private void text(Engine.Item i) {
         String ext = Pane.ext(i.name);
         boolean known = TEXT_EXT.contains(ext);
+        // Bilinen metin + boyut biliniyorsa içeriği okumadan yönlendir (hızlı).
+        if (known && i.size > 0) {
+            if (i.size > EditorActivity.LIMIT) bigView(i.path); else edit(i.path);
+            return;
+        }
         Ui.task(this, () -> {
             try (java.io.InputStream in = Engine.open(new File(i.path))) {
                 byte[] d = Engine.readUpTo(in, 16 * EditorActivity.LIMIT + 1);
-                if (d.length > 16 * EditorActivity.LIMIT) return false; // editör sığamaz → hex
-                if (known) return true;                                 // bilinen metin uzantısı: sezgisel atla
-                for (byte b : d) if (b == 0) return false;
-                return Arrays.equals(new String(d, StandardCharsets.UTF_8).getBytes(StandardCharsets.UTF_8), d);
+                boolean big = d.length > 16 * EditorActivity.LIMIT;
+                boolean text = known;
+                if (!text) {
+                    text = true;
+                    for (byte b : d) if (b == 0) { text = false; break; }
+                    if (text && !big) text = Arrays.equals(new String(d, StandardCharsets.UTF_8).getBytes(StandardCharsets.UTF_8), d);
+                }
+                if (!text) return 0;
+                long size = i.size > 0 ? i.size : d.length;
+                return size > EditorActivity.LIMIT ? 2 : 1; // >512KB → sanal görüntüleyici
             }
-        }, isText -> {
-            if (isText == null) return;
-            if (isText) edit(i.path);
+        }, code -> {
+            if (code == null) return;
+            if (code == 2) bigView(i.path);
+            else if (code == 1) edit(i.path);
             else hex(i);
         });
     }
+
+    private void bigView(String path) { startActivity(new Intent(this, BigTextActivity.class).putExtra("path", path)); }
 
     private void edit(String path) { startActivity(new Intent(this, EditorActivity.class).putExtra("path", path)); }
 
